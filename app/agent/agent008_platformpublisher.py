@@ -66,13 +66,23 @@ def youtube_access_token(channel_id):
     return response.json()["access_token"]
 
 
+YOUTUBE_FORBIDDEN = str.maketrans({"<": "\uff1c", ">": "\uff1e"})   # YOUTUBE_ANGLE_BRACKETS
+
+
+def youtube_text(text):
+    """YOUTUBE_ANGLE_BRACKETS (2026-11-30): YouTube refuses '<' and '>' in a title, description or tag (400 on the
+    upload): the maths video on inequalities ('2 < 5') was refused whole. They become their full-width twins,
+    which read the same."""
+    return str(text or "").translate(YOUTUBE_FORBIDDEN)
+
+
 def upload_to_youtube(channel_id, video_path, metadata):
     """Resumable upload: 1) send metadata, get an upload URL, 2) PUT the video bytes."""
     import requests
     headers = {"Authorization": "Bearer " + youtube_access_token(channel_id)}
     body = {
-        "snippet": {"title": metadata["title"], "description": metadata["description"],
-                    "tags": metadata.get("tags", []), "categoryId": "27"},  # 27 = Education
+        "snippet": {"title": youtube_text(metadata["title"]), "description": youtube_text(metadata["description"]),
+                    "tags": [youtube_text(t) for t in metadata.get("tags", [])], "categoryId": "27"},  # 27 = Education
         # TODO: review "made for kids" (COPPA) for channels whose age band starts under 13.
         "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False},
     }

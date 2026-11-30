@@ -9,6 +9,8 @@ no real .env, supervision base or state file: all in a temporary folder.
      channel's line replaced (or added), every other line kept, the file private (0600)
   3. FRESH_KEYS: a renewed token in .env is the one used, not the value the long-running site loaded at its start
      (2026-11-30: the electronics video, approved after the renewal, went up with the old token and was refused)
+  4. YOUTUBE_ANGLE_BRACKETS: no '<' or '>' reaches YouTube in a title, description or tag (2026-11-30: the maths
+     video on inequalities was refused whole); they become look-alikes, the rest unchanged
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_youtube_auth.py
@@ -151,6 +153,40 @@ def case_fresh():
     return report("3. FRESH_KEYS: the renewed token in .env used, not the one loaded at the site's start", problems)
 
 
+def case_brackets():
+    from app.agent import agent008_platformpublisher as a008
+    problems, sent = [], {}
+
+    class Answer:
+        status_code, headers = 200, {"Location": "https://upload.example/fake"}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id": "fake_id"}
+
+    import requests
+    saved = requests.post, requests.put, a008.youtube_access_token
+    requests.post = lambda url, **kw: sent.setdefault("body", kw.get("json")) and Answer() or Answer()
+    requests.put = lambda url, **kw: Answer()
+    a008.youtube_access_token = lambda channel: "fake_access"
+    video = TMP / "video.mp4"
+    video.write_bytes(b"\0" * 2048)
+    try:
+        a008.upload_to_youtube("breeze_(math)", str(video), {"title": "Si a < b", "description": "2 < 5 donc -2 > -5",
+                                                             "tags": ["a<b", "inégalités"]})
+    finally:
+        requests.post, requests.put, a008.youtube_access_token = saved
+    snippet = (sent.get("body") or {}).get("snippet") or {}
+    text = json.dumps(snippet, ensure_ascii=False)
+    if "<" in text or ">" in text:
+        problems.append(f"an angle bracket sent to YouTube: {text}")
+    if snippet.get("description") != "2 \uff1c 5 donc -2 \uff1e -5" or snippet.get("tags") != ["a\uff1cb", "inégalités"]:
+        problems.append(f"the texts changed beyond the brackets: {snippet}")
+    return report("4. YOUTUBE_ANGLE_BRACKETS: no < or > sent to YouTube, the rest unchanged", problems)
+
+
 if __name__ == "__main__":
-    results = [case_watch(), case_env(), case_fresh()]
+    results = [case_watch(), case_env(), case_fresh(), case_brackets()]
     sys.exit(0 if all(results) else 1)

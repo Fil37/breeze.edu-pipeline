@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
 
-from app.agent import INSTANCE_DIR, SCHEMAS_DIR, db_connect, find_route, load_json
+from app.agent import INSTANCE_DIR, ROWS_PATH, SCHEMAS_DIR, db_connect, find_route, load_json
 from app.agent.agent010_html_renderer import channel_style
 
 AGENT_ORDER = ["agent009", "agent001", "agent002", "agent003", "agent004",
@@ -177,9 +177,23 @@ def channel_page(channel_id):
         "agents": agents,
         "runs": runs,
         "topics": list(dict.fromkeys(r["topic"] for r in runs if r["topic"])),
-        "videos": [r for r in rows if r["stage"] == "publish" and r["data"].get("url")],
+        "videos": published_videos(channel_id, rows),
         "rejections": [r for r in rows if r["stage"] == "qa" and r["data"].get("verdict") == "reject"],
     }
+
+
+def published_videos(channel_id, db_rows):
+    """APPROVED_PUBLICATIONS (2026-11-30): the channel's uploads, newest first. The database only gets a run's rows
+    when the run ends; a publication approved on the standup (outside any run) is only in rows.json, so the page
+    said "Nothing published yet" after two real uploads. Both are read, each video once (by its URL)."""
+    found = {}
+    log = load_json(ROWS_PATH) or []
+    for row in [r for r in db_rows if r["stage"] == "publish"] + [r for r in log if isinstance(r, dict)
+                                                                  and r.get("channel") == channel_id and r.get("stage") == "publish"]:
+        url = (row.get("data") or {}).get("url")
+        if url and url not in found:
+            found[url] = {"timestamp": row.get("timestamp"), "data": row["data"]}
+    return sorted(found.values(), key=lambda r: str(r["data"].get("publish_timestamp") or r["timestamp"] or ""), reverse=True)
 
 
 def standup():

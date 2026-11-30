@@ -11,7 +11,8 @@ network, nor touches the real instance: cookies, records and the supervision bas
      for approval only with usable cookies, publishes the
      approved vertical video only if it is still the one approved
   5. the site (PUBLISH_BUTTON): a channel's page shows the vertical video and one "ask to publish" button per
-     platform; the button only asks agent008 (approval intercepted here), with CSRF, only for the route's platforms
+     platform; the button only asks agent008 (approval intercepted here), with CSRF, only for the route's platforms;
+     an upload approved outside a run (only in rows.json) listed in "Published videos", once (2026-11-30)
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_tiktok.py
@@ -211,6 +212,20 @@ def case_site():
         problems.append("a publish request without CSRF accepted")
     if token and client.post(f"/publish/{CHANNEL}/facebook", data={"csrf": token.group(1)}).status_code != 404:
         problems.append("a platform outside the route accepted")
+    import json as json_
+    log = TMP / "rows.json"                                             # APPROVED_PUBLICATIONS: never the real log
+    log.write_text(json_.dumps([
+        {"channel": CHANNEL, "stage": "publish", "timestamp": "2026-11-30T14:15:06+00:00",
+         "data": {"platform": "youtube", "url": "https://www.youtube.com/watch?v=fake1", "publish_timestamp": "2026-11-30T14:15:06+00:00"}},
+        {"channel": CHANNEL, "stage": "publish", "timestamp": "2026-11-30T14:00:00+00:00", "data": {"platform": "youtube", "url": None}},
+        {"channel": "breeze_(math)", "stage": "publish", "timestamp": "2026-11-30T14:20:00+00:00",
+         "data": {"platform": "youtube", "url": "https://www.youtube.com/watch?v=fake2"}}]), encoding="utf-8")
+    page.ROWS_PATH = str(log)
+    db_row = {"stage": "publish", "timestamp": "2026-10-30T11:35:55+00:00",
+              "data": {"platform": "youtube", "url": "https://www.youtube.com/watch?v=fake1", "publish_timestamp": "2026-11-30T14:15:06+00:00"}}
+    videos = page.published_videos(CHANNEL, [db_row])
+    if [v["data"]["url"] for v in videos] != ["https://www.youtube.com/watch?v=fake1"]:
+        problems.append(f"an approved upload not listed once for its channel: {videos}")
     return report("5. the site: vertical video and publish buttons on the channel page, CSRF, route platforms only",
                   problems)
 

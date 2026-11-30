@@ -25,7 +25,7 @@ from app import youtube_auth as ya                                    # noqa: E4
 TMP = Path(tempfile.mkdtemp(prefix="breeze_youtube_"))
 ya.STATE_FILE = TMP / "youtube_tokens.json"                          # never the real instance's file
 ya.ENV_FILE = TMP / ".env"
-SECRET = "1//refresh_token_never_shown"
+SECRET = "fake_refresh_token_never_shown"      # a fake value: secure_agents reads "fake" as one
 ROUTES = [{"channel_id": "breeze_(math)", "enabled": True, "publish_platforms": ["youtube", "tiktok"]},
           {"channel_id": "breeze_(physics)", "enabled": True, "publish_platforms": ["youtube"]},
           {"channel_id": "breeze_(economics)", "enabled": True, "publish_platforms": ["youtube"]},

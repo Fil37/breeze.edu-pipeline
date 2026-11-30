@@ -30,7 +30,7 @@ from app.agent import agent008_platformpublisher as a008             # noqa: E40
 
 TMP = Path(tempfile.mkdtemp(prefix="breeze_tiktok_"))
 tiktok.REJECTIONS = TMP / "tiktok_sessions.json"                     # never the real instance's record
-SECRET = "S3cr3tSessionValue_do_not_show"
+SECRET = "fake_session_value_never_shown"     # a fake value (secure_agents reads "fake" as one)
 CHANNEL = "breeze_(electronics)"
 
 

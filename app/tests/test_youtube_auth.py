@@ -5,7 +5,8 @@ no real .env, supervision base or state file: all in a temporary folder.
   1. TOKEN_WATCH: a token accepted, refused (400 invalid_grant), absent, or Google unreachable, read right; only the
      publishing channels checked (not a disabled one, not in dry run); one incident per refused channel, never twice,
      none when offline; never a token in an incident or in the kept states
-  2. RENEW's .env writing: the channel's line replaced (or added), every other line kept, the file private (0600)
+  2. RENEW: an unknown channel refused before anything (the 'maths' typo of 2026-11-30); .env writing: the
+     channel's line replaced (or added), every other line kept, the file private (0600)
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_youtube_auth.py
@@ -104,6 +105,12 @@ def case_env():
         problems.append(f".env not private: {oct(stat.S_IMODE(env.stat().st_mode))}")
     if ya.token_name("breeze_(electronics)") != "YOUTUBE_REFRESH_TOKEN_BREEZE_ELECTRONICS":
         problems.append("token name differs from agent008's")
+    try:                                   # 2026-11-30: a typo saved a token under a name no channel reads
+        ya.renew("breeze_(maths)")
+        problems.append("a token renewed for an unknown channel")
+    except SystemExit as exc:
+        if "breeze_(math)" not in str(exc):
+            problems.append(f"the refusal does not list the real channels: {exc}")
     return report("2. RENEW's .env: the channel's line replaced or added, the rest kept, private", problems)
 
 

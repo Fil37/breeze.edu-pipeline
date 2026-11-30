@@ -165,8 +165,16 @@ def receive_code(state, timeout=300):
     return got["code"]
 
 
+def known_channels():
+    routes = json.loads((PROJECT_ROOT / "app" / "schemas" / "routes.json").read_text(encoding="utf-8"))
+    return [r["channel_id"] for r in routes]
+
+
 def renew(channel_id):
     import requests
+    known = known_channels()
+    if channel_id not in known:       # 2026-11-30: "breeze_(maths)" saved a token no channel reads
+        raise SystemExit(f"unknown channel {channel_id!r}: use one of {', '.join(known)}")
     load_env()
     client_id, client_secret = os.environ.get("YOUTUBE_CLIENT_ID"), os.environ.get("YOUTUBE_CLIENT_SECRET")
     if not client_id or not client_secret:

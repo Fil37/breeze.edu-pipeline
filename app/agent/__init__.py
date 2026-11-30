@@ -116,6 +116,21 @@ def require_env(name):
     return value
 
 
+def current_env(name):
+    """FRESH_KEYS (2026-11-30): the value in .env NOW, else the process environment. The site runs for days; it
+    kept the YouTube tokens of its start, so a publication approved after a renewal went up with the old token
+    and Google refused it. Credentials that can be renewed are read with this."""
+    try:
+        from dotenv import dotenv_values
+        value = dotenv_values(os.path.join(BASE_DIR, ".env")).get(name)
+    except (ImportError, OSError):
+        value = None
+    value = value or os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"missing environment variable {name}")
+    return value
+
+
 # Reasoning models (deepseek, gemini) spend part of this budget thinking before they answer:
 # agent004's storyboard prompt (22 component types, 6 scenes) can think for over 16000 tokens.
 # 64000 is accepted by deepseek-flash (checked with a real call); a model with a lower output

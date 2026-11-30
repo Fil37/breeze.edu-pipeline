@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import app.agent as helpers  # helpers.RUN_ID is read at call time (set by the orchestrator)
 from app.agent import (ROWS_PATH, append_row, channel_dir, find_route, load_json,
-                       require_env, run_standalone, utc_now)
+                       current_env, require_env, run_standalone, utc_now)
 from app import provenance
 
 AGENT = "agent008"
@@ -57,9 +57,9 @@ def youtube_access_token(channel_id):
     import requests
     token_name = "YOUTUBE_REFRESH_TOKEN_" + channel_id.replace("(", "").replace(")", "").upper()
     response = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
-        "client_id": require_env("YOUTUBE_CLIENT_ID"),
-        "client_secret": require_env("YOUTUBE_CLIENT_SECRET"),
-        "refresh_token": require_env(token_name),
+        "client_id": current_env("YOUTUBE_CLIENT_ID"),        # FRESH_KEYS: a renewed token works at once
+        "client_secret": current_env("YOUTUBE_CLIENT_SECRET"),
+        "refresh_token": current_env(token_name),
         "grant_type": "refresh_token",
     })
     response.raise_for_status()

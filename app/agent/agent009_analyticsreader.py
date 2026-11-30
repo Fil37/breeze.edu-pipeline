@@ -15,7 +15,7 @@ from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
-from app.agent import INSTANCE_DIR, ROWS_PATH, finish, load_json, require_env, run_standalone, save_json
+from app.agent import INSTANCE_DIR, ROWS_PATH, current_env, finish, load_json, require_env, run_standalone, save_json
 
 AGENT = "agent009"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -33,9 +33,9 @@ def youtube_access_token(channel_id):
     import requests
     token_name = "YOUTUBE_REFRESH_TOKEN_" + channel_id.replace("(", "").replace(")", "").upper()
     response = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
-        "client_id": require_env("YOUTUBE_CLIENT_ID"),
-        "client_secret": require_env("YOUTUBE_CLIENT_SECRET"),
-        "refresh_token": require_env(token_name),
+        "client_id": current_env("YOUTUBE_CLIENT_ID"),        # FRESH_KEYS: a renewed token works at once
+        "client_secret": current_env("YOUTUBE_CLIENT_SECRET"),
+        "refresh_token": current_env(token_name),
         "grant_type": "refresh_token",
     })
     response.raise_for_status()

@@ -7,6 +7,8 @@ no real .env, supervision base or state file: all in a temporary folder.
      none when offline; never a token in an incident or in the kept states
   2. RENEW: an unknown channel refused before anything (the 'maths' typo of 2026-11-30); .env writing: the
      channel's line replaced (or added), every other line kept, the file private (0600)
+  3. FRESH_KEYS: a renewed token in .env is the one used, not the value the long-running site loaded at its start
+     (2026-11-30: the electronics video, approved after the renewal, went up with the old token and was refused)
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_youtube_auth.py
@@ -114,6 +116,41 @@ def case_env():
     return report("2. RENEW's .env: the channel's line replaced or added, the rest kept, private", problems)
 
 
+def case_fresh():
+    from app import agent as helpers
+    problems = []
+    folder = TMP / "project"
+    folder.mkdir(exist_ok=True)
+    (folder / ".env").write_text("YOUTUBE_REFRESH_TOKEN_BREEZE_MATH=fake_renewed_token\n", encoding="utf-8")
+    saved, before = helpers.BASE_DIR, os.environ.get("YOUTUBE_REFRESH_TOKEN_BREEZE_MATH")
+    helpers.BASE_DIR = str(folder)                                       # never the real .env
+    os.environ["YOUTUBE_REFRESH_TOKEN_BREEZE_MATH"] = "fake_stale_token_in_memory"
+    try:
+        if helpers.current_env("YOUTUBE_REFRESH_TOKEN_BREEZE_MATH") != "fake_renewed_token":
+            problems.append("the value loaded at start used instead of the renewed one in .env")
+        os.environ["ONLY_IN_PROCESS_FAKE"] = "fake_process_value"
+        if helpers.current_env("ONLY_IN_PROCESS_FAKE") != "fake_process_value":
+            problems.append("a key absent from .env not read from the process environment")
+        try:
+            helpers.current_env("NOT_SET_ANYWHERE_FAKE")
+            problems.append("a missing key did not raise")
+        except RuntimeError:
+            pass
+    finally:
+        helpers.BASE_DIR = saved
+        os.environ.pop("ONLY_IN_PROCESS_FAKE", None)
+        if before is None:
+            os.environ.pop("YOUTUBE_REFRESH_TOKEN_BREEZE_MATH", None)
+        else:
+            os.environ["YOUTUBE_REFRESH_TOKEN_BREEZE_MATH"] = before
+    from app.agent import agent008_platformpublisher as a008, agent009_analyticsreader as a009
+    import inspect
+    for module in (a008, a009):
+        if 'require_env(token_name)' in inspect.getsource(module):
+            problems.append(f"{module.__name__} still reads the token loaded at start")
+    return report("3. FRESH_KEYS: the renewed token in .env used, not the one loaded at the site's start", problems)
+
+
 if __name__ == "__main__":
-    results = [case_watch(), case_env()]
+    results = [case_watch(), case_env(), case_fresh()]
     sys.exit(0 if all(results) else 1)

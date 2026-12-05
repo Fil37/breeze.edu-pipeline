@@ -1327,7 +1327,7 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
     with_program(brief)
     split_rails(brief)
     laid_out = place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief)    # laid out as on paper: spreadOut leaves them as they are
-    if not laid_out:
+    if not laid_out and layout not in ("comparison", "myth_reveal"):   # a panel page: each circuit stays in its panel (layout_solver)
         place_schematic(brief)
     orient_parts(brief)
     compact_oscillators(brief)
@@ -5761,7 +5761,8 @@ function buildFlows() {
   for (const ev of D.events) {
     if (ev.action !== "start_flow" || !Array.isArray(ev.path)) continue;
     const ids = ev.path.filter(id => E[id]);
-    if (ids.length >= 2 && ids[0] !== ids[ids.length - 1] && W.some(w => (w.a === ids[ids.length - 1] && w.b === ids[0]) || (w.b === ids[ids.length - 1] && w.a === ids[0])))
+    // a loop closes on its first part (3 parts at least: a piece of two, cut by agent004's flow_nets, is one wire)
+    if (ids.length >= 3 && ids[0] !== ids[ids.length - 1] && W.some(w => (w.a === ids[ids.length - 1] && w.b === ids[0]) || (w.b === ids[ids.length - 1] && w.a === ids[0])))
       ids.push(ids[0]);
     let pts = [], used = [];
     for (let i = 1; i < ids.length; i++) {

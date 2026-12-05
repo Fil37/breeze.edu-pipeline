@@ -2194,6 +2194,115 @@ def time_to_cues(brief, narration, duration):
     brief["actions"].sort(key=lambda a: a.get("at", 0))
 
 
+NET_SYMBOLS = ("SUPPLY_RAIL", "CHASSIS_MASS", "EARTH_GROUND")
+
+
+def flow_nets(brief, where, fixes):
+    """A current path that jumps between two symbols of one net (two "+12 V" SUPPLY_RAILs, two CHASSIS_MASS) has
+    no wire between those parts: agent010 drew the dots in a straight line through the air (the electronics run
+    of 2026-12-05). Each such hop is taken off: the path goes on from the symbol of the same net that is wired to
+    the next part, as a new flow (and its stop_flow with it). A hop wired directly, or by two wires meeting at one
+    lead (as agent010 follows them), stays."""
+    types = {e["id"]: e["type"] for e in brief["entities"]}
+    labels = {e["id"]: str((e.get("initial_state") or {}).get("label") or "") for e in brief["entities"]}
+    wires = [(c["source_id"], c.get("source_port"), c["target_id"], c.get("target_port")) for c in brief.get("connections") or []]
+    ends = [(a, ap, b, bp) for a, ap, b, bp in wires] + [(b, bp, a, ap) for a, ap, b, bp in wires]
+
+    def wired(a, b):
+        if any(x == a and y == b for x, _, y, _ in ends):
+            return True
+        return any(x == a and (m, mp) == (z, zp) and w == b for x, _, m, mp in ends for z, zp, w, _ in ends
+                   if (x, m) != (w, z))
+
+    def same_net(a, b):
+        kind = types.get(a)
+        return kind in NET_SYMBOLS and types.get(b) == kind and (kind != "SUPPLY_RAIL" or labels[a] == labels[b])
+
+    actions, added = brief["actions"], []
+    for flow in [a for a in actions if a.get("action") == "start_flow" and isinstance(a.get("path"), list)]:
+        path, pieces, piece = flow["path"], [], [flow["path"][0]] if flow["path"] else []
+        for prev, cur in zip(path, path[1:]):
+            if prev not in types or cur not in types or wired(prev, cur):
+                piece.append(cur)
+                continue
+            twin = next((i for i in types if i != prev and same_net(prev, i) and wired(i, cur)), None)
+            if twin is None:
+                piece.append(cur)          # not a net jump: left as it is
+                continue
+            pieces.append(piece)
+            piece = [twin, cur]
+        pieces.append(piece)
+        pieces = [q for q in pieces if len(q) >= 2]
+        if len(pieces) < 2 and pieces and pieces[0] == path:
+            continue
+        stops = [a for a in actions if a.get("action") == "stop_flow" and a.get("path") == path]
+        flow["path"] = pieces[0] if pieces else path
+        for q in pieces[1:]:
+            added.append({**flow, "path": q})
+        for stop in stops:
+            stop["path"] = flow["path"]
+            added += [{**stop, "path": q} for q in pieces[1:]]
+        fixes.append(f"{where}: flow {path} follows its wires: {pieces} (the net's symbols are not wired to each other)")
+    actions.extend(added)
+    actions.sort(key=lambda a: a.get("at", 0))
+
+
+def transistor_conducts(kind, state):
+    """True / False: what a set_state says of a transistor's collector (drain) current; None: says nothing."""
+    if not isinstance(state, dict):
+        return None
+    if kind == "BJT":
+        if state.get("mode") in ("saturated", "active"):
+            return True
+        if state.get("mode") == "blocked":
+            return False
+    if "on" in state and isinstance(state["on"], bool):
+        return state["on"]
+    return None
+
+
+LOAD_GAP = 1.5        # s: a lamp set this close to its transistor's switching is the LLM's own timing, kept
+
+
+def lamps_follow_transistors(brief, where, fixes):
+    """A lamp in a transistor's collector (a MOSFET's drain) lights when the transistor conducts and goes out
+    when it blocks (the electronics run of 2026-12-05: "saturé", and the lamp stayed off; in another, lit
+    before the base current). Only where the LLM set no state of that lamp near that moment; a lamp turned on
+    while its transistor still blocks waits for it."""
+    types = {e["id"]: e["type"] for e in brief["entities"]}
+    actions = brief["actions"]
+    loads = {}
+    for c in brief.get("connections") or []:
+        for a, ap, b in ((c["source_id"], c.get("source_port"), c["target_id"]), (c["target_id"], c.get("target_port"), c["source_id"])):
+            if (types.get(a), ap) in (("BJT", "collector"), ("MOSFET", "drain")) and types.get(b) == "LAMP":
+                loads.setdefault(a, []).append(b)
+    for transistor, lamps in loads.items():
+        switching = sorted(((a["at"], on, a.get("cue")) for a in actions if a.get("action") == "set_state" and a.get("target") == transistor
+                            for on in [transistor_conducts(types[transistor], a.get("state"))] if on is not None), key=lambda x: x[0])
+        if not switching:
+            continue
+        for lamp in lamps:
+            def lamp_sets():
+                return [a for a in actions if a.get("action") == "set_state" and a.get("target") == lamp
+                        and isinstance(a.get("state"), dict) and isinstance(a["state"].get("on"), bool)]
+            for at, on, cue in switching:
+                if any(abs(a["at"] - at) <= LOAD_GAP for a in lamp_sets()):
+                    continue
+                before = [a for a in lamp_sets() if a["at"] < at]
+                lit = before[-1]["state"]["on"] if before else next((e.get("initial_state") or {}).get("on", False)
+                                                                    for e in brief["entities"] if e["id"] == lamp)
+                if lit != on:
+                    actions.append({"at": at, "action": "set_state", "target": lamp, "state": {"on": on}, "cue": cue})
+                    fixes.append(f"{where}: {lamp} {'lights' if on else 'goes out'} with {transistor} at {at} s")
+            for a in lamp_sets():            # lit while its transistor still blocks: waits for it to conduct
+                state = [on for t, on, _ in switching if t <= a["at"]]
+                later = [t for t, on, _ in switching if on and t > a["at"]]
+                if a["state"]["on"] and state and state[-1] is False and later:
+                    fixes.append(f"{where}: {lamp} lit at {a['at']} s while {transistor} blocks: moved to {later[0]} s")
+                    a["at"] = later[0]
+    actions.sort(key=lambda a: a.get("at", 0))
+
+
 def flow_rules(brief, where, fixes):
     """A switch that opens stops every flow through it at once; a flow highlights its ammeters."""
     types = {e["id"]: e["type"] for e in brief["entities"]}
@@ -2279,7 +2388,9 @@ def finished_brief(brief, narration, duration, fixes):
     where = f"scene {data['scene_id']}"
     merge_travellers(brief, data, where, fixes)
     time_to_cues(data, narration, duration)
+    flow_nets(data, where, fixes)
     flow_rules(data, where, fixes)
+    lamps_follow_transistors(data, where, fixes)
     target_first_timing(data, annotation_targets(data), where, fixes)
     sentence_verdicts(data, where, fixes)
     sentence_arrows(data, where, fixes)

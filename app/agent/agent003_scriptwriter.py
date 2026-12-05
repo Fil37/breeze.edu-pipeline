@@ -91,13 +91,17 @@ Rules:
 - A temperature is written in digits followed by "degrés Celsius" ("37 degrés Celsius", never
   "trente-sept degrés" in words: the voice says the digits right).
 - An acronym is said in full the first time it is spoken, so a viewer who does not know it is never
-  lost: "le Bureau international du travail, le BIT", "le produit intérieur brut, ou PIB"; an English
-  acronym is said with what it is: "un FPGA, c'est-à-dire une puce dont on peut recâbler les circuits";
-  after that, the acronym alone. ET, OU, NON (the logic gates) are words, not acronyms. The hook and the plan are spoken first: define it there if it is used there.
+  lost, in a short sentence of its own, never as an aside inside another sentence: "Le BIT, c'est le
+  Bureau international du travail.", "Le PIB, c'est le produit intérieur brut : tout ce qu'un pays produit en
+  un an."; an English acronym is said with what it is: "Un FPGA, c'est une puce dont on peut recâbler les
+  circuits."; after that, the acronym alone. ET, OU, NON (the logic gates) are words, not acronyms. The hook and the plan are spoken first: define it there if it is used there.
 - A technical word (bourrelet, référentiel, monnaie scripturale, fiduciaire, dépôt à vue, nœud
-  d'une orbite...) is explained in plain words the first time it is spoken, so the viewer pictures it:
-  "deux bourrelets, c'est-à-dire deux bosses d'eau", "la monnaie scripturale, l'argent écrit sur les
-  comptes". Before that, say it in everyday words.
+  d'une orbite...) is explained in plain words the first time it is spoken, so the viewer pictures it, in a
+  short sentence of its own, right before or right after the sentence that uses it: "La Lune soulève deux
+  bourrelets. Un bourrelet, c'est une bosse d'eau.", "C'est de la monnaie scripturale : de l'argent écrit sur
+  les comptes." NEVER an explanation in the middle of a sentence ("deux bourrelets, c'est-à-dire deux bosses
+  d'eau, se forment...", "la zone linéaire, c'est-à-dire le réglage progressif, sert à..."): the listener
+  loses the thread of the sentence (the user, 2026-12-06). Before that, say it in everyday words.
 - "question": the question the whole video answers, as a curious viewer would ask it, in everyday
   words (no technical word), at most 70 characters, ending with "?": "La monnaie, ce n'est que des
   pièces et des billets ?", "Pourquoi la mer monte deux fois par jour ?". It is written on screen as
@@ -148,7 +152,8 @@ def checked_plan(plan, scenes):
 ACRONYM = re.compile(r"(?<![\w'’-])[A-ZÀ-Ý]{2,6}(?![\w'’-])")
 ROMAN = re.compile(r"[IVXLCDM]+")
 CAPITAL_WORDS = {"ET", "OU", "NON", "OUI", "SI"}     # words written in capitals (logic gates), not acronyms
-EXPLAINED = re.compile(r"c'est-à-dire|c’est-à-dire|autrement dit|signifie|veut dire|qu'on appelle|qu’on appelle|en anglais",
+EXPLAINED = re.compile(r"c'est-à-dire|c’est-à-dire|autrement dit|signifie|veut dire|qu'on appelle|qu’on appelle|en anglais"
+                       r"|\bc['’]est\s+(?:une?|le|la|les|l['’]|ce|ça|du|des)\b",
                        re.IGNORECASE)
 LINK_WORDS = {"de", "du", "des", "la", "le", "les", "l", "d", "et", "en", "à", "a", "au", "aux", "pour", "sur", "un", "une"}
 # A project built step by step (outline "format": "project", agent002): one build stage a scene.
@@ -324,7 +329,9 @@ def said_in_full(acronym, text):
     "du", "de la" skipped) whose initials spell it ("Bureau international du travail": BIT), or, in
     the sentence where it first comes, what it is ("un FPGA, c'est-à-dire une puce...")."""
     first = text.find(acronym)
-    sentence = re.split(r"(?<=[.!?…])\s+", text[first:])[0] if first >= 0 else ""
+    # the sentence where it first comes, and the next one ("On mesure le PIB. Le PIB, c'est ...": 2026-12-06,
+    # an explanation in its own sentence, never in the middle of one)
+    sentence = " ".join(re.split(r"(?<=[.!?…])\s+", text[first:])[:2]) if first >= 0 else ""
     if EXPLAINED.search(text[max(0, text.rfind(".", 0, first) + 1):first] + sentence):
         return True
     initials = "".join(unicodedata.normalize("NFD", w)[0].upper() for w in re.findall(r"[^\W\d_]+", text)
@@ -385,6 +392,94 @@ def script_problems(answer, domain=None, acts=None, outline=None):
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {}), word_count(scenes))
 
 
+# The copy-edit (2026-12-06, the user on the German video of 2026-12-05: "les maladresses du texte français":
+# « L'ajout ne change pas le mécanisme, il l'entraîne », « au Goethe ou au telc, l'erreur d'examen est
+# fréquente », the suitcase "au terminus" three times, "imagine" then "abonnez-vous"). A second call reads the
+# script as an editor; its text is kept only if it changed nothing but the French (edit_problems).
+EDIT_PROMPT = """You are the French copy editor of a spoken educational video. Here are its narration texts, scene
+by scene, and the plan announced after the hook (JSON): {texts}
+Rewrite each text in natural, idiomatic spoken French, as a good teacher says it to a class, and fix:
+- a sentence that is clumsy, too dense, or means nothing on its own ("L'ajout ne change pas le mécanisme, il
+  l'entraîne"): say plainly what it means;
+- an image, a metaphor or a phrase repeated: at most twice in the whole video (then say it plainly);
+- the viewer addressed one way all along: "vous" (never "tu", never an imperative in the "tu" form: "imaginez",
+  "retenez");
+- an awkward opening ("Au Goethe ou au telc, l'erreur est fréquente" -> "À l'examen du Goethe ou du telc, c'est
+  une erreur fréquente");
+- a word or a calque that is not French, a wrong preposition or agreement;
+- an explanation in the middle of a sentence ("la zone linéaire, c'est-à-dire le réglage progressif, sert à
+  amplifier"; "le BIT, Bureau international du travail, publie..."): the listener loses the thread. Move it
+  into a short sentence of its own, right before or after ("La zone linéaire, c'est le réglage progressif. Elle
+  sert à amplifier.").
+Keep EXACTLY: every « quoted » text, character for character (they are German examples or exact words the
+screen shows); every number, unit and name; every fact; the order of the ideas; what each scene explains and
+its example; the words in the plan that announce each part; about the same length (within 10 %).
+IMPORTANT: PERFECT FRENCH. Answer with JSON only, the same shape:
+{{"scenes": [{{"scene_id": 1, "narration_text": "..."}}], "plan": "..."}}"""
+EDIT_LENGTH = 0.15         # the edited script's words: within this share of the original's
+
+
+def numbers_of(text):
+    return sorted(re.findall(r"\d+(?:[.,]\d+)?", str(text or "")))
+
+
+def quotes_of(text):
+    return sorted(re.findall(r"«[^«»]*»", str(text or "")))
+
+
+def edit_problems(before, after, plan_cues=()):
+    """Why the edited texts cannot replace the originals (a list), or []: one text per scene, the same « » quotes
+    and numbers in each, the plan's cues kept, about the same length."""
+    old, new = before["scenes"], after.get("scenes")
+    if not isinstance(new, list) or len(new) != len(old):
+        return [f"{len(new) if isinstance(new, list) else 'no'} scenes for {len(old)}"]
+    problems = []
+    for a, b in zip(old, new):
+        text = b.get("narration_text") if isinstance(b, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            problems.append(f"scene {a.get('scene_id')}: no text")
+            continue
+        if quotes_of(text) != quotes_of(a.get("narration_text")):
+            problems.append(f"scene {a.get('scene_id')}: the « » quotes changed")
+        if numbers_of(text) != numbers_of(a.get("narration_text")):
+            problems.append(f"scene {a.get('scene_id')}: the numbers changed")
+    plan = after.get("plan")
+    if before.get("plan") is not None and (not isinstance(plan, str) or any(c.lower() not in plan.lower() for c in plan_cues)):
+        problems.append("the plan lost the words announcing its parts")
+    words = lambda texts: sum(len(str(t).split()) for t in texts)
+    w0, w1 = words(s.get("narration_text") for s in old), words(b.get("narration_text") for b in new if isinstance(b, dict))
+    if w0 and abs(w1 - w0) > EDIT_LENGTH * w0:
+        problems.append(f"{w1} words for {w0}")
+    return problems
+
+
+def copy_edit(answer, domain, acts, outline):
+    """The script's French, read again by an editor (EDIT_PROMPT): the edited answer if it passes edit_problems
+    and script_problems finds nothing new, else the original. Returns (answer, a note for the log)."""
+    plan = answer.get("plan") if isinstance(answer.get("plan"), dict) else None
+    before = {"scenes": [{"scene_id": s.get("scene_id"), "narration_text": s.get("narration_text", "")} for s in answer.get("scenes") or []],
+              "plan": plan.get("narration") if plan else None}
+    try:
+        after = parse_llm_json(llm_call(EDIT_PROMPT.format(texts=json.dumps(before, ensure_ascii=False))))
+    except Exception as exc:               # the edit is a bonus: never the reason a script is lost
+        return answer, f"copy-edit skipped ({type(exc).__name__}: {exc})"
+    cues = [str(p.get("cue") or "") for p in (plan or {}).get("parts") or [] if p.get("cue")]
+    problems = edit_problems(before, after if isinstance(after, dict) else {}, cues)
+    edited = json.loads(json.dumps(answer))
+    if not problems:
+        for scene, text in zip(edited["scenes"], after["scenes"]):
+            scene["narration_text"] = text["narration_text"].strip()
+        if plan:
+            edited["plan"]["narration"] = after["plan"].strip()
+        old, new = script_problems(answer, domain, acts, outline)[0], script_problems(edited, domain, acts, outline)[0]
+        if len(new) > len(old):
+            problems = [f"new problems: {new}"]
+    if problems:
+        return answer, f"copy-edit dropped: {problems}"
+    changed = sum(a.get("narration_text") != b["narration_text"] for a, b in zip(answer["scenes"], edited["scenes"]))
+    return edited, f"copy-edit: {changed} scene(s) rewritten"
+
+
 def run(channel_id: str, settings: dict, routes: list) -> dict:
     folder = channel_dir(channel_id)
     output_path = os.path.join(folder, "script.json")
@@ -428,6 +523,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             shortfall = lambda n: max(0, least - n) + (max(0, n - most) if capped else 0)
             if again.get("scenes") and len(left) <= len(acronyms) and (len(left), shortfall(more)) < (len(acronyms), shortfall(words)):
                 answer, acronyms, words = again, left, more
+        if answer.get("scenes"):
+            answer, note = copy_edit(answer, domain, outline.get("acts"), outline)
+            print(f"--- {AGENT}: {note}", file=sys.stderr, flush=True)
+            acronyms, words = script_problems(answer, domain, outline.get("acts"), outline)
     except (RuntimeError, ValueError) as exc:
         return finish(channel_id, AGENT, "script", "critical", output_path, error=str(exc))
 

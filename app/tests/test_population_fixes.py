@@ -57,7 +57,12 @@ def run_agent003(answers):
         with open(os.path.join(folder, "outline.json"), "w", encoding="utf-8") as f:
             json.dump({"beats": ["Une pile n'est pas un réservoir."]}, f)
         replies = iter(answers)
-        patched = {"channel_dir": lambda channel_id: folder, "llm_call": lambda prompt: prompts.append(prompt) or next(replies),
+        def llm(prompt):              # the copy-edit (agent003.copy_edit) is not what this counts: it gets no answer
+            if prompt.startswith("You are the French copy editor"):
+                raise RuntimeError("no copy-edit here")
+            prompts.append(prompt)
+            return next(replies)
+        patched = {"channel_dir": lambda channel_id: folder, "llm_call": llm,
                    "finish": lambda channel_id, agent, stage, status, output_path, data=None, error=None: found.update(status=status)}
         originals = {name: getattr(agent003, name) for name in patched}
         instance_dir, saved = provenance.INSTANCE_DIR, os.environ.pop(QA_FEEDBACK_ENV, None)

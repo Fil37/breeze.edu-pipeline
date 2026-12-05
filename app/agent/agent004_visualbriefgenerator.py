@@ -1291,6 +1291,7 @@ SHOWS_VALUES = {ComponentType.WAVE, ComponentType.BREADBOARD, ComponentType.MICR
 from app.models.visual_brief_schema import PHYS_PIECES as _PHYS, SIMPLE_PIECES as _SIMPLE   # noqa: E402
 SHOWS_VALUES |= {ComponentType(k) for k in (*_SIMPLE, *_PHYS)
                  if k not in ("CARD_SCENE", "SENTENCE", "REAL_PART", "PART_3D", "LANDSCAPE")}
+SHOWS_VALUES.add(ComponentType.TABLE)     # a table of figures (the economics rerun of 2026-12-05: called "only icons")
 
 
 QUEUE_ICONS = set(LANE_ICONS)

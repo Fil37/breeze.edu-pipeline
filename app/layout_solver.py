@@ -130,6 +130,8 @@ SIMPLE_SIZES = {"TIMELINE": (1300, 300), "FRACTION_BAR": (1100, 300), "PIE_CHART
                 "SENTENCE": (1600, 320), "REAL_PART": (600, 420), "CARD_SCENE": (1600, 560),
                 "LANDSCAPE": (1500, 660), "FUNCTION_GENERATOR": (320, 200), "OSCILLOSCOPE": (520, 380),
                 "BODE_PLOT": (900, 560), "SPECTRUM": (1200, 640), "PART_3D": (640, 520)}
+from app.pieces import DRAWN as _DRAWN                                       # noqa: E402
+SIMPLE_SIZES.update({kind: piece.size for kind, piece in _DRAWN.items()})   # the drawn pieces (app/pieces)
 TIMING_ROW = 70                             # TIMING_DIAGRAM: a signal's row
 TREE_LEVEL, TREE_LEAF = 330, 74             # TREE: a level's width, a leaf's height
 EQUATION_LINE = 112                         # EQUATION_STEPS: a line and the arrow under it

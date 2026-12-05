@@ -66,6 +66,7 @@ from app.render.quality import visual_quality
 from app.render import schematic_symbols
 from app import signals
 from app.render import kicad3d
+from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
@@ -549,6 +550,12 @@ def simple_data(kind, state, generators=None):
         out.update(signals.scope_data(state, generators or {}), on=state.get("on") is not False)
     elif kind == "BODE_PLOT":
         out.update(signals.bode_data(state, width, height))
+    elif kind in DRAWN:                             # app/pieces: worked out there, drawn as layers of shapes
+        out.update(DRAWN[kind].draw(state, width, height))
+        for layer in out["layers"]:
+            for item in layer["items"]:
+                if item["k"] == "image":
+                    item["href"] = icon_data_uri(item["icon"])
     elif kind == "PART_3D":                         # its pre-rendered views (app/render/kicad3d.py), its name
         # its name written under it when it has no label of its own (a label is written by the page, as for any piece)
         out.update(kicad3d.page_image(state["part"]), name="" if state.get("label") else kicad3d.PARTS[state["part"]][0])
@@ -2495,13 +2502,132 @@ function arc(cx, cy, r, a0, a1) {               // an SVG pie slice from angle a
   const [x0, y0] = p(a0), [x1, y1] = p(a1);
   return `M${cx} ${cy} L${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1} Z`;
 }
+// The drawn pieces (app/pieces/draw.py): layers of plain shapes worked out in Python. Layer i comes in on
+// {"step": i + 1} (else one every SIMPLE_STEP s from the pop); a path draws itself; an item with "from" slides in;
+// "fade_after": j dims the layer when layer j comes; particles bounce and rings grow without end.
+function buildLayers(ent, z, s, p) {
+  const uid = `dp-${String(ent.id).replace(/[^\w-]/g, "_")}`, defs = sv("defs", {}, s), markers = {};
+  const marker = color => {
+    if (!markers[color]) {
+      const id = `${uid}-m${Object.keys(markers).length}`;
+      const m = sv("marker", {id, viewBox: "0 0 10 10", refX: 7, refY: 5, markerWidth: 4.5, markerHeight: 4.5, orient: "auto-start-reverse"}, defs);
+      sv("path", {d: "M0 0 L10 5 L0 10 Z", style: `fill:${color}`}, m);
+      markers[color] = `url(#${id})`;
+    }
+    return markers[color];
+  };
+  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = [];
+  z.layers.forEach((L, i) => {
+    const g = sv("g", {opacity: 0}, s), layer = {g, fade_after: L.fade_after, hide: L.hide};
+    if (L.clip) {                      // the layer kept inside a box (x, y, w, h)
+      const cid = `${uid}-l${i}`, cp = sv("clipPath", {id: cid}, defs);
+      sv("rect", {x: L.clip[0], y: L.clip[1], width: L.clip[2], height: L.clip[3]}, cp);
+      g.setAttribute("clip-path", `url(#${cid})`);
+    }
+    for (const it of L.items) {
+      let node = null;
+      const stroke = it.c ? {style: `stroke:${it.c}`, "stroke-width": it.w ?? 3, "stroke-linecap": "round", "stroke-linejoin": "round"} : {};
+      if (it.k === "line" || it.k === "path") {
+        node = it.k === "line" ? sv("line", {x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2, ...stroke}, g)
+                               : sv("path", {d: it.d, ...stroke}, g);
+        node.style.fill = it.fill ? it.fill : "none";
+        if (it.fill) node.style.fillOpacity = it.op ?? 1;
+        if (it.arrow) node.setAttribute("marker-end", marker(it.c));
+        if (it.dash) node.setAttribute("stroke-dasharray", "12 9");
+        else if (it.draw) p.draws.push({node, layer: i});
+        if (it.flow) { node.setAttribute("stroke-dasharray", "4 22"); p.draws.push({node, layer: i, flow: it.flow}); }
+      } else if (it.k === "morph") {
+        node = sv("path", {"stroke-width": it.w, "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
+        node.style.stroke = it.c; node.style.fill = it.fill || "none";
+        if (it.fill) node.style.fillOpacity = it.op;
+        if (it.arrow) node.setAttribute("marker-end", marker(it.c));
+        p.morphs.push({node, it, layer: i});
+      } else if (it.k === "poly") {
+        node = sv("polygon", {points: it.pts.map(q => q.join(",")).join(" ")}, g);
+        node.style.fill = it.fill; node.style.fillOpacity = it.op;
+        if (it.c) { node.style.stroke = it.c; node.setAttribute("stroke-width", it.w); }
+      } else if (it.k === "circle") {
+        node = sv("circle", {cx: it.x, cy: it.y, r: it.r, "stroke-width": it.w}, g);
+        node.style.fill = it.fill; node.style.stroke = it.c; node.style.opacity = it.op;
+      } else if (it.k === "rect") {
+        node = sv("rect", {x: it.x, y: it.y, width: it.w, height: it.h, rx: it.rx, "stroke-width": it.sw}, g);
+        node.style.fill = it.fill; node.style.stroke = it.c; node.style.opacity = it.op;
+      } else if (it.k === "text") {
+        node = txt(g, it.x, it.y, it.parts ? "" : it.s, it.anchor);
+        Object.assign(node.style, {fontSize: `${it.size}px`, fill: it.c, fontWeight: it.bold ? 700 : 500});
+        if (it.halo === false) { node.style.stroke = "none"; node.style.strokeWidth = 0; }
+        for (const [part, colour] of it.parts || []) {        // a text in colours (a stem and its ending)
+          const span = sv("tspan", {}, node); span.textContent = part; span.style.fill = colour;
+        }
+      } else if (it.k === "image") {
+        node = sv("image", {x: it.x, y: it.y, width: it.w, height: it.h, href: it.href || ""}, g);
+      } else if (it.k === "particles") {
+        const [bx, by, bw, bh] = it.box, dots = it.dots.map(d => { const c = sv("circle", {r: it.r}, g); c.style.fill = it.c; return c; });
+        p.gases.push({it, dots, bx, by, bw, bh});
+      } else if (it.k === "rings") {
+        const box = it.clip ? sv("g", {}, g) : g;
+        if (it.clip) {
+          const cid = `${uid}-c${p.waves.length}`, cp = sv("clipPath", {id: cid}, defs);
+          sv("rect", {x: it.clip[0], y: it.clip[1], width: it.clip[2], height: it.clip[3]}, cp);
+          box.setAttribute("clip-path", `url(#${cid})`);
+        }
+        const count = Math.ceil(it.reach / it.spacing) + 1;
+        const rings = it.src.map(() => Array.from({length: count}, () => { const c = sv("circle", {fill: "none", "stroke-width": 3}, box); c.style.stroke = it.c; return c; }));
+        const dot = it.move ? sv("circle", {r: 14}, g) : null;
+        if (dot) dot.style.fill = it.c;
+        p.waves.push({it, rings, dot});
+      }
+      if (node && it.from) p.slides.push({node, layer: i, from: it.from});
+    }
+    p.layers.push(layer);
+  });
+}
+function seekLayers(e, t, z, p, ease) {
+  const ks = p.layers.map((L, i) => ease(inTurn(e, "step", i)));
+  p.layers.forEach((L, i) => {
+    const faded = Number.isInteger(L.fade_after) && ks[L.fade_after] !== undefined ? ks[L.fade_after] : 0;
+    L.g.setAttribute("opacity", ks[i] * (1 - (L.hide ? 1 : 0.72) * faded));
+  });
+  for (const d of p.draws) {
+    if (d.len === undefined) d.len = d.node.getTotalLength ? d.node.getTotalLength() : 0;
+    if (d.flow) { d.node.setAttribute("stroke-dashoffset", -((t * d.flow) % 26)); continue; }
+    const k = easeInOut(ease(inTurn(e, "step", d.layer), 0.9));
+    d.node.setAttribute("stroke-dasharray", `${d.len} ${d.len}`);
+    d.node.setAttribute("stroke-dashoffset", d.len * (1 - k));
+  }
+  for (const sl of p.slides) {
+    const k = easeInOut(ease(inTurn(e, "step", sl.layer), 0.9));
+    sl.node.setAttribute("transform", k < 1 ? `translate(${sl.from[0] * (1 - k)} ${sl.from[1] * (1 - k)})` : "");
+  }
+  for (const m of p.morphs) {          // from its first shape to its second, over 1.4 s once its layer is in
+    const k = easeInOut(ease(inTurn(e, "step", m.layer) + 0.3, 1.4));
+    m.node.setAttribute("d", m.it.a.map((q, j) => `${j ? "L" : "M"}${(q[0] + (m.it.b[j][0] - q[0]) * k).toFixed(1)} ${(q[1] + (m.it.b[j][1] - q[1]) * k).toFixed(1)}`).join(" ") + (m.it.close ? " Z" : ""));
+  }
+  const bounce = (v, L) => { const m = ((v % (2 * L)) + 2 * L) % (2 * L); return m > L ? 2 * L - m : m; };
+  for (const gas of p.gases) gas.it.dots.forEach((d, j) => {
+    const r = gas.it.r, w = gas.bw - 2 * r, h = gas.bh - 2 * r;
+    gas.dots[j].setAttribute("cx", gas.bx + r + bounce(d[0] * w + d[2] * gas.it.speed * t, w));
+    gas.dots[j].setAttribute("cy", gas.by + r + bounce(d[1] * h + d[3] * gas.it.speed * t, h));
+  });
+  for (const w of p.waves) {
+    const it = w.it, cycle = it.move ? it.reach * 1.5 / it.move : 0;
+    const at = te => it.move ? ((te % cycle) + cycle) % cycle * it.move : 0;
+    it.src.forEach(([sx, sy], si) => w.rings[si].forEach((c, j) => {
+      const rad = ((t * it.speed) % it.spacing) + j * it.spacing, te = t - rad / it.speed;
+      c.setAttribute("cx", sx + (si === 0 ? at(te) : 0)); c.setAttribute("cy", sy);
+      c.setAttribute("r", rad); c.setAttribute("opacity", Math.max(0, 1 - rad / it.reach));
+    }));
+    if (w.dot) { w.dot.setAttribute("cx", it.src[0][0] + at(t)); w.dot.setAttribute("cy", it.src[0][1]); }
+  }
+}
 function buildSimple(ent) {
   const z = ent.simple, shape = el("div", "simple"), p = {items: []};
   Object.assign(shape.style, {width: `${z.width}px`, height: `${z.height}px`});
   const s = sv("svg", {width: z.width, height: z.height, viewBox: `0 0 ${z.width} ${z.height}`, overflow: "visible"});
   shape.append(s);
   const ink = {stroke: "var(--ink)", "stroke-width": 4, fill: "none", "stroke-linecap": "round"};
-  if (z.kind === "TIMELINE") {
+  if (z.layers) buildLayers(ent, z, s, p);
+  else if (z.kind === "TIMELINE") {
     sv("line", {x1: 40, y1: 150, x2: z.width - 30, y2: 150, ...ink}, s);
     sv("path", {d: `M${z.width - 30} 150 l-18 -10 v20 Z`, fill: "var(--ink)"}, s);
     z.events.forEach((ev, i) => { const g = sv("g", {opacity: 0}, s), up = i % 2 === 0;
@@ -2914,7 +3040,8 @@ function buildSimple(ent) {
 }
 function seekSimple(e, t) {
   const z = e.data.simple, p = e.data.simpleParts, ease = (at, d = 0.5) => clamp((t - at) / d, 0, 1);
-  if (z.kind === "TIMELINE") {
+  if (z.layers) seekLayers(e, t, z, p, ease);
+  else if (z.kind === "TIMELINE") {
     const focus = lastState(e, t, "focus");
     p.items.forEach((g, i) => { g.setAttribute("opacity", ease(inTurn(e, "step", i)));
       g.querySelector("circle").setAttribute("r", focus === i ? 18 : 12); });

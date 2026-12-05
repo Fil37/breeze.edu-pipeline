@@ -1,0 +1,219 @@
+"""
+Check the drawn pieces (app/pieces/, 2026-12-05: the economics, physics, maths and German objects of the roadmap):
+  1. each example passes the schema, a wrong one is refused, agent004 offers every piece
+  2. the figures worked out are right (equilibrium, tax, break-even, lens image, Snell, P = nRT/V, fringes, Doppler,
+     Balmer lines, polygon area, complex product, determinant, declension, conjugation...)
+  3. every piece drawn on a page: all its layers in by the end, nothing overlapping; a still of each in
+     app/media/test_drawn/ (`--only KIND` for one)
+Prints PASS or FAIL per case. Case 3 needs Playwright + Chromium (as agent010).
+
+  .venv/bin/python app/tests/test_drawn_pieces.py
+"""
+
+import math
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app.agent import agent004_visualbriefgenerator as agent004         # noqa: E402
+from app.agent import agent010_html_renderer as renderer                # noqa: E402
+from app.layout_solver import solve_layout                              # noqa: E402
+from app.models.visual_brief_schema import SceneVisualBrief             # noqa: E402
+from app.pieces import DRAWN, german                                    # noqa: E402
+
+OUT = os.path.join(ROOT, "app", "media", "test_drawn")
+
+EXAMPLES = {
+    "MARKET": {"demand": [20, 0.5], "supply": [2, 0.4], "unit": "€", "quantity_unit": "t", "product": "Le café",
+               "tax": 3, "surplus": True},
+    "TAX_BRACKETS": {"brackets": [[0, 0], [11294, 11], [28797, 30], [82341, 41], [177106, 45]], "income": 40000, "unit": "€"},
+    "BREAK_EVEN": {"fixed": 2000, "variable": 5, "price": 15, "unit": "€", "quantity_unit": "pizzas", "at": 300},
+    "COMPOUND": {"start": 1000, "rate": 5, "years": 30, "unit": "€"},
+    "EXCHANGE": {"amount": 100, "from": "EUR", "to": "USD", "rate": 1.08, "new_rate": 1.15},
+    "FIELD_LINES": {"charges": [{"q": 1, "x": -2, "y": 0}, {"q": -1, "x": 2, "y": 0}], "probe": [0, 1.2]},
+    "OPTICS": {"kind": "converging", "focal": 10, "object": 25, "height": 3},
+    "GAS": {"n": 1, "temperature": 300, "volume": 24, "change": {"temperature": 600}},
+    "PV_CYCLE": {"points": [[10, 300], [30, 300], [30, 100], [10, 100]], "transforms": ["isobar", "isochore", "isobar", "isochore"]},
+    "INTERFERENCE": {"wavelength": 600, "slits": 0.2, "distance": 2},
+    "DOPPLER": {"frequency": 440, "speed": 30, "sound": 340, "source": "L'ambulance"},
+    "ATOM_SPECTRUM": {"transitions": [[3, 2], [4, 2], [5, 2], [2, 1]], "mode": "emission"},
+    "POLYGON": {"vertices": [[0, 0], [4, 0], [0, 3]], "names": ["A", "B", "C"], "unit": "cm"},
+    "COMPLEX_PLANE": {"z": [3, 2], "operation": "multiply", "w": [0, 1]},
+    "MATRIX": {"mode": "transform", "matrix": [[2, 1], [0, 1]], "vector": [1, 2]},
+    "VECTOR_FIELD": {"field": "spiral", "start": [2.5, 0]},
+    "SURFACE_3D": {"surface": "saddle"},
+    "DECLENSION": {"article": "definite", "nouns": {"m": "Hund", "f": "Katze", "n": "Haus", "pl": "Kinder"}, "highlight": [["akkusativ", "m"]]},
+    "CONJUGATION": {"verb": "fahren"},
+    "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "m", "plural": "Hunde", "translation": "le chien", "icon": "dog", "example": "Der Hund schläft."},
+                             {"word": "Katze", "gender": "f", "plural": "Katzen", "translation": "le chat", "icon": "cat"},
+                             {"word": "Haus", "gender": "n", "plural": "Häuser", "translation": "la maison", "icon": "house"}]},
+}
+MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "object": 20, "height": 3}),
+        "OPTICS_LOUPE": ("OPTICS", {"kind": "converging", "focal": 10, "object": 6, "height": 2}),
+        "OPTICS_SNELL": ("OPTICS", {"kind": "refraction", "n1": 1.0, "n2": 1.33, "angle": 40, "media": ["Air", "Eau"]}),
+        "OPTICS_TOTAL": ("OPTICS", {"kind": "refraction", "n1": 1.5, "n2": 1.0, "angle": 50, "media": ["Verre", "Air"]}),
+        "FIELD_MAGNET": ("FIELD_LINES", {"magnet": True}),
+        "FIELD_WIRES": ("FIELD_LINES", {"wires": [{"I": 1, "x": -1.5, "y": 0}, {"I": -1, "x": 1.5, "y": 0}]}),
+        "PV_CARNOT_LIKE": ("PV_CYCLE", {"points": [[10, 400], [20, 200], [40, 100], [10, 100]],
+                                        "transforms": ["isotherm", "isotherm", "isobar", "isochore"]}),
+        "POLYGON_HEXAGON": ("POLYGON", {"regular": 6, "side": 2, "unit": "cm"}),
+        "POLYGON_CONCAVE": ("POLYGON", {"vertices": [[0, 0], [4, 0], [4, 3], [2, 1], [0, 3]]}),
+        "COMPLEX_ROOTS": ("COMPLEX_PLANE", {"z": [1, 0], "operation": "roots", "n": 5}),
+        "COMPLEX_ADD": ("COMPLEX_PLANE", {"z": [2, 1], "operation": "add", "w": [-1, 2]}),
+        "MATRIX_PRODUCT": ("MATRIX", {"mode": "product", "matrix": [[1, 2], [3, 4]], "other": [[5, 6], [7, 8]]}),
+        "MATRIX_FLIP": ("MATRIX", {"mode": "transform", "matrix": [[0, 1], [1, 0]]}),
+        "FIELD_SADDLE": ("VECTOR_FIELD", {"field": "saddle", "start": [0.12, 2.9]}),
+        "SURFACE_WAVE": ("SURFACE_3D", {"surface": "wave"}),
+        "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
+        "CONJUGATION_ARBEITEN": ("CONJUGATION", {"verb": "arbeiten"}),
+        "CONJUGATION_PERFEKT": ("CONJUGATION", {"verb": "gehen", "tense": "perfekt", "auxiliary": "sein", "participle": "gegangen"})}
+WRONG = {"MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"brackets": [[100, 5]], "income": 5},
+         "BREAK_EVEN": {"fixed": 10, "variable": 9, "price": 5}, "COMPOUND": {"start": 0, "rate": 5, "years": 3},
+         "EXCHANGE": {"amount": 1, "rate": 1}, "FIELD_LINES": {"charges": [{"q": 0, "x": 0, "y": 0}]},
+         "OPTICS": {"kind": "converging", "focal": 1, "object": 50}, "GAS": {"n": 1, "temperature": -5, "volume": 2},
+         "PV_CYCLE": {"points": [[10, 300], [30, 200], [30, 100]], "transforms": ["isobar", "isochore", "isobar"]},
+         "INTERFERENCE": {"wavelength": 600, "slits": 0, "distance": 2}, "DOPPLER": {"frequency": 440, "speed": 330},
+         "ATOM_SPECTRUM": {"transitions": [[3, 3]]}, "POLYGON": {"vertices": [[0, 0], [1, 1], [2, 2]]},
+         "COMPLEX_PLANE": {"z": [0, 0]}, "MATRIX": {"mode": "product", "matrix": [[1, 2]], "other": [[1, 2]]},
+         "VECTOR_FIELD": {"field": "chaos"}, "SURFACE_3D": {"surface": "torus"}, "DECLENSION": {"article": "the"},
+         "CONJUGATION": {"verb": "Spielen"}, "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "x"}]}}
+
+
+def figures():
+    """[(label, got, expected)]: the values each piece works out, against a hand calculation."""
+    D = {kind: DRAWN[kind].draw(state, *DRAWN[kind].size) for kind, state in EXAMPLES.items()}
+    checks = [("market price before the tax", DRAWN["MARKET"].draw({**EXAMPLES["MARKET"], "tax": 0}, 1500, 720)["price"], 10.0),
+              ("market quantity before the tax", DRAWN["MARKET"].draw({**EXAMPLES["MARKET"], "tax": 0}, 1500, 720)["quantity"], 20.0),
+              ("income tax on 40 000 €", D["TAX_BRACKETS"]["tax"], (28797 - 11294) * 0.11 + (40000 - 28797) * 0.30),
+              ("marginal rate", D["TAX_BRACKETS"]["marginal"], 30),
+              ("break-even quantity", D["BREAK_EVEN"]["break_even"], 200),
+              ("1000 € at 5 % for 30 years", D["COMPOUND"]["final"], round(1000 * 1.05 ** 30, 2)),
+              ("100 EUR in USD", D["EXCHANGE"]["converted"], 108),
+              ("lens image f' 10 cm, object 25 cm", D["OPTICS"]["image"], 1 / (1 / 10 - 1 / 25)),
+              ("magnification", D["OPTICS"]["magnification"], -(1 / (1 / 10 - 1 / 25)) / 25),
+              ("diverging lens image", DRAWN["OPTICS"].draw(MORE["OPTICS_DIVERGING"][1], 1500, 680)["image"], 1 / (-1 / 10 - 1 / 20)),
+              ("Snell air → water at 40°", DRAWN["OPTICS"].draw(MORE["OPTICS_SNELL"][1], 1500, 680)["refracted"],
+               math.degrees(math.asin(math.sin(math.radians(40)) / 1.33))),
+              ("total reflection glass → air at 50°", DRAWN["OPTICS"].draw(MORE["OPTICS_TOTAL"][1], 1500, 680)["refracted"], None),
+              ("P = nRT/V, 1 mol, 300 K, 24 L (kPa)", D["GAS"]["pressure"], 8.314 * 300 / 0.024 / 1000),
+              ("P doubles with T", D["GAS"]["pressure_after"], 2 * 8.314 * 300 / 0.024 / 1000),
+              ("rectangle cycle work (J)", D["PV_CYCLE"]["work"], 20 * 200),
+              ("fringe spacing (mm)", D["INTERFERENCE"]["fringe"], 600e-9 * 2 / 0.2e-3 * 1e3),
+              ("Doppler in front (Hz)", D["DOPPLER"]["front"], 440 * 340 / 310),
+              ("Doppler behind (Hz)", D["DOPPLER"]["behind"], 440 * 340 / 370),
+              ("H-alpha (nm)", D["ATOM_SPECTRUM"]["lines"][0], 656.47), ("H-beta (nm)", D["ATOM_SPECTRUM"]["lines"][1], 486.27),
+              ("Lyman alpha (nm)", D["ATOM_SPECTRUM"]["lines"][3], 121.57),
+              ("3-4-5 triangle area", D["POLYGON"]["area"], 6), ("its perimeter", D["POLYGON"]["perimeter"], 12),
+              ("its right angle", D["POLYGON"]["angles"][0], 90),
+              ("concave pentagon: angle sum", sum(DRAWN["POLYGON"].draw(MORE["POLYGON_CONCAVE"][1], 1500, 660)["angles"]), 540),
+              ("concave pentagon: its reflex angle", DRAWN["POLYGON"].draw(MORE["POLYGON_CONCAVE"][1], 1500, 660)["angles"][3], 270),
+              ("hexagon area (side 2)", DRAWN["POLYGON"].draw(MORE["POLYGON_HEXAGON"][1], 1500, 660)["area"], 6 * math.sqrt(3)),
+              ("(3 + 2i) × i", D["COMPLEX_PLANE"]["result"], [[-2, 3]]),
+              ("5th roots of 1: the second", DRAWN["COMPLEX_PLANE"].draw(MORE["COMPLEX_ROOTS"][1], 1500, 660)["result"][1],
+               [round(math.cos(2 * math.pi / 5), 6), round(math.sin(2 * math.pi / 5), 6)]),
+              ("det [[2, 1], [0, 1]]", D["MATRIX"]["det"], 2), ("M × (1, 2)", D["MATRIX"]["image"], [4, 2]),
+              ("[[1, 2], [3, 4]] × [[5, 6], [7, 8]]", DRAWN["MATRIX"].draw(MORE["MATRIX_PRODUCT"][1], 1500, 660)["product"], [[19, 22], [43, 50]]),
+              ("spiral field", D["VECTOR_FIELD"]["kind"], "foyer stable (spirale vers O)"),
+              ("saddle field", DRAWN["VECTOR_FIELD"].draw(MORE["FIELD_SADDLE"][1], 1400, 660)["kind"], "col (point selle)"),
+              ("saddle surface", D["SURFACE_3D"]["critical"], "point selle"),
+              ("der, akkusativ", [D["DECLENSION"]["table"]["akkusativ"]], [["den", "die", "das", "die"]]),
+              ("der, dativ", [D["DECLENSION"]["table"]["dativ"]], [["dem", "der", "dem", "den"]]),
+              ("kein + groß, nominativ", DRAWN["DECLENSION"].draw(MORE["DECLENSION_KEIN"][1], 1400, 600)["table"]["nominativ"],
+               ["kein großer", "keine große", "kein großes", "keine großen"]),
+              ("unser, dativ plural", german.article("unser", "dativ", 3), "unseren"),
+              ("euer, nominativ f", german.article("euer", "nominativ", 1), "eure"),
+              ("fahren", D["CONJUGATION"]["forms"], ["fahre", "fährst", "fährt", "fahren", "fahrt", "fahren"]),
+              ("arbeiten", DRAWN["CONJUGATION"].draw(MORE["CONJUGATION_ARBEITEN"][1], 1200, 640)["forms"],
+               ["arbeite", "arbeitest", "arbeitet", "arbeiten", "arbeitet", "arbeiten"]),
+              ("tanzen", [f for f, e in [("".join(x), 0) for x in german.present("tanzen")[0]]], ["tanze", "tanzt", "tanzt", "tanzen", "tanzt", "tanzen"]),
+              ("sammeln", ["".join(x) for x in german.present("sammeln")[0]], ["sammle", "sammelst", "sammelt", "sammeln", "sammelt", "sammeln"]),
+              ("lesen", ["".join(x) for x in german.present("lesen")[0]], ["lese", "liest", "liest", "lesen", "lest", "lesen"]),
+              ("nehmen", ["".join(x) for x in german.present("nehmen")[0]], ["nehme", "nimmst", "nimmt", "nehmen", "nehmt", "nehmen"]),
+              ("öffnen", ["".join(x) for x in german.present("öffnen")[0]], ["öffne", "öffnest", "öffnet", "öffnen", "öffnet", "öffnen"]),
+              ("lernen", ["".join(x) for x in german.present("lernen")[0]], ["lerne", "lernst", "lernt", "lernen", "lernt", "lernen"]),
+              ("sein", ["".join(x) for x in german.present("sein")[0]], ["bin", "bist", "ist", "sind", "seid", "sind"]),
+              ("gehen, Perfekt", DRAWN["CONJUGATION"].draw(MORE["CONJUGATION_PERFEKT"][1], 1200, 640)["forms"][0], "bin gegangen")]
+    return checks + [check for kind in EXAMPLES for check in EXTRA_FIGURES.get(kind, lambda d: [])(D[kind])]
+
+
+EXTRA_FIGURES = {}
+
+
+def brief(kind, state):
+    return {"scene_id": "1", "text_overlay": {"title": kind.replace("_", " ").title()}, "connections": [],
+            "entities": [{"id": "piece", "type": kind, "position": [0, 0, 0], "initial_state": state}],
+            "actions": [{"at": 0.3, "action": "spawn", "target": "piece", "cue": "voici"}]}
+
+
+def report(label, problems):
+    print(f'{"FAIL" if problems else "PASS"}  {label}' + "".join(f"\n      problem: {p}" for p in problems))
+    return not problems
+
+
+def case_schema():
+    problems = []
+    for kind, state in EXAMPLES.items():
+        try:
+            SceneVisualBrief.model_validate(brief(kind, state))
+        except ValueError as exc:
+            problems.append(f"{kind}: {str(exc)[:300]}")
+        if kind in WRONG:
+            try:
+                SceneVisualBrief.model_validate(brief(kind, WRONG[kind]))
+                problems.append(f"{kind}: a wrong initial_state taken")
+            except ValueError:
+                pass
+    text = agent004.components_text()
+    problems += [f"agent004 does not offer {kind}" for kind in DRAWN if f"  * {kind}:" not in text]
+    problems += [f"no example of {kind}" for kind in DRAWN if kind not in EXAMPLES]
+    return report(f"1. {len(EXAMPLES)} pieces: schema, wrong figures refused, agent004", problems)
+
+
+def case_figures():
+    problems = []
+    for label, got, expected in figures():
+        if isinstance(expected, (int, float)) and not isinstance(expected, bool):
+            if not (isinstance(got, (int, float)) and math.isclose(got, expected, rel_tol=2e-3, abs_tol=1e-6)):
+                problems.append(f"{label}: {got!r}, expected {expected!r}")
+        elif got != expected:
+            problems.append(f"{label}: {got!r}, expected {expected!r}")
+    return report("2. the figures worked out", problems)
+
+
+def case_pages(only=None):
+    problems = []
+    import tempfile
+    from playwright.sync_api import sync_playwright
+    os.makedirs(OUT, exist_ok=True)
+    every = {**{k: (k, v) for k, v in EXAMPLES.items()}, **MORE}
+    kinds = [k for k in every if not only or k in only or every[k][0] in only]
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": renderer.WIDTH, "height": renderer.HEIGHT})
+            for kind in kinds:
+                b = brief(*every[kind])
+                solve_layout(b, [], "focus")
+                data = renderer.page_data(b, 30, None, layout="focus")
+                data["events"] = b["actions"]
+                path = os.path.join(folder, kind + ".html")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(renderer.build_page(data))
+                renderer.open_scene(page, path)
+                found = page.evaluate("""() => { window.seek(29); const p = E.piece.data.simpleParts;
+                  return {layers: p.layers.length, shown: p.layers.filter(L => L.hide || +L.g.getAttribute("opacity") > 0.2).length,
+                          conflicts: window.layoutConflicts || []}; }""")
+                if found["shown"] != found["layers"] or found["conflicts"]:
+                    problems.append(f"{kind}: {found}")
+                page.screenshot(path=os.path.join(OUT, f"{kind.lower()}.png"))
+        finally:
+            browser.close()
+    return report(f"3. {len(kinds)} pieces drawn; stills in app/media/test_drawn/", problems)
+
+
+if __name__ == "__main__":
+    only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
+    results = [case_schema(), case_figures(), case_pages(only)]
+    sys.exit(0 if all(results) else 1)

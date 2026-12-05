@@ -355,6 +355,8 @@ STATES = {
                                                'probe on a part\'s lead: "<board id>.<part id>.<lead>"); '
                                                'initial_state {"label": "Voltmètre"}',
 }
+from app.pieces import DRAWN                                            # noqa: E402
+STATES.update({ComponentType(kind): piece.doc for kind, piece in DRAWN.items()})   # the drawn pieces (app/pieces)
 ACTIONS = ("spawn", "set_state", "start_flow", "stop_flow", "fade_out", "set_value", "measure", "move_along", "move", "zoom_in", "zoom_out", "connect",
            "emphasize")
 SEMANTIC_POSITIONS = ("TOP_LEFT", "TOP", "TOP_RIGHT", "LEFT", "CENTER", "RIGHT",
@@ -801,6 +803,21 @@ STRICT RULES:
   TIMING_DIAGRAM; a signal's harmonics (Fourier, a square wave rebuilt from sines) a SPECTRUM; a 555 timer is
   an NE555, a D flip-flop a D_FLIPFLOP; a series RLC's step on the scope is a channel {{"wave": "rlc", "r", "l",
   "c"}} (its pseudo-period, Q and overshoot worked out), its Bode plot a BODE_PLOT with "r", "l", "c".
+- WORKED-OUT PIECES FOR EACH SUBJECT (the program works out every figure from the numbers you give, which come
+  from the research; never write a result yourself, never draw these with cards or icons):
+  * Economics: supply and demand, an equilibrium, a tax or a price ceiling: MARKET; a progressive tax (marginal
+    vs average rate): TAX_BRACKETS; a firm's costs and break-even: BREAK_EVEN; savings and interest over years:
+    COMPOUND; a currency converted, a rate moving: EXCHANGE.
+  * Physics: electric or magnetic field lines (charges, a magnet, currents): FIELD_LINES; a lens, its rays and its
+    image, or refraction and total reflection: OPTICS; a gas, its pressure, temperature, volume: GAS; an engine's
+    or a fridge's cycle: PV_CYCLE; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
+    levels and spectral lines: ATOM_SPECTRUM.
+  * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
+    matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
+    two variables: SURFACE_3D.
+  * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
+    plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
+  Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part.
 - SHOW MEASUREMENTS WITH INSTRUMENTS, NEVER AS FLOATING TEXT:
   * Electronics: a current is read on an AMMETER in series (in the loop); a voltage is read with
     VOLTMETER_PROBES and a "measure" action: the red probe touches target_pin_a, the black probe
@@ -1788,7 +1805,8 @@ OWN_TYPE_WORDS = {"pile": "BATTERY", "batterie": "BATTERY", "lampe": "LAMP", "am
                   "gbf": "FUNCTION_GENERATOR", "générateur": "FUNCTION_GENERATOR", "bode": "BODE_PLOT",
                   "chronogramme": "TIMING_DIAGRAM", "spectre": "SPECTRUM", "harmonique": "SPECTRUM", "fourier": "SPECTRUM",
                   "ohmmètre": "VOLTMETER_PROBES", "555": "NE555", "ne555": "NE555", "bascule": "D_FLIPFLOP",
-                  "diode": "DIODE", "led": "LED"}
+                  "diode": "DIODE", "led": "LED", "aimant": "FIELD_LINES", "lentille": "OPTICS", "loupe": "OPTICS",
+                  "matrice": "MATRIX", "polygone": "POLYGON"}
 
 
 def label_kinds(label):

@@ -114,6 +114,27 @@ class ComponentType(str, Enum):
     TIMING_DIAGRAM = "TIMING_DIAGRAM"        # logic signals step by step: clocks, bits, flip-flops, gates
     SPECTRUM = "SPECTRUM"                    # a periodic signal's harmonics (Fourier), the signal rebuilt from them
     PART_3D = "PART_3D"                      # a real part in 3D (KiCad models pre-rendered: app/render/kicad3d.py)
+    # the drawn pieces (app/pieces/, 2026-12-05): worked out in Python, drawn as layers of shapes
+    MARKET = "MARKET"                        # supply and demand: the equilibrium, a shift, a tax, a ceiling or floor
+    TAX_BRACKETS = "TAX_BRACKETS"            # a progressive tax bracket by bracket: marginal and average rates
+    BREAK_EVEN = "BREAK_EVEN"                # costs, revenue, the break-even quantity, loss and profit
+    COMPOUND = "COMPOUND"                    # compound interest year by year: paid in, interest, doubling time
+    EXCHANGE = "EXCHANGE"                    # an amount converted from one currency to another, the rate moving
+    FIELD_LINES = "FIELD_LINES"              # the field of charges, a magnet or currents: its lines worked out
+    OPTICS = "OPTICS"                        # a thin lens and its three rays, the image worked out; or refraction (Snell)
+    GAS = "GAS"                              # an ideal gas in a cylinder: P = nRT/V, its molecules moving
+    PV_CYCLE = "PV_CYCLE"                    # a thermodynamic cycle in the (V, P) diagram: the work as its area
+    INTERFERENCE = "INTERFERENCE"            # two slits: the waves overlapping, the fringes, i = λD/a
+    DOPPLER = "DOPPLER"                      # a moving source: waves crowded in front, the frequencies heard
+    ATOM_SPECTRUM = "ATOM_SPECTRUM"          # the hydrogen atom: its levels, the spectral lines of its jumps
+    POLYGON = "POLYGON"                      # a polygon: sides, angles, area, perimeter (Pythagoras on a right triangle)
+    COMPLEX_PLANE = "COMPLEX_PLANE"          # complex numbers in the plane: modulus, argument, product as a rotation, roots
+    MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
+    VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin
+    SURFACE_3D = "SURFACE_3D"                # a surface z = f(x, y) in perspective, its level curves, its critical point
+    DECLENSION = "DECLENSION"                # German articles by case and gender (from the grammar's tables)
+    CONJUGATION = "CONJUGATION"              # a German verb conjugated: stem and endings, vowel change, Perfekt
+    VOCAB_CARD = "VOCAB_CARD"                # German nouns as cards: the article coloured by gender, the plural
     # Instruments: drawn as a device beside the diagram, never wired; they act through actions
     VOLTMETER_PROBES = "VOLTMETER_PROBES"    # digital multimeter + red/black probes ("measure")
     OHMMETER = "OHMMETER"                    # the same multimeter in Ω / continuity (its own small source, the circuit
@@ -224,6 +245,8 @@ COMPONENT_PORTS = {
     ComponentType.HEATER: ("left", "right"),
     ComponentType.VOLTMETER_PROBES: (),   # its probes touch other components' ports ("measure")
 }
+from app.pieces import DRAWN as _DRAWN                                 # noqa: E402  (app/pieces imports no schema)
+COMPONENT_PORTS.update({ComponentType(kind): () for kind in _DRAWN})   # the drawn pieces: no ports
 
 # OBJECT: a concrete thing that has no component type of its own (an elevator, a rocket, a person,
 # the Sun...), drawn like the icon types, from one of these icons ("icon"; default "box"), with its
@@ -651,6 +674,8 @@ def landscape_problem(state):
 
 def simple_piece_problem(kind, state):
     """Why a simple catalogue piece's initial_state is wrong (see above), or None."""
+    if kind in _DRAWN:                       # app/pieces: each piece checks its own figures
+        return _DRAWN[kind].problem(state)
     if kind == "LANDSCAPE":
         return landscape_problem(state)
     if kind == "CARD_SCENE":
@@ -851,7 +876,7 @@ SIGNAL_CHECKS = {"FUNCTION_GENERATOR": "generator_problem", "OSCILLOSCOPE": "sco
 SIMPLE_PIECES = ("TIMELINE", "FRACTION_BAR", "PIE_CHART", "UNIT_CONVERTER", "TREE", "SET_DIAGRAM", "GAME_MATRIX", "BAR_CHART",
                  "EQUATION_STEPS", "POWER_SUPPLY", "SENTENCE", "REAL_PART", "CARD_SCENE", "LANDSCAPE",
                  "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM", "SPECTRUM",
-                 "PART_3D")
+                 "PART_3D") + tuple(_DRAWN)
 
 
 # CHAIN: steps or causes in boxes, each with an arrow to the next. initial_state {"steps": ["Taux en

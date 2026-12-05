@@ -660,3 +660,28 @@ P0.1 (chevauchements bloquants : l'électronique en a 7), P1.7 (caméra).
   TO-92, TO-220, DIP-8, DIP-14, bouton, quartz, buzzer, potentiomètre, bobine, barrette) pré-rendus par
   `app/render/kicad3d.py` (z-buffer numpy, ombrage lissé, reflets, ombre douce) en 12 vues ; la pièce peut tourner
   sur elle-même (`{"turn": true}`). Crédit KiCad CC BY-SA 4.0 dans la description. Test : `app/tests/test_kicad3d.py`.
+
+### 2026-12-05 (suite) : les autres chaînes
+
+- **Mises en page** (P1) : deux nouvelles pages. `myth_reveal` : « Idée reçue » (rouge, barrée) | « En réalité »
+  (verte, révélée à sa première chose), proposée quand la narration corrige une croyance. `focus` : un seul visuel,
+  grand, sous un projecteur, proposé à toute scène sans circuit (3 entités au plus) et imposé à une scène qui
+  répète la mise en page de la précédente (les vidéos maths, physique, économie et allemand étaient tout en `circuit`).
+- **Transitions** (P1.8) : `transition_in` choisie par scène (fondu au début, coupe après un zoom, balayage pour une
+  comparaison, zoom à travers pour un focus, poussée sinon ; jamais deux fois la même de suite), rendue à l'entrée
+  de la scène. Test : `app/tests/test_templates_transitions.py`.
+- **Pièces calculées** (§21 à 23, et l'allemand) : `app/pieces/` calcule tout en Python et passe à la page des
+  calques de formes simples, révélés un par un (`{"step": n}`), avec chemins qui se tracent, formes qui se
+  déforment, gaz et ondes animés.
+  - Économie : MARKET (équilibre, déplacement, taxe et son incidence, prix plafond/plancher, surplus), TAX_BRACKETS
+    (taux marginal ≠ taux moyen), BREAK_EVEN, COMPOUND, EXCHANGE.
+  - Physique : FIELD_LINES (charges, aimant, courants ; lignes intégrées), OPTICS (lentille convergente ou
+    divergente, trois rayons, image ; réfraction de Snell, réflexion totale), GAS (PV = nRT), PV_CYCLE (travail =
+    aire, transformations vérifiées), INTERFERENCE (i = λD/a), DOPPLER, ATOM_SPECTRUM (hydrogène, Rydberg).
+  - Maths : POLYGON (côtés, angles, aire, Pythagore), COMPLEX_PLANE (produit = rotation, somme, conjugué, racines),
+    MATRIX (déformation du plan, déterminant ; produit case par case), VECTOR_FIELD (nature de l'origine par trace
+    et déterminant), SURFACE_3D (maillage, lignes de niveau, point critique).
+  - Allemand : DECLENSION (tables de la grammaire, adjectifs), CONJUGATION (règles du présent, verbes forts et
+    irréguliers, Perfekt), VOCAB_CARD (genre en couleur, pluriel).
+  - Test : `app/tests/test_drawn_pieces.py` (chaque calcul vérifié à la main, chaque pièce rendue).
+- Reste : bruitages discrets, personnage guide, trois accroches testées par sujet (§26 à 28).

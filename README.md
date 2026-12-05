@@ -152,6 +152,12 @@ the scope (pseudo-period, Q, overshoot), OHMMETER (the multimeter in Ω), NE555 
 A generator and a scope with a filter between are laid out as a bench (`layout_solver.place_bench`).
 Check: `python app/tests/test_signals.py`.
 
+**Pieces for every channel** (2026-12-05): `app/pieces/` works out economics (MARKET, TAX_BRACKETS, BREAK_EVEN,
+COMPOUND, EXCHANGE), physics (FIELD_LINES, OPTICS, GAS, PV_CYCLE, INTERFERENCE, DOPPLER, ATOM_SPECTRUM), maths
+(POLYGON, COMPLEX_PLANE, MATRIX, VECTOR_FIELD, SURFACE_3D) and German (DECLENSION, CONJUGATION, VOCAB_CARD) in
+Python and draws them as layers shown in turn. Two more layout templates (`myth_reveal`, `focus`) and varied scene
+entrances. Check: `python app/tests/test_drawn_pieces.py`, `python app/tests/test_templates_transitions.py`.
+
 **Parts in 3D** (2026-12-05): PART_3D shows a real part from KiCad's 3D models (CC BY-SA 4.0), pre-rendered once
 by `app/render/kicad3d.py` (no Blender needed) into 12 views around it; `{"turn": true}` turns it round. Render
 again: `python app/render/kicad3d.py`. Check: `python app/tests/test_kicad3d.py`.

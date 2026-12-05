@@ -650,4 +650,10 @@ P0.1 (chevauchements bloquants : l'électronique en a 7), P1.7 (caméra).
 - **Circuits intégrés** : `NE555` (astable / monostable, f = 1,44 / ((R1 + 2 R2) C) écrite dessus), `D_FLIPFLOP`.
 - Placement « banc de mesure » (`layout_solver.place_bench`) : GBF à gauche, le filtre au milieu, l'oscilloscope à droite.
 - Test : `app/tests/test_signals.py`.
-- Reste : FFT / spectre, RLC (énergie), ohmmètre normalisé, pièces 3D KiCad.
+- `SPECTRUM` : les harmoniques d'un signal périodique (série de Fourier exacte, éventuellement après un filtre) et le
+  signal reconstruit harmonique par harmonique.
+- RLC série : réponse indicielle exacte sur l'oscilloscope (pseudo-période, Q, dépassement, régimes critique et
+  apériodique), énergie ½ C U² ; `BODE_PLOT` calculé à partir de R, C (ou R, L, C : f0 et Q).
+- `OHMMETER` : type public, lu comme le multimètre en Ω / continuité (mesure exacte entre deux broches, circuit hors
+  tension, bip sous 30 Ω, déjà en place).
+- Reste : pièces 3D KiCad (le renderer est en 2D ; il faudrait un moteur 3D ou un rendu préalable en images).

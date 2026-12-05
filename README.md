@@ -146,8 +146,9 @@ each with a state. REAL_PART adds ten Seeed Studio boards and Grove modules (CC 
 under 4.0). Check: `python app/tests/test_bjt.py`, `python app/tests/test_schematic_symbols.py`.
 
 **Instruments and logic** (2026-12-05): FUNCTION_GENERATOR, OSCILLOSCOPE (two channels, RC filter output in steady
-state, RC charge, cursors for period, amplitude, τ, phase and gain), BODE_PLOT, TIMING_DIAGRAM (clocks, D flip-flops,
-dividers, gates), NE555 and D_FLIPFLOP. Every signal is worked out exactly in `app/signals.py`; the page only draws.
+state, RC charge, cursors for period, amplitude, τ, phase and gain), BODE_PLOT (from fc or from R, L, C), TIMING_DIAGRAM
+(clocks, D flip-flops, dividers, gates), SPECTRUM (Fourier harmonics and the signal rebuilt), a series RLC step on
+the scope (pseudo-period, Q, overshoot), OHMMETER (the multimeter in Ω), NE555 and D_FLIPFLOP. Every signal is worked out exactly in `app/signals.py`; the page only draws.
 A generator and a scope with a filter between are laid out as a bench (`layout_solver.place_bench`).
 Check: `python app/tests/test_signals.py`.
 

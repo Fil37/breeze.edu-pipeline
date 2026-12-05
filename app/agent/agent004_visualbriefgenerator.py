@@ -231,7 +231,7 @@ STATES = {
                                       'and to an OSCILLOSCOPE ch1, ground to 0 V and to the scope\'s ground); initial_state '
                                       '{"wave": "sine" | "square" | "triangle" | "sawtooth" | "dc", "frequency": 1000 (Hz), '
                                       '"amplitude": 2 (peak volts), "offset": 0}',
-    ComponentType.OSCILLOSCOPE: '{"measure": "period" | "amplitude" | "tau" | "phase" | "gain"} the cursors of that measure '
+    ComponentType.OSCILLOSCOPE: '{"measure": "period" | "amplitude" | "tau" | "phase" | "gain" | "energy" | "regime"} the cursors of that measure '
                                 'and its value, worked out (period: Δt and f; amplitude: ΔV peak to peak; tau: an RC step\'s '
                                 'time constant at 63 %; phase: the lag of ch2 behind ch1 in µs and degrees; gain: Vs / Ve); '
                                 '{"on": true} the beam draws the traces (on from its pop by default); ports ch1, ch2, '
@@ -239,12 +239,16 @@ STATES = {
                                 '"ch2": {"source": "<id>", "filter": {"type": "lowpass" | "highpass", "fc": 1000}, '
                                 '"label": "Vs"}} (ch2 = the output of a first-order RC filter, its exact steady state) or a '
                                 'channel of its own {"wave": "sine", "frequency": 50, "amplitude": 10} or an RC step '
-                                '{"wave": "charge" | "discharge", "amplitude": 5, "tau": 0.001}; "time_div" (s per '
+                                '{"wave": "charge" | "discharge", "amplitude": 5, "tau": 0.001} (give "c" too and "energy" shows ½ C U²) or a series '
+                                'RLC switched on {"wave": "rlc", "amplitude": 5, "r": 20, "l": 0.01, "c": 1e-6} (period: '
+                                'its pseudo-period and Q; amplitude: its overshoot; regime: critical or aperiodic); "time_div" (s per '
                                 'division) and each channel\'s "volt_div" are chosen for you when left out',
     ComponentType.BODE_PLOT: '{"asymptotes": true} the straight-line asymptotes and their slope, {"cutoff": true} fc and its '
                              'gain (−3 dB) and phase, {"at": <frequency in Hz>} a point read on the curves; initial_state '
                              '{"filter": "lowpass" | "highpass" | "bandpass", "fc": 1000, "order": 1 | 2, "q": 0.707, '
-                             '"phase": true} (the gain in dB and the phase against a log frequency axis, worked out exactly)',
+                             '"phase": true} (the gain in dB and the phase against a log frequency axis, worked out exactly), or the '
+                             'parts instead of fc: {"filter": "lowpass", "r": 1600, "c": 1e-7} an RC, {"filter": '
+                             '"bandpass", "r": 10, "l": 0.01, "c": 1e-6} a series RLC (f0 and Q worked out)',
     ComponentType.TIMING_DIAGRAM: '{"until": n} the first n steps drawn (else drawn from left to right on its own), '
                                   '{"cursor": n} step n picked out, each signal\'s level read there; initial_state '
                                   '{"steps": 16, "signals": [{"name": "CLK", "clock": 2}, {"name": "D", "bits": '
@@ -252,6 +256,14 @@ STATES = {
                                   '"toggle": "CLK"}, {"name": "S", "gate": "and" | "or" | "xor" | "nand" | "nor" | "not", '
                                   '"inputs": ["A", "B"]}]} (1 to 6 signals, each from earlier ones; the flip-flops take D '
                                   'on the rising edge, worked out exactly)',
+    ComponentType.SPECTRUM: '{"step": n} the first n harmonics in (their bars, and the signal rebuilt from them over the '
+                            'real one; else one after the other on their own); initial_state {"wave": "square" | '
+                            '"triangle" | "sawtooth" | "sine", "frequency": 1000, "amplitude": 1, "harmonics": 9} or '
+                            '{"source": "<FUNCTION_GENERATOR id>"}, with an optional "filter": {"type": "lowpass", "fc": '
+                            '1000} (the harmonics after the filter); the amplitudes are the exact Fourier series',
+    ComponentType.OHMMETER: NO_STATE + '; the multimeter in Ω / continuity: reads a resistance with the "measure" action '
+                            '("unit": "Ω", the value worked out between the two pins), beeps under 30 Ω; the circuit '
+                            'is off (it brings its own small source)',
     ComponentType.POWER_SUPPLY: '{"output": true} its output on, {"voltage": v} turned to v, {"cc": true} limiting the '
                                 'current (the CC light); ports negative, positive; initial_state {"voltage": 12, '
                                 '"current_limit": 2, "label": "Alimentation"}',
@@ -781,7 +793,9 @@ STRICT RULES:
   voltage, an RC filter's input and output, a capacitor charging) is shown on an OSCILLOSCOPE, fed by a
   FUNCTION_GENERATOR wired to the circuit (its out to the input, its ground to 0 V) and to the scope's ch1; a
   filter's behaviour against frequency is a BODE_PLOT; clocks, flip-flops, counters and logic over time are a
-  TIMING_DIAGRAM; a 555 timer is an NE555, a D flip-flop a D_FLIPFLOP.
+  TIMING_DIAGRAM; a signal's harmonics (Fourier, a square wave rebuilt from sines) a SPECTRUM; a 555 timer is
+  an NE555, a D flip-flop a D_FLIPFLOP; a series RLC's step on the scope is a channel {{"wave": "rlc", "r", "l",
+  "c"}} (its pseudo-period, Q and overshoot worked out), its Bode plot a BODE_PLOT with "r", "l", "c".
 - SHOW MEASUREMENTS WITH INSTRUMENTS, NEVER AS FLOATING TEXT:
   * Electronics: a current is read on an AMMETER in series (in the loop); a voltage is read with
     VOLTMETER_PROBES and a "measure" action: the red probe touches target_pin_a, the black probe
@@ -1761,7 +1775,8 @@ OWN_TYPE_WORDS = {"pile": "BATTERY", "batterie": "BATTERY", "lampe": "LAMP", "am
                   "zener": "ZENER_DIODE", "photodiode": "PHOTODIODE", "photorésistance": "LDR", "ldr": "LDR",
                   "fusible": "FUSE", "quartz": "CRYSTAL", "buzzer": "BUZZER", "oscilloscope": "OSCILLOSCOPE",
                   "gbf": "FUNCTION_GENERATOR", "générateur": "FUNCTION_GENERATOR", "bode": "BODE_PLOT",
-                  "chronogramme": "TIMING_DIAGRAM", "555": "NE555", "ne555": "NE555", "bascule": "D_FLIPFLOP",
+                  "chronogramme": "TIMING_DIAGRAM", "spectre": "SPECTRUM", "harmonique": "SPECTRUM", "fourier": "SPECTRUM",
+                  "ohmmètre": "VOLTMETER_PROBES", "555": "NE555", "ne555": "NE555", "bascule": "D_FLIPFLOP",
                   "diode": "DIODE", "led": "LED"}
 
 

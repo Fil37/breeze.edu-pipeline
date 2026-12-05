@@ -13,6 +13,11 @@ Signals worked out exactly, here in Python (the page only draws them): the roadm
   TIMING_DIAGRAM      logic signals step by step: {"steps": 16, "signals": [{"name": "CLK", "clock": 2},
                       {"name": "D", "bits": "0011..."}, {"name": "Q", "dff": {"d": "D", "clk": "CLK"}},
                       {"name": "Q2", "toggle": "CLK"}, {"name": "S", "gate": "and", "inputs": ["A", "B"]}]}
+  SPECTRUM            a periodic signal's harmonics (its Fourier series, exact) and the signal rebuilt from the first
+                      ones: {"wave": "square", "frequency": 1000, "amplitude": 1, "harmonics": 9} or {"source": "<id>"},
+                      with an optional first-order "filter" (the harmonics after it)
+  an RLC step         a scope channel {"wave": "rlc", "amplitude": 5, "r": 10, "l": 0.01, "c": 1e-6}: the capacitor's
+                      voltage of a series RLC switched on (under-, critically or over-damped, exact)
   NE555               {"mode": "astable", "r1": 1000, "r2": 10000, "c": 1e-7}: its frequency and duty cycle
                       (f = 1,44 / ((R1 + 2 R2) C)); monostable: T = 1,1 R1 C
 
@@ -68,9 +73,12 @@ def signal_problem(sig, generators=(), where="signal"):
     else:
         rest = sig
         wave = sig.get("wave", "sine")
-        if wave not in WAVES + STEPS:
-            return f'{where} "wave": one of {list(WAVES + STEPS)}, got {wave!r}'
-        if wave in STEPS:
+        if wave not in WAVES + STEPS + ("rlc",):
+            return f'{where} "wave": one of {list(WAVES + STEPS + ("rlc",))}, got {wave!r}'
+        if wave == "rlc":
+            if not all(_num(sig.get(k)) and sig[k] > 0 for k in ("r", "l", "c")):
+                return f'{where}: an "rlc" step needs "r" (Ω), "l" (H) and "c" (F), all above 0'
+        elif wave in STEPS:
             if not (_num(sig.get("tau")) and sig["tau"] > 0):
                 return f'{where}: a "{wave}" needs "tau", the time constant R·C in seconds (0.001 for 1 ms)'
         elif wave != "dc" and not (_num(sig.get("frequency", 1000)) and 0 < sig.get("frequency", 1000) <= 1e9):
@@ -107,6 +115,8 @@ def resolve(sig, generators):
 def raw_wave(sig, t):
     """The waveform's volts at times t (s): periodic waves start at 0 going up, at t = 0."""
     wave, a, off = sig.get("wave", "sine"), float(sig.get("amplitude", 1)), float(sig.get("offset", 0))
+    if wave == "rlc":
+        return off + a * rlc_step(sig, np.maximum(t, 0))
     if wave == "charge":
         return off + a * (1 - np.exp(-np.maximum(t, 0) / sig["tau"]))
     if wave == "discharge":
@@ -167,8 +177,41 @@ def nice_div(peak):
     return 10 ** (exp + 1)
 
 
+def rlc_numbers(sig):
+    """(α, ω0, regime) of a series RLC: α = R / 2L, ω0 = 1 / √(LC)."""
+    r, l, c = float(sig["r"]), float(sig["l"]), float(sig["c"])
+    alpha, w0 = r / (2 * l), 1 / math.sqrt(l * c)
+    regime = "under" if alpha < w0 * 0.999 else "critical" if alpha <= w0 * 1.001 else "over"
+    return alpha, w0, regime
+
+
+def rlc_step(sig, t):
+    """The capacitor's voltage of a series RLC switched onto 1 V at t = 0 (from rest), exactly."""
+    alpha, w0, regime = rlc_numbers(sig)
+    if regime == "under":
+        wd = math.sqrt(w0 ** 2 - alpha ** 2)
+        return 1 - np.exp(-alpha * t) * (np.cos(wd * t) + alpha / wd * np.sin(wd * t))
+    if regime == "critical":
+        return 1 - (1 + alpha * t) * np.exp(-alpha * t)
+    root = math.sqrt(alpha ** 2 - w0 ** 2)
+    s1, s2 = -alpha + root, -alpha - root
+    return 1 + (s2 * np.exp(s1 * t) - s1 * np.exp(s2 * t)) / (s1 - s2)
+
+
+def nice_floor(value):
+    """The largest 1-2-5 step not above value."""
+    exp = math.floor(math.log10(value))
+    return max(m * 10 ** exp for m in (1, 2, 5) if m * 10 ** exp <= value * 1.0001)
+
+
 def nice_time_div(sigs):
     for s in sigs:
+        if s.get("wave") == "rlc":
+            alpha, w0, regime = rlc_numbers(s)
+            span = min(5 / alpha, 4 * 2 * math.pi / math.sqrt(w0 ** 2 - alpha ** 2)) if regime == "under" else 6 / alpha
+            if regime == "over":
+                span = 6 / (alpha - math.sqrt(alpha ** 2 - w0 ** 2))
+            return nice_floor(span / 10)
         if s.get("wave") in STEPS:
             return nice_div(s["tau"] * 5 / 10 * 3)        # about five time constants across
         if s.get("wave", "sine") != "dc":
@@ -204,12 +247,18 @@ def scope_data(state, generators):
     out = {"time_div": time_div, "time_text": f"{si(time_div, 's')}/div", "traces": [], "measures": {}}
     values = {ch: filtered(sig, t) for ch, sig in sigs.items()}
     # one scale for both channels (an output compared with its input: never drawn bigger by its own scale)
-    common = nice_div(max(float(max(abs(y.max()), abs(y.min()), 1e-3)) for y in values.values()))
+    # a step (a charge, an RLC switched on) stays above 0 V: its 0 V moved down to 3,5 divisions under the middle, as
+    # one turns a scope's position knob, so that it fills the screen
+    peaks = [float(max(abs(y.max()), abs(y.min()), 1e-3)) for y in values.values()]
+    one_sided = all(float(y.min()) >= -1e-6 * p for y, p in zip(values.values(), peaks)) and \
+        any(s.get("wave") in STEPS + ("rlc",) for s in sigs.values())
+    common = nice_div(max(peaks) * 3 / 7) if one_sided else nice_div(max(peaks))
+    zero = -3.5 if one_sided else 0.0
     for ch, sig in sigs.items():
         y = values[ch]
         vdiv = float(sig.get("volt_div") or common)
-        pts = [[round(float(x / time_div), 3), round(float(np.clip(v / vdiv, -4.4, 4.4)), 3)] for x, v in zip(t, y)]
-        out["traces"].append({"ch": ch, "points": pts, "volt_div": vdiv, "label": str(sig.get("label") or ""),
+        pts = [[round(float(x / time_div), 3), round(float(np.clip(zero + v / vdiv, -4.4, 4.4)), 3)] for x, v in zip(t, y)]
+        out["traces"].append({"ch": ch, "points": pts, "volt_div": vdiv, "label": str(sig.get("label") or ""), "zero": zero,
                               "text": f"{ch.upper()} {si(vdiv, 'V')}/div"})
     first = "ch1" if "ch1" in values else "ch2"
     y, sig, vdiv = values[first], sigs[first], out["traces"][0]["volt_div"]
@@ -224,6 +273,24 @@ def scope_data(state, generators):
         ups = [ups[0], ups[0] + T]
         out["measures"]["period"] = {"v": [round(ups[0] / time_div, 3), round(ups[1] / time_div, 3)],
                                      "text": f"Δt = T = {si(T, 's')}  →  f = {si(1 / T, 'Hz')}"}
+    if sig.get("wave") == "rlc":
+        alpha, w0, regime = rlc_numbers(sig)
+        q = 1 / (2 * alpha / w0) if alpha else float("inf")
+        a = float(sig.get("amplitude", 1))
+        if regime == "under":
+            wd = math.sqrt(w0 ** 2 - alpha ** 2)
+            over = math.exp(-alpha * math.pi / wd)
+            out["measures"]["period"] = {"v": [round(math.pi / wd / time_div, 3), round(3 * math.pi / wd / time_div, 3)],
+                                         "text": f"pseudo-période T = {si(2 * math.pi / wd, 's')} · Q = {q:.2g}".replace(".", ",")}
+            out["measures"]["amplitude"] = {"h": [round(a / vdiv, 3), round(a * (1 + over) / vdiv, 3)],
+                                            "text": f"dépassement : {100 * over:.0f} % de {si(a, 'V')}"}
+        else:
+            out["measures"]["regime"] = {"text": ("régime critique" if regime == "critical" else "régime apériodique")
+                                         + f" · Q = {q:.2g}".replace(".", ",")}
+    if _num(sig.get("c")) and sig.get("wave") in STEPS + ("rlc",):
+        v = float(sig.get("amplitude", 1)) if sig.get("wave") != "discharge" else float(sig.get("amplitude", 1))
+        out["measures"]["energy"] = {"h": [round(v / vdiv, 3)],
+                                     "text": f"E = ½ C U² = {si(0.5 * float(sig['c']) * v ** 2, 'J')} ({si(float(sig['c']), 'F')}, {si(v, 'V')})"}
     if sig.get("wave") in STEPS:
         tau = float(sig["tau"])
         a, off = float(sig.get("amplitude", 1)), float(sig.get("offset", 0))
@@ -249,6 +316,9 @@ def scope_data(state, generators):
             out["measures"]["phase"] = {"v": [round(u1[0] / time_div, 3), round((u1[0] + lag) / time_div, 3)],
                                         "text": f"Δt = {si(abs(lag), 's')}  →  φ = {-360 * lag / T:.0f}°".replace(".", ",")}
             out["measures"]["gain"] = {"text": f"Vs / Ve = {(y2.max() - y2.min()) / (values['ch1'].max() - values['ch1'].min()):.2f}".replace(".", ",")}
+    for m in out["measures"].values():          # the horizontal cursors from the moved 0 V
+        if "h" in m:
+            m["h"] = [round(v + zero, 3) for v in m["h"]]
     return out
 
 
@@ -263,9 +333,31 @@ def generator_data(state):
 
 
 # ---------- Bode ----------
+def bode_params(state):
+    """(fc, order, q): given, or from the parts: "r" and "c" an RC (fc = 1 / 2πRC, order 1); "r", "l" and "c" a series
+    RLC (f0 = 1 / 2π√(LC), Q = √(L/C) / R, order 2: the output across C a low-pass, across L a high-pass, across R a
+    band-pass)."""
+    r, l, c = (state.get(k) for k in ("r", "l", "c"))
+    if all(_num(v) and v > 0 for v in (r, l, c)):
+        return 1 / (2 * math.pi * math.sqrt(l * c)), 2, math.sqrt(l / c) / r
+    if all(_num(v) and v > 0 for v in (r, c)) and l is None:
+        return 1 / (2 * math.pi * r * c), 1, 0.707
+    kind = state.get("filter")
+    return state.get("fc"), state.get("order", 2 if kind == "bandpass" else 1), state.get("q", 0.707 if kind != "bandpass" else 2)
+
+
 def bode_problem(state):
     if state.get("filter") not in BODE_FILTERS:
         return f'BODE_PLOT "filter": one of {list(BODE_FILTERS)}, got {state.get("filter")!r}'
+    for k in ("r", "l", "c"):
+        if k in state and not (_num(state[k]) and state[k] > 0):
+            return f'BODE_PLOT "{k}": ohms for r, henries for l, farads for c, above 0'
+    if "l" in state and not ("r" in state and "c" in state):
+        return 'BODE_PLOT: a series RLC needs "r", "l" and "c"'
+    if "r" in state and "c" in state:
+        if state["filter"] == "bandpass" and "l" not in state:
+            return 'BODE_PLOT: a band-pass needs "r", "l" and "c" (a series RLC)'
+        return None
     if not (_num(state.get("fc")) and 0 < state["fc"] <= 1e9):
         return 'BODE_PLOT "fc": the cutoff (or centre) frequency in Hz, got ' + repr(state.get("fc"))
     order = state.get("order", 2 if state["filter"] == "bandpass" else 1)
@@ -286,9 +378,9 @@ def response(kind, order, q, x):
 
 
 def bode_data(state, width, height):
-    kind, fc = state["filter"], float(state["fc"])
-    order = state.get("order", 2 if kind == "bandpass" else 1)
-    q = float(state.get("q", 0.707 if kind != "bandpass" else 2))
+    kind = state["filter"]
+    fc, order, q = bode_params(state)
+    fc, q = float(fc), float(q)
     f_lo = 10 ** math.floor(math.log10(fc) - 2)
     f_hi = 10 ** math.ceil(math.log10(fc) + 2)
     f = np.logspace(math.log10(f_lo), math.log10(f_hi), 300)
@@ -314,6 +406,8 @@ def bode_data(state, width, height):
             "g_range": [g_bot, g_top], "p_range": [p_bot, p_top],
             "fc_text": f"{'f₀' if kind == 'bandpass' else 'fc'} = {si(fc, 'Hz')}",
             "fc_gain": round(20 * math.log10(abs(at_fc)), 2), "fc_phase": round(math.degrees(np.angle(at_fc)), 1),
+            "parts_text": (f"R = {si(state['r'], 'Ω')}, L = {si(state['l'], 'H')}, C = {si(state['c'], 'F')} · Q = {q:.2g}".replace(".", ",")
+                           if "l" in state else f"R = {si(state['r'], 'Ω')}, C = {si(state['c'], 'F')}" if "r" in state else ""),
             "slope_text": f"{-20 * order if kind == 'lowpass' else 20 * order} dB/décade" if kind != "bandpass" else "±20 dB/décade",
             "name": {"lowpass": "Passe-bas", "highpass": "Passe-haut", "bandpass": "Passe-bande"}[kind] + f" (ordre {order})"}
 
@@ -412,3 +506,58 @@ def ne555_text(state):
     if mode == "monostable" and r1 and c:
         return ["monostable", f"T ≈ {si(1.1 * r1 * c, 's', 2)}"]
     return [mode]
+
+
+# ---------- spectrum ----------
+def spectrum_problem(state, generators=None):
+    problem = signal_problem(state, generators, "SPECTRUM")
+    if problem:
+        return problem
+    if "source" not in state and state.get("wave", "square") not in WAVES[:4]:
+        return f'SPECTRUM "wave": one of {list(WAVES[:4])} (a periodic signal)'
+    n = state.get("harmonics", 9)
+    if not (isinstance(n, int) and 1 <= n <= 25):
+        return 'SPECTRUM "harmonics": 1 to 25, the highest harmonic shown'
+    return None
+
+
+def fourier(wave, n):
+    """b_n of the waves of raw_wave (amplitude 1, sines only: each starts at 0 going up)."""
+    if wave == "sine":
+        return 1.0 if n == 1 else 0.0
+    if wave == "square":
+        return 4 / (math.pi * n) if n % 2 else 0.0
+    if wave == "triangle":
+        return 8 / (math.pi ** 2 * n ** 2) * (-1) ** ((n - 1) // 2) if n % 2 else 0.0
+    return 2 / (math.pi * n) * (-1) ** (n + 1)          # sawtooth
+
+
+def spectrum_data(state, generators):
+    sig = resolve(state, generators or {})
+    wave, f, a = sig.get("wave", "square"), float(sig.get("frequency", 1000)), float(sig.get("amplitude", 1))
+    flt = sig.get("filter")
+    top = int(state.get("harmonics", 9))
+
+    def h(n):                                            # the filter at the n-th harmonic
+        if not flt:
+            return 1
+        x = n * f / float(flt["fc"])
+        return 1 / (1 + 1j * x) if flt["type"] == "lowpass" else 1j * x / (1 + 1j * x)
+    lines = []
+    for n in range(1, top + 1):
+        c = a * fourier(wave, n) * h(n)
+        if abs(c) > 1e-9:
+            lines.append({"n": n, "amp": abs(c), "phase": float(np.angle(c)), "c": c,
+                          "text": si(abs(c), "V", 2), "f_text": "f" if n == 1 else f"{n}f"})
+    t = np.linspace(0, 2 / f, 240)
+    target = sum(a * fourier(wave, n) * h(n) * np.exp(1j * 2 * np.pi * n * f * t) for n in range(1, 400)).imag \
+        if flt else raw_wave(sig, t)
+    partial, sums = np.zeros_like(t), []
+    for line in lines:
+        partial = partial + (line["c"] * np.exp(1j * 2 * np.pi * line["n"] * f * t)).imag
+        sums.append([round(float(v), 4) for v in partial])
+    peak = float(max(np.max(np.abs(target)), max(np.max(np.abs(s)) for s in sums) if sums else 0, 1e-6))
+    for line in lines:
+        del line["c"]
+    return {"lines": lines, "target": [round(float(v), 4) for v in target], "sums": sums, "peak": peak,
+            "top": top, "f_text": si(f, "Hz"), "name": WAVE_NAMES[wave], "biggest": max(l["amp"] for l in lines)}

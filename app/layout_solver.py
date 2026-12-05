@@ -129,7 +129,7 @@ SIMPLE_SIZES = {"TIMELINE": (1300, 300), "FRACTION_BAR": (1100, 300), "PIE_CHART
                 "SET_DIAGRAM": (960, 560), "GAME_MATRIX": (1000, 520), "BAR_CHART": (1100, 560), "POWER_SUPPLY": (300, 230),
                 "SENTENCE": (1600, 320), "REAL_PART": (600, 420), "CARD_SCENE": (1600, 560),
                 "LANDSCAPE": (1500, 660), "FUNCTION_GENERATOR": (320, 200), "OSCILLOSCOPE": (520, 380),
-                "BODE_PLOT": (900, 560)}
+                "BODE_PLOT": (900, 560), "SPECTRUM": (1200, 640)}
 TIMING_ROW = 70                             # TIMING_DIAGRAM: a signal's row
 TREE_LEVEL, TREE_LEAF = 330, 74             # TREE: a level's width, a leaf's height
 EQUATION_LINE = 112                         # EQUATION_STEPS: a line and the arrow under it

@@ -548,6 +548,8 @@ def simple_data(kind, state, generators=None):
         out.update(signals.scope_data(state, generators or {}), on=state.get("on") is not False)
     elif kind == "BODE_PLOT":
         out.update(signals.bode_data(state, width, height))
+    elif kind == "SPECTRUM":                        # its harmonics (Fourier series, exact) and the partial sums
+        out.update(signals.spectrum_data(state, generators or {}))
     elif kind == "TIMING_DIAGRAM":
         out.update(rows=[{**r, "name": plain_math(r["name"])} for r in signals.timing_levels(state)],
                    steps=state.get("steps", 16), until=state.get("until"), row=TIMING_ROW)
@@ -2783,6 +2785,8 @@ function buildSimple(ent) {
       fill: "none", stroke: CH[tr.ch], "stroke-width": 3.5, "stroke-linejoin": "round"}, s);
       path.style.filter = `drop-shadow(0 0 4px ${CH[tr.ch]})`;
       const dot = sv("circle", {r: 6, fill: "#FFFFFF", opacity: 0}, s);
+      // its 0 V level marked on the left edge, as on a scope (moved down for a step)
+      sv("path", {d: `M${X0 - 2} ${Y(tr.zero || 0) - 7} l10 7 l-10 7 Z`, fill: CH[tr.ch]}, s);
       return {path, dot, points: tr.points}; });
     z.traces.forEach((tr, i) => { const r = txt(s, X0 + 10 + 170 * i, Y0 + 24, tr.text + (tr.label ? ` · ${tr.label}` : ""), "start", "note");
       Object.assign(r.style, {fill: CH[tr.ch], stroke: "none", fontSize: "17px"}); });
@@ -2792,8 +2796,9 @@ function buildSimple(ent) {
       const g = sv("g", {opacity: 0}, s), cursor = {stroke: "#F8FAFC", "stroke-width": 2, "stroke-dasharray": "8 6"};
       (m.v || []).forEach(u => sv("line", {x1: X(u), y1: Y0, x2: X(u), y2: Y0 + H, ...cursor}, g));
       (m.h || []).forEach(v => sv("line", {x1: X0, y1: Y(v), x2: X0 + W, y2: Y(v), ...cursor}, g));
-      sv("rect", {x: X0 + 8, y: Y0 + H - 74, width: W - 16, height: 34, rx: 6, fill: "rgba(15,23,42,.88)"}, g);
-      const label = txt(g, X0 + W / 2, Y0 + H - 50, m.text, "middle", "note");
+      const boxY = (z.traces[0] && z.traces[0].zero < 0) ? Y0 + 36 : Y0 + H - 74;   // a step: the top is free
+      sv("rect", {x: X0 + 8, y: boxY, width: W - 16, height: 34, rx: 6, fill: "rgba(15,23,42,.88)"}, g);
+      const label = txt(g, X0 + W / 2, boxY + 24, m.text, "middle", "note");
       Object.assign(label.style, {fill: "#F8FAFC", stroke: "none", fontSize: "18px", fontWeight: 700});
       p.measures[name] = g;
     }
@@ -2828,6 +2833,7 @@ function buildSimple(ent) {
       sv("line", {x1: L, y1: PY(v), x2: R, y2: PY(v), ...grid}, s);
       txt(s, L - 10, PY(v) + 6, `${v}°`, "end", "note").style.fontSize = "17px"; }
     txt(s, L, gTop - 14, `${z.name} · gain G (dB)`, "start", "note").style.fontSize = "20px";
+    if (z.parts_text) txt(s, R, gTop - 14, z.parts_text, "end", "note").style.fontSize = "18px";
     if (z.phase_shown) txt(s, L, pTop - 14, "phase φ (°)", "start", "note").style.fontSize = "20px";
     const line = (ys, Yf) => z.f.map((f, i) => `${i ? "L" : "M"}${X(f).toFixed(1)} ${Yf(ys[i]).toFixed(1)}`).join(" ");
     const clipped = v => Math.max(z.g_range[0], Math.min(z.g_range[1], v));
@@ -2847,6 +2853,27 @@ function buildSimple(ent) {
     p.markG = sv("circle", {r: 9, fill: "#10B981"}, p.mark); p.markP = z.phase_shown ? sv("circle", {r: 9, fill: "#10B981"}, p.mark) : null;
     p.markT = txt(p.mark, 0, 0, "", "start", "note"); p.markT.style.fill = "#10B981";
     p.X = X; p.GY = GY; p.PY = PY; p.R = R;
+  } else if (z.kind === "SPECTRUM") {
+    // a periodic signal and its harmonics (app/signals.py spectrum_data): on top the signal (grey) and the sum of the
+    // harmonics in so far (accent), under it one bar per harmonic, its amplitude written; {"step": n} the first n
+    const L = 110, R = z.width - 40, tTop = 40, tH = 230, sTop = 340, sH = 220;
+    const n = z.target.length, X = i => L + (R - L) * i / (n - 1), Y = v => tTop + tH / 2 - v / z.peak * (tH / 2 - 8);
+    sv("rect", {x: L, y: tTop, width: R - L, height: tH, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 2}, s);
+    sv("line", {x1: L, y1: Y(0), x2: R, y2: Y(0), stroke: "var(--border)", "stroke-width": 2}, s);
+    txt(s, L, tTop - 12, `${z.name} ${z.f_text} : le signal et la somme de ses harmoniques`, "start", "note").style.fontSize = "20px";
+    const line = vs => vs.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+    sv("path", {d: line(z.target), fill: "none", stroke: "var(--muted)", "stroke-width": 4, opacity: 0.55}, s);
+    p.sum = sv("path", {d: "", fill: "none", stroke: "var(--accent)", "stroke-width": 4, "stroke-linejoin": "round"}, s);
+    p.count = txt(s, R, tTop - 12, "", "end", "note"); p.count.style.fontSize = "20px"; p.count.style.fill = "var(--accent)";
+    sv("line", {x1: L, y1: sTop + sH, x2: R, y2: sTop + sH, stroke: "var(--ink)", "stroke-width": 3}, s);
+    txt(s, L - 10, sTop + 6, "amplitude", "end", "note").style.fontSize = "17px";
+    const slot = (R - L) / z.top, bw = Math.min(46, slot * 0.55);
+    for (let k = 1; k <= z.top; k++) txt(s, L + slot * (k - 0.5), sTop + sH + 30, k === 1 ? "f" : `${k}f`, "middle", "note").style.fontSize = "18px";
+    p.bars = z.lines.map(l => { const g = sv("g", {opacity: 0}, s), x = L + slot * (l.n - 0.5), h = sH * l.amp / z.biggest;
+      sv("rect", {x: x - bw / 2, y: sTop + sH - h, width: bw, height: h, rx: 5, fill: SIMPLE_COLORS[0]}, g);
+      const v = txt(g, x, sTop + sH - h - 10, l.text, "middle", "note"); v.style.fontSize = "17px"; v.style.fill = "var(--text)";
+      return g; });
+    p.line = line;
   } else if (z.kind === "TIMING_DIAGRAM") {
     // logic signals step by step, worked out in Python (app/signals.py timing_levels): flip-flops on the clock's
     // rising edge; {"until": n} the first n steps drawn, {"cursor": n} step n picked out, every level read there
@@ -3144,6 +3171,12 @@ function seekSimple(e, t) {
       p.markT.textContent = `${siFr(f, "Hz")} : ${frenchNumber(G, 1)} dB${p.markP ? `, ${frenchNumber(P, 0)}°` : ""}`;
       p.mark.setAttribute("opacity", 1);
     } else p.mark.setAttribute("opacity", 0);
+  } else if (z.kind === "SPECTRUM") {
+    const ks = p.bars.map((g, i) => ease(inTurn(e, "step", i), 0.5));
+    p.bars.forEach((g, i) => g.setAttribute("opacity", ks[i]));
+    const n = ks.filter(k => k > 0).length;
+    p.sum.setAttribute("d", n ? p.line(z.sums[n - 1]) : "");
+    p.count.textContent = n ? `${n} harmonique${n > 1 ? "s" : ""}` : "";
   } else if (z.kind === "TIMING_DIAGRAM") {
     // drawn step by step: {"until": n} moves the edge to step n in 0.8 s; never given, the whole diagram in 2.5 s
     const told = e.states.filter(x => x.at >= 0 && x.state && Number.isInteger(x.state.until));
@@ -4285,7 +4318,7 @@ for (const ent of D.entities) {
     shape = el("div", "graph");
     ent.axes = buildAxes({x_range: ent.curve.x_range, y_range: ent.curve.y_range, equal: !!ent.curve.parametric}, shape);
     ent.legend = el("div", "legend"); shape.append(ent.legend); }
-  else if (ent.type === "VOLTMETER_PROBES") {       // digital multimeter; its probes are drawn in #overlay
+  else if (ent.type === "VOLTMETER_PROBES" || ent.type === "OHMMETER") {       // digital multimeter; its probes are drawn in #overlay
     shape = el("div", "card dmm");
     const head = el("div", "dmm-head"), jacks = el("div", "dmm-jacks");
     const ohmmeter = /ohmm|continuit/i.test(ent.label || "");    // named so: in ohms before any measure
@@ -4480,7 +4513,7 @@ for (const ev of D.events) {
       side.append(e.counter);
     }
   }
-  if (ev.action === "measure" && e && e.data.type === "VOLTMETER_PROBES") e.measures.push(ev);
+  if (ev.action === "measure" && e && (e.data.type === "VOLTMETER_PROBES" || e.data.type === "OHMMETER")) e.measures.push(ev);
   if (ev.action === "emphasize" && e && ["shake", "pulse"].includes(ev.effect)) (e.emphases ||= []).push(ev);
 }
 // A state the brief gives from the start ("closed": true in a switch's initial_state) holds from the
@@ -5633,7 +5666,7 @@ function boardLead(pin) {
 }
 function buildProbes() {
   for (const e of Object.values(E)) {
-    if (e.data.type !== "VOLTMETER_PROBES" || !e.box) continue;
+    if ((e.data.type !== "VOLTMETER_PROBES" && e.data.type !== "OHMMETER") || !e.box) continue;
     const [black, red] = e.shape.querySelectorAll(".jack"), centre = r => [(r.l + r.r) / 2, (r.t + r.b) / 2];
     const jack = {a: centre(rectIn(e, red)), b: centre(rectIn(e, black))};
     const rest = {a: [jack.a[0] + 30, jack.a[1] + 170], b: [jack.b[0] - 30, jack.b[1] + 170]};

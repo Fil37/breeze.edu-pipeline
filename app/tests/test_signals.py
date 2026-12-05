@@ -8,7 +8,10 @@ diagrams, NE555, D flip-flop), whose signals app/signals.py works out exactly:
   3. agent004 knows each one, an RC filter fed by a generator is a closed circuit
   4. the page: an RC filter (GBF, R, C, scope with its two traces and the phase cursors), a Bode plot (its
      cutoff), a timing diagram (cursor), a 555 and a flip-flop; drawn, no overlap. Stills in app/media/test_signals/
-Prints PASS or FAIL per case. Case 4 needs Playwright + Chromium (as agent010).
+  5. spectrum, RLC, Bode from R L C, the ohmmeter: a square wave's harmonics 4/(πn) on odd n; a series RLC's
+     pseudo-period, Q and overshoot; f0 and Q from the parts; an OHMMETER is the multimeter in Ω; the page draws
+     the spectrum (its sum rebuilt) and the RLC trace (still app/media/test_signals/spectrum.png, rlc.png)
+Prints PASS or FAIL per case. Cases 4 and 5 need Playwright + Chromium (as agent010).
 
   .venv/bin/python app/tests/test_signals.py
 """
@@ -26,7 +29,7 @@ from app.layout_solver import solve_layout                              # noqa: 
 from app.models.visual_brief_schema import ComponentType, SceneVisualBrief   # noqa: E402
 
 OUT = os.path.join(ROOT, "app", "media", "test_signals")
-NEW = ("NE555", "D_FLIPFLOP", "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM")
+NEW = ("NE555", "D_FLIPFLOP", "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM", "SPECTRUM", "OHMMETER")
 
 
 def report(label, problems):
@@ -200,6 +203,54 @@ def case_page():
     return report("4. the page: RC filter on the scope, Bode, timing diagram, 555 and flip-flop; stills in app/media/test_signals/", problems)
 
 
+def case_more():
+    import math
+    problems = []
+    sp = signals.spectrum_data({"wave": "square", "frequency": 1000, "amplitude": 1, "harmonics": 9}, {})
+    amps = {l["n"]: l["amp"] for l in sp["lines"]}
+    if sorted(amps) != [1, 3, 5, 7, 9] or any(abs(amps[n] - 4 / (math.pi * n)) > 1e-9 for n in amps):
+        problems.append(f"square harmonics: {amps}")
+    rlc = signals.scope_data({"ch1": {"wave": "rlc", "amplitude": 5, "r": 20, "l": 0.01, "c": 1e-6}}, {})["measures"]
+    if "631 µs" not in rlc["period"]["text"] or "Q = 5" not in rlc["period"]["text"] or "73 %" not in rlc["amplitude"]["text"]:
+        problems.append(f"RLC: {rlc['period']['text']} / {rlc['amplitude']['text']}")
+    b = signals.bode_data({"filter": "bandpass", "r": 10, "l": 0.01, "c": 1e-6}, 900, 560)
+    if b["fc_text"] != "f₀ = 1,59 kHz" or abs(b["fc_gain"]) > 0.01 or "Q = 10" not in b["parts_text"]:
+        problems.append(f"Bode RLC: {b['fc_text']} {b['fc_gain']} {b['parts_text']}")
+    ohm = {"scene_id": "1", "text_overlay": {"title": "x"}, "connections": [],
+           "entities": [part("r", "RESISTOR", label="R 1 kΩ"), part("m", "OHMMETER")]}
+    model = SceneVisualBrief.model_validate(ohm)
+    meter = next(e for e in model.entities if e.id == "m")
+    if meter.type != ComponentType.VOLTMETER_PROBES or "Ohmmètre" not in meter.initial_state.get("label", ""):
+        problems.append(f"OHMMETER read as {meter.type} {meter.initial_state}")
+    datas = {}
+    spectrum = {"scene_id": "5", "text_overlay": {"title": "Le carré : une somme de sinus"}, "connections": [],
+                "entities": [part("sp", "SPECTRUM", wave="square", frequency=1000, amplitude=1, harmonics=9)], "actions": []}
+    rlc_page = {"scene_id": "6", "text_overlay": {"title": "Le circuit RLC"}, "connections": [],
+                "entities": [part("scope", "OSCILLOSCOPE", ch1={"wave": "rlc", "amplitude": 5, "r": 20, "l": 0.01, "c": 1e-6, "label": "Uc"})],
+                "actions": [{"at": 2.5, "action": "set_state", "target": "scope", "state": {"measure": "period"}, "cue": "x"}]}
+    for name, brief in (("spectrum", spectrum), ("rlc", rlc_page)):
+        SceneVisualBrief.model_validate(brief)
+        solve_layout(brief, [], "circuit")
+        data = renderer.page_data(brief, 6, None)
+        data["events"] = brief["actions"]
+        datas[name] = data
+    from test_reactive import open_pages
+    found = open_pages(datas, """() => { window.seek(5.5); const out = {conflicts: window.layoutConflicts};
+      for (const e of Object.values(E)) { const z = e.data.simpleParts;
+        if (e.data.type === "SPECTRUM") out.count = z.count.textContent;
+        if (e.data.type === "OSCILLOSCOPE") out.period = Number(z.measures.period.getAttribute("opacity")); }
+      return out; }""")
+    if found["spectrum"].get("count") != "5 harmoniques":
+        problems.append(f"spectrum at 5,5 s: {found['spectrum'].get('count')!r}")
+    if found["rlc"].get("period", 0) < 0.9:
+        problems.append("RLC: the pseudo-period cursors not shown")
+    for name, f in found.items():
+        if f["conflicts"]:
+            problems.append(f"{name}: conflicts {f['conflicts']}")
+    save_stills(datas)
+    return report("5. spectrum (4/πn), RLC (T, Q, overshoot), Bode from R L C, OHMMETER; drawn", problems)
+
+
 def save_stills(datas):
     import tempfile
     from playwright.sync_api import sync_playwright
@@ -213,12 +264,12 @@ def save_stills(datas):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(renderer.build_page(data))
                 renderer.open_scene(page, path)
-                page.evaluate("window.seek(3.5)")
+                page.evaluate("window.seek(5.5)" if name in ("spectrum", "rlc") else "window.seek(3.5)")
                 page.screenshot(path=os.path.join(OUT, name + ".png"))
         finally:
             browser.close()
 
 
 if __name__ == "__main__":
-    results = [case_figures(), case_schema(), case_agent004(), case_page()]
+    results = [case_figures(), case_schema(), case_agent004(), case_page(), case_more()]
     sys.exit(0 if all(results) else 1)

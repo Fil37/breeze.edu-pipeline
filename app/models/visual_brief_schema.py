@@ -112,11 +112,28 @@ class ComponentType(str, Enum):
     OSCILLOSCOPE = "OSCILLOSCOPE"            # a two-channel oscilloscope: the traces, Δt / ΔV cursors
     BODE_PLOT = "BODE_PLOT"                  # a filter's gain (dB) and phase against frequency (log axis)
     TIMING_DIAGRAM = "TIMING_DIAGRAM"        # logic signals step by step: clocks, bits, flip-flops, gates
+    SPECTRUM = "SPECTRUM"                    # a periodic signal's harmonics (Fourier), the signal rebuilt from them
     # Instruments: drawn as a device beside the diagram, never wired; they act through actions
     VOLTMETER_PROBES = "VOLTMETER_PROBES"    # digital multimeter + red/black probes ("measure")
+    OHMMETER = "OHMMETER"                    # the same multimeter in Ω / continuity (its own small source, the circuit
+                                             # off): read as a VOLTMETER_PROBES labelled "Ohmmètre" (see ohmmeter_alias)
 
 
-INSTRUMENT_TYPES = (ComponentType.VOLTMETER_PROBES,)
+INSTRUMENT_TYPES = (ComponentType.VOLTMETER_PROBES, ComponentType.OHMMETER)
+OHM_NAME = re.compile(r"ohmm|continuit", re.IGNORECASE)
+
+
+def ohmmeter_alias(brief):
+    """An OHMMETER becomes the multimeter in Ω (a VOLTMETER_PROBES whose label says "Ohmmètre": the renderer shows
+    Ω / continuité and beeps under 30 Ω; agent004 works the reading out between the two pins). In place."""
+    for entity in brief.get("entities") or [] if isinstance(brief, dict) else []:
+        if isinstance(entity, dict) and entity.get("type") == "OHMMETER":
+            entity["type"] = "VOLTMETER_PROBES"
+            state = entity.setdefault("initial_state", {})
+            if isinstance(state, dict):
+                label = str(state.get("label") or "").strip()
+                state["label"] = label if OHM_NAME.search(label) else (f"{label} (ohmmètre)" if label else "Ohmmètre")[:40]
+    return brief
 SVG_TYPES = (ComponentType.WATER_TANK, ComponentType.PIPE_VALVE, ComponentType.COINS, ComponentType.SCALE,
              ComponentType.BANK, ComponentType.CART, ComponentType.TRENDING_UP, ComponentType.TRENDING_DOWN,
              ComponentType.GAUGE)
@@ -189,6 +206,8 @@ COMPONENT_PORTS = {
     ComponentType.OSCILLOSCOPE: ("ch1", "ch2", "ground"),
     ComponentType.BODE_PLOT: (),
     ComponentType.TIMING_DIAGRAM: (),
+    ComponentType.SPECTRUM: (),
+    ComponentType.OHMMETER: (),
     ComponentType.CAPACITOR: ("left", "right"),
     ComponentType.INDUCTOR: ("left", "right"),
     ComponentType.ZENER_DIODE: ("anode", "cathode"),
@@ -819,10 +838,10 @@ def phys_piece_problem(kind, state):
 
 
 SIGNAL_CHECKS = {"FUNCTION_GENERATOR": "generator_problem", "OSCILLOSCOPE": "scope_problem", "BODE_PLOT": "bode_problem",
-                 "TIMING_DIAGRAM": "timing_problem"}
+                 "TIMING_DIAGRAM": "timing_problem", "SPECTRUM": "spectrum_problem"}
 SIMPLE_PIECES = ("TIMELINE", "FRACTION_BAR", "PIE_CHART", "UNIT_CONVERTER", "TREE", "SET_DIAGRAM", "GAME_MATRIX", "BAR_CHART",
                  "EQUATION_STEPS", "POWER_SUPPLY", "SENTENCE", "REAL_PART", "CARD_SCENE", "LANDSCAPE",
-                 "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM")
+                 "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM", "SPECTRUM")
 
 
 # CHAIN: steps or causes in boxes, each with an arrow to the next. initial_state {"steps": ["Taux en
@@ -1280,7 +1299,7 @@ def measure_problem(action, types):
     {"action": "measure", "target": <VOLTMETER_PROBES id>, "target_pin_a": "<id>.<port>" (red probe),
      "target_pin_b": "<id>.<port>" (black probe), "value": volts, "unit": "V" (optional)}; on a breadboard,
     a part's lead: "<board id>.<part id>.<lead>" (or "<board id>.<part id>", its first lead)."""
-    if types.get(action.get("target")) != ComponentType.VOLTMETER_PROBES:
+    if types.get(action.get("target")) not in INSTRUMENT_TYPES:
         return f"measure needs a VOLTMETER_PROBES target, got {action.get('target')!r}"
     pins = []
     for key in ("target_pin_a", "target_pin_b"):
@@ -1499,6 +1518,11 @@ class SceneVisualBrief(StrictModel):
     connections: list[ConnectionSpec]
     actions: list[dict[str, Any]] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def ohmmeter_is_the_multimeter(cls, data):
+        return ohmmeter_alias(data)
+
     @model_validator(mode="after")
     def references_are_valid(self):
         """Entity ids are unique, every connection joins two entities of this scene, an anchored vector
@@ -1550,9 +1574,10 @@ class SceneVisualBrief(StrictModel):
             elif "x" not in anchor:
                 raise ValueError(f"{entity.id}: {curve.id} is y = f(x): the anchor needs \"x\", not \"t\"")
         generators = [e.id for e in self.entities if e.type == ComponentType.FUNCTION_GENERATOR]
-        for scope in [e for e in self.entities if e.type == ComponentType.OSCILLOSCOPE]:
+        for scope in [e for e in self.entities if e.type in (ComponentType.OSCILLOSCOPE, ComponentType.SPECTRUM)]:
             from app import signals
-            problem = signals.scope_problem(scope.initial_state, generators)
+            check = signals.scope_problem if scope.type == ComponentType.OSCILLOSCOPE else signals.spectrum_problem
+            problem = check(scope.initial_state, generators)
             if problem:
                 raise ValueError(f"{scope.id}: {problem}")
         for connection in self.connections:

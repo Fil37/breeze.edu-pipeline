@@ -817,7 +817,9 @@ STRICT RULES:
     two variables: SURFACE_3D.
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
     plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
-  Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part.
+  Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part. Each one
+  is wide and writes its own results beside it: give it a scene of its own, with at most one short formula or
+  badge, put above or below it (not beside it); never two of them in one scene.
 - SHOW MEASUREMENTS WITH INSTRUMENTS, NEVER AS FLOATING TEXT:
   * Electronics: a current is read on an AMMETER in series (in the loop); a voltage is read with
     VOLTMETER_PROBES and a "measure" action: the red probe touches target_pin_a, the black probe
@@ -1284,6 +1286,11 @@ def idle_discs(brief, graphs):
 
 SHOWS_VALUES = {ComponentType.WAVE, ComponentType.BREADBOARD, ComponentType.MICROCONTROLLER, ComponentType.TUNNEL, ComponentType.LOGIC_CIRCUIT, ComponentType.FPGA_GRID, ComponentType.SEESAW, ComponentType.LANES, ComponentType.SPEED_RACE, ComponentType.POPULATION, ComponentType.TIDES, ComponentType.AXES_GRAPH, ComponentType.CURVE_PLOT, ComponentType.TEX_FORMULA, ComponentType.GAUGE,
                 ComponentType.AMMETER, ComponentType.VOLTMETER_PROBES, ComponentType.VECTOR_ARROW, ComponentType.WATER_TANK}
+# the worked-out pieces show their figures too (the economics run of 2026-12-05: two TAX_BRACKETS scenes were told
+# they were "only icons and labels"); a card, a sentence, a drawing of a part or a landscape does not
+from app.models.visual_brief_schema import PHYS_PIECES as _PHYS, SIMPLE_PIECES as _SIMPLE   # noqa: E402
+SHOWS_VALUES |= {ComponentType(k) for k in (*_SIMPLE, *_PHYS)
+                 if k not in ("CARD_SCENE", "SENTENCE", "REAL_PART", "PART_3D", "LANDSCAPE")}
 
 
 QUEUE_ICONS = set(LANE_ICONS)
@@ -2539,6 +2546,17 @@ def force_layouts(order, proposed, eligible, locked, briefs):
                     and (before is None or templates[before] != "focus")):
                 put(scene_id, "focus", "the same template as the scene next to it")
                 break
+    # two "focus" in a row (proposed by the LLM, the economics run of 2026-12-05): the second one back to "circuit",
+    # always allowed, unless the scene after it is a circuit too (then the first one)
+    for i in range(1, len(order)):
+        a, b = order[i - 1], order[i]
+        if templates[a] == templates[b] == "focus":
+            after = templates.get(order[i + 1]) if i + 1 < len(order) else None
+            before = templates.get(order[i - 2]) if i >= 2 else None
+            if after != "circuit":
+                put(b, "circuit", "two focus in a row")
+            elif before != "circuit":
+                put(a, "circuit", "two focus in a row")
     return templates, forced
 
 

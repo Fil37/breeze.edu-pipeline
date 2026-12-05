@@ -617,7 +617,7 @@ SURFACE_DOC = ('{"step": n} the first n layers: 1 the axes, 2 and 3 the surface\
 
 PIECES = {
     "POLYGON": Piece((1500, 660), polygon_problem, polygon_draw, POLYGON_DOC),
-    "COMPLEX_PLANE": Piece((1500, 660), complex_problem, complex_draw, COMPLEX_DOC),
+    "COMPLEX_PLANE": Piece((1300, 660), complex_problem, complex_draw, COMPLEX_DOC),
     "MATRIX": Piece((1500, 660), matrix_problem, matrix_draw, MATRIX_DOC),
     "VECTOR_FIELD": Piece((1400, 660), vector_field_problem, vector_field_draw, VECTOR_FIELD_DOC),
     "SURFACE_3D": Piece((1500, 660), surface_problem, surface_draw, SURFACE_DOC),

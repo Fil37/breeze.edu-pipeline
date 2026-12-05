@@ -249,7 +249,7 @@ def optics_draw(state, width, height):
         right = max(right, min(abs(di), 4 * max(do, fabs)) * 1.1)
     hi = numbers["magnification"] * h if di is not None else None
     tall = max(h, abs(hi) if hi is not None and abs(hi) < 6 * h else h) * 1.3
-    plot = Plot((40, 60, width - 40, height - 150), (-left, right), (-tall, tall))
+    plot = Plot((40, 40, width - 40, height - 190), (-left, right), (-tall, tall))   # room under it for 4 lines
     X, Y = plot.X, plot.Y
     D = Drawing(width, height)
     base = D.layer()
@@ -303,8 +303,11 @@ def optics_draw(state, width, height):
         lines.append(f"1/OA' − 1/OA = 1/f'  →  OA' = {fr(di, 3)} cm")
         lines.append(f"γ = {fr(m, 3)} : image {'réelle' if real else 'virtuelle'}, {'renversée' if m < 0 else 'droite'}, "
                      f"{'agrandie' if abs(m) > 1 else 'réduite'}")
+        if converging and not real:          # a loupe: its power against the eye at 25 cm (the physics run of 2026-12-05
+            lines.insert(1, f"Loupe : grossissement commercial G = 25 cm / f' = {fr(25 / fabs, 3)}")   # showed f' and a 3× apart)
+        numbers["power"] = round(25 / fabs, 4) if converging else None
     for i, line in enumerate(lines):
-        image.text(width / 2, height - 98 + 36 * i, line, size=24, c="text", bold=i == len(lines) - 1)
+        image.text(width / 2, height - 26 - 36 * (len(lines) - i), line, size=24, c="text", bold=i == len(lines) - 1)
     return D.out(**numbers)
 
 
@@ -348,7 +351,8 @@ def _refraction(state, width, height):
 
 OPTICS_DOC = ('{"step": n} the first n layers: a lens: 1 the axis, the lens, F and F\', 2 the object, 3 the ray parallel '
               'to the axis, 4 the ray through the centre, 5 the ray through F, 6 the image and its position worked out '
-              '(conjugation formula, magnification); refraction: 1 the two media and the normal, 2 the incident ray, 3 '
+              '(conjugation formula, magnification; a loupe: its power G = 25 cm / f\', so give the focal length '
+              'that matches the loupe the narration names: a 3× loupe has f\' ≈ 8.3 cm); refraction: 1 the two media and the normal, 2 the incident ray, 3 '
               'the refracted ray (Snell) or none, 4 the reflected ray (total reflection when it is), 5 the law; '
               'initial_state {"kind": "converging" or "diverging", "focal": 10 (cm), "object": 25 (cm from the lens), '
               '"height": 3 (cm)} or {"kind": "refraction", "n1": 1.0, "n2": 1.33, "angle": 40 (° from the normal), '

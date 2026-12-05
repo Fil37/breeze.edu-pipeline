@@ -67,12 +67,20 @@ def case_agent004():
     templates, forced = agent004.force_layouts(order, proposed, eligible, agent004.needs_circuit(briefs), briefs)
     if templates["1"] != "myth_reveal" or templates["2"] != "circuit" or "focus" not in (templates["3"], templates["5"]):
         problems.append(f"templates: {templates} ({forced})")
+    two = agent004.force_layouts(order, {"1": "myth_reveal", "2": "circuit", "3": "focus", "4": "focus", "5": "focus"},
+                                 eligible, agent004.needs_circuit(briefs), briefs)[0]
+    if any(two[a] == two[b] == "focus" for a, b in zip(order, order[1:])):
+        problems.append(f"two focus in a row kept: {two}")
+    tax = SceneVisualBrief.model_validate({"scene_id": "9", "text_overlay": {"title": "Impôt"}, "connections": [], "entities": [{"id": "t", "type": "TAX_BRACKETS",
+        "position": [0, 0, 0], "initial_state": {"brackets": [[0, 0], [10000, 11]], "income": 30000}}], "actions": []})
+    if agent004.icons_only(tax, "Sur 30 000 euros, le taux moyen est de 7 %"):
+        problems.append("a TAX_BRACKETS scene called icons only")
     transitions = agent004.choose_transitions(order, templates, briefs)
     if len(set(transitions.values())) < 3 or transitions["1"] != "fade" or any(
             transitions[a] == transitions[b] for a, b in zip(order, order[1:])):
         problems.append(f"entrances: {transitions}")
     print(f"      templates {templates}\n      entrances {transitions}")
-    return report("1. agent004: focus where it fits, myth_reveal, entrances varied", problems)
+    return report("1. agent004: focus where it fits (never twice in a row), myth_reveal, entrances varied, pieces show figures", problems)
 
 
 def data_for(brief, layout, transition=None):

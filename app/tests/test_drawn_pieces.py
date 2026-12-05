@@ -92,6 +92,7 @@ def figures():
               ("1000 € at 5 % for 30 years", D["COMPOUND"]["final"], round(1000 * 1.05 ** 30, 2)),
               ("100 EUR in USD", D["EXCHANGE"]["converted"], 108),
               ("lens image f' 10 cm, object 25 cm", D["OPTICS"]["image"], 1 / (1 / 10 - 1 / 25)),
+              ("a 10 cm loupe: G = 2.5", DRAWN["OPTICS"].draw(MORE["OPTICS_LOUPE"][1], 1500, 680)["power"], 2.5),
               ("magnification", D["OPTICS"]["magnification"], -(1 / (1 / 10 - 1 / 25)) / 25),
               ("diverging lens image", DRAWN["OPTICS"].draw(MORE["OPTICS_DIVERGING"][1], 1500, 680)["image"], 1 / (-1 / 10 - 1 / 20)),
               ("Snell air → water at 40°", DRAWN["OPTICS"].draw(MORE["OPTICS_SNELL"][1], 1500, 680)["refracted"],

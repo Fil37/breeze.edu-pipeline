@@ -140,5 +140,20 @@ def case_cues():
     return report('4. agent010: cues "10x" and "0,999" timed on the spoken "10 ixe" and "0 virgule 999"', problems)
 
 
-results = [case_example(), case_rules(), case_engines(), case_cues()]
+def case_foreign_voice():
+    """A channel teaching a language on edge-tts reads its examples with a voice of that language: the French
+    multilingual voice read « Der Kurs fängt um 9 Uhr an » the French way (« Der Turfon um neuf Uhr », the German
+    run of 2026-12-05, heard back with Whisper); a German voice reads it right."""
+    import json
+    settings = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schemas", "settings.json"),
+                              encoding="utf-8"))
+    problems = []
+    for channel, voice in (settings.get("voice_by_channel") or {}).items():
+        language, edge = voice.get("language"), voice.get("edge")
+        if language and edge and not str(edge.get("foreign_voice") or "").lower().startswith(language.lower() + "-"):
+            problems.append(f"{channel}: examples in {language!r} read by {edge.get('foreign_voice') or edge.get('voice')!r}")
+    return report("5. settings: a language channel's examples read by a voice of that language", problems)
+
+
+results = [case_example(), case_rules(), case_engines(), case_cues(), case_foreign_voice()]
 sys.exit(0 if all(results) else 1)

@@ -3,7 +3,7 @@ INPUT:  app/instance/{channel_id}/outline.json
 OUTPUT: app/instance/{channel_id}/script.json = {scenes:[{scene_id, narration_text, duration_sec,
         key_visual_moment}], plan: {narration, parts:[{scene_id, text, cue}]} | null, question | null,
         total_duration_sec, word_count}
-NOTES:  Narration only, aiming at 90-180 s. Also the plan announced after the hook (agent010 shows it):
+NOTES:  Narration only, aiming at 90-180 s (story mode, outline "format": "story": 3 to 5 minutes, STORY_WORDS). Also the plan announced after the hook (agent010 shows it):
         its spoken narration and what each later scene shows; null when the LLM's plan does not
         match the scenes (agent010 then builds one from the titles). A scene that cannot be drawn as one visual is split.
         Never names a renderer or a template.
@@ -182,6 +182,26 @@ This video is a COURSE on several things, not one idea from one angle:
   works, its key formula with values and the result worked out aloud, a concrete use.
 - The last scene compares them (when to use which) and closes the video.
 """
+# Story mode (outline "format": "story"): the history up to the subject, then the explanation; longer allowed.
+STORY_RULES = """
+This video TELLS THE STORY that leads to the subject, then explains it (the viewer asked for the history):
+- The hook is the outline's "story_hook": a human moment of the history (a person, a year, a question they
+  could not answer), told as a story, ending on the question the video answers.
+- Act 1: ONE scene per step of the outline's "timeline", in chronological order: say the year and the person,
+  what they were trying to do, what they found, and what it left open: each scene hands a question to the
+  next. Only the dates, names and events of the timeline: never one from memory. Make the people alive (what
+  they wanted, what blocked them) without inventing quotes or anecdotes.
+- One scene, the turning point, arrives at the subject itself: "et c'est là que naît ...".
+- Act 2: the subject explained as the story left it: what it says in plain words, the key idea built step by
+  step, an example worked through, then where it stands today, and a last scene that closes the video and
+  ties the story and the explanation together.
+- The plan announces the two acts ("D'où vient la question", "Ce qu'elle dit vraiment", ...).
+- This video is LONGER than the usual ones: {least} to {most} words in all. Take the time the story needs.
+"""
+STORY_WORDS = (520, 950)      # about 3 to 5 minutes at the usual pace (agent003's 280-520 for the others)
+STORY_MAX_SEC = 330
+
+
 # Physics and maths (routes.json domain): the key relation of the topic is said, so it can be written
 # (the standing waves of 2026-11-05 had none: all words, no formula on screen).
 FORMULA_DOMAINS = ("math", "physics_math")
@@ -379,18 +399,25 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             print(f"--- {AGENT}: QA feedback (revision {qa_feedback['revision']}): {qa_feedback['blocking_issues']} "
                   f"blocking issue(s): added to the prompt", file=sys.stderr, flush=True)
         pace, least, most = channel_pace(settings, channel_id)
+        story = outline.get("format") == "story"
+        if story:                          # the story is told in full: a longer video is fine (2026-12-05)
+            factor = pace / WORDS_PER_SEC
+            least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
-        prompt = PROMPT.format(outline=outline, pace=pace, least=least, most=most).replace(
+        prompt = (PROMPT.replace("(90 to 180 seconds total)", "(3 to 5 minutes: a story, then an explanation)") if story
+                  else PROMPT).format(outline=outline, pace=pace, least=least, most=most).replace(
             "\nAnswer with JSON only", qa_section + {"project": PROJECT_RULES, "problem": PROBLEM_RULES, "course": COURSE_RULES}.get(outline.get("format"), "")
             + (FORMULA_RULES if (find_route(routes, channel_id) or {}).get("domain") in FORMULA_DOMAINS else "")
             + (LANGUAGE_RULES if (find_route(routes, channel_id) or {}).get("domain") == "language" else "")
             + (EXAM_ERROR_RULES if outline.get("format") == "exam_error" else "")
             + episode_rules(outline)
+            + (STORY_RULES.format(least=least, most=most) if story else "")
             + "\nAnswer with JSON only", 1)
         answer = parse_llm_json(llm_call(prompt))
         acronyms, words = script_problems(answer, domain, outline.get("acts"), outline)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
+        capped = capped or story               # a story stays under about 5 minutes
         too_long = capped and words > most
         if acronyms or words < least or too_long:   # once more, told what: a viewer never lost on a word, nor rushed
             notes = acronyms + ([SHORT_NOTE.format(words=words, pace=pace, least=least)] if words < least else []) \
@@ -422,8 +449,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     save_json(output_path, script)
     provenance.register_artifact(run_id, channel_id, "script.json", AGENT)
 
-    least = channel_pace(settings, channel_id)[1]
-    status = "healthy" if 60 <= script["total_duration_sec"] <= 200 and not acronyms and words >= least else "not_healthy"
+    if outline.get("format") == "story":
+        script["format"] = "story"
+        script["timeline"] = outline.get("timeline") or []
+    longest = STORY_MAX_SEC if outline.get("format") == "story" else 200
+    status = "healthy" if 60 <= script["total_duration_sec"] <= longest and not acronyms and words >= least else "not_healthy"
     short = [s.get("scene_id") for s in scenes if len(str(s.get("narration_text", "")).split()) < MIN_SCENE_WORDS]
     return finish(channel_id, AGENT, "script", status, output_path,
                   data={"scenes": len(scenes), "total_duration_sec": script["total_duration_sec"],

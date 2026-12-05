@@ -5,8 +5,10 @@ OBSERVATION MODE: it records and warns. It never moves, deletes or blocks anythi
 app/instance/<channel>/manifest.json describes the channel's current run:
   {"run_id": "2026-10-30T16-19-05-electronics", "channel": "breeze_(electronics)",
    "topic": "...", "started_at": "...", "orchestrator_run_id": "20261030T161905Z" | null,
-   "artifacts": {"script.json": {"agent": "agent003", "written_at": "...",
-                                 "history": [{"agent": "agent003", "written_at": "..."}]}}}
+   "pipeline_version": {"commit": "70b3fe9", "modified": false},
+   "artifacts": {"script.json": {"agent": "agent003", "written_at": "...", "sha256": "<16 hex digits>",
+                                 "history": [{"agent": "agent003", "written_at": "...", "sha256": "..."}]}}}
+Each file's sha256 and the code's commit let two runs of the same topic be compared exactly.
 Each agent adds its files as it writes them (register_artifact), so the manifest grows during the
 run. A new run replaces it; the previous manifest (the manifest only: artefacts stay where they
 are) is kept as app/instance/<channel>/manifests/<its run_id>.json.
@@ -27,9 +29,11 @@ then carries on as usual.
 """
 
 import glob
+import hashlib
 import logging
 import os
 import re
+import subprocess
 from datetime import datetime, timezone
 
 from app.agent import INSTANCE_DIR, load_json, save_json, utc_now
@@ -85,10 +89,33 @@ def new_manifest(run_id, channel, topic=None, orchestrator_run_id=None, root=Non
         os.makedirs(archive, exist_ok=True)
         save_json(os.path.join(archive, f"{previous['run_id']}.json"), previous)
     manifest = {"run_id": run_id, "channel": channel, "topic": topic, "started_at": utc_now(),
-                "orchestrator_run_id": orchestrator_run_id, "artifacts": {}}
+                "orchestrator_run_id": orchestrator_run_id, "pipeline_version": pipeline_version(), "artifacts": {}}
     os.makedirs(os.path.dirname(manifest_path(channel, root)), exist_ok=True)
     save_json(manifest_path(channel, root), manifest)
     return manifest
+
+
+def pipeline_version():
+    """The code the run was made with (roadmap P0.2, 2026-12-05): the git commit and whether files were changed
+    since, so two runs of the same topic can be compared knowing what code made each. {} outside a git checkout."""
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=base, capture_output=True, text=True,
+                                timeout=5).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", "app"], cwd=base,
+                               capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {"commit": commit, "modified": bool(dirty)} if commit else {}
+
+
+def fingerprint(path):
+    """The sha256 of a file (its first 16 hex digits), or None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return None
 
 
 def set_topic(channel, topic, root=None):
@@ -129,8 +156,9 @@ def register_artifact(run_id, channel, filename, agent_name, root=None):
     manifest = manifest_for(run_id, channel, root)
     now = utc_now()
     entry = manifest.setdefault("artifacts", {}).setdefault(filename, {"history": []})
-    entry.update(agent=agent_name, written_at=now)
-    entry["history"].append({"agent": agent_name, "written_at": now})
+    sha = fingerprint(os.path.join(root or INSTANCE_DIR, channel, filename))   # what exactly was written (P0.2)
+    entry.update(agent=agent_name, written_at=now, sha256=sha)
+    entry["history"].append({"agent": agent_name, "written_at": now, "sha256": sha})
     save_json(manifest_path(channel, root), manifest)
 
 

@@ -10,6 +10,7 @@ pydantic>=2.0
 # Rendering (agent010, the HTML renderer: a browser draws each frame), French voice-over;
 # ffmpeg/ffprobe come from the system. (The Manim renderer is retired: archive/manim/README.md.)
 numpy
+schemdraw>=0.19        # only to rebuild app/assets/schematic/symbols.json (app/render/schematic_symbols.py)
 edge-tts>=7.0
 playwright>=1.40        # then: playwright install chromium
 tiktok-uploader==1.2.0  # TikTok (app/tiktok.py): only its upload-form functions; its browser launcher and cookie loader are NOT used

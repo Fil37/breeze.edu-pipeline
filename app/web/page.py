@@ -121,9 +121,37 @@ def latest(channel_id):
         "chapters": [{"time": c.split(" ", 1)[0], "seconds": seconds(c.split(" ", 1)[0]), "title": c.split(" ", 1)[-1]}
                      for c in metadata.get("chapters", []) if isinstance(c, str) and " " in c],
         "concept": research.get("concept"),
+        "research": research_proof(research),
+        "visual": visual_summary(manifest, storyboard),
         "qa": {"verdict": qa.get("verdict"), "scores": qa.get("scores") or {}, "issues": issues,
                "corrected": qa.get("corrected_count", 0), "blocking": qa.get("blocking_count", 0)} if qa else None,
     }
+
+
+def visual_summary(manifest, storyboard):
+    """The video's visual quality (app/render/quality.py): the score agent010 wrote, or measured now for a video
+    rendered before it."""
+    quality = (manifest or {}).get("visual_quality")
+    if not quality and (manifest or {}).get("scenes") and storyboard:
+        from app.render.quality import visual_quality
+        quality = visual_quality(storyboard, manifest["scenes"])
+    if not quality:
+        return None
+    return {"score": quality["score"], "templates": quality.get("templates", {}), "penalties": quality.get("penalties", {}),
+            "conflicts": quality.get("conflicts", 0), "still": quality.get("still", [])}
+
+
+def research_proof(research):
+    """How agent001's research was made (app/web_research.py, 2026-12-05): the live pages read and when, the sources
+    opened; "memory" for a research made before it (or offline): its sources come from the LLM's memory."""
+    if not research or research.get("episode"):          # the German programme: no research, its own examples
+        return None
+    live = research.get("live_research") or {}
+    sources = [s for s in research.get("sources") or [] if isinstance(s, dict)]
+    return {"live": bool(live.get("pages")), "at": str(live.get("queried_at") or "")[:16].replace("T", " "),
+            "pages": [p for p in live.get("pages") or [] if isinstance(p, dict)], "error": live.get("error"),
+            "verified": sum(1 for s in sources if s.get("verified")), "sources": len(sources),
+            "story": research.get("format") == "story", "timeline": research.get("timeline") or []}
 
 
 def seconds(timestamp):

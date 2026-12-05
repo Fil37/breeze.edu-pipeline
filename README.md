@@ -120,6 +120,37 @@ Without `--topic` (and with `LBREEZE_TOPIC` unset), the LLM chooses freely, as b
 alone takes it too: `python app/agent/agent001_conceptresearcher.py --channel "breeze_(physics)"
 --topic "..."`, or `LBREEZE_TOPIC="..."` in front of the command. Check: `python app/tests/test_orchestrator_topic.py`.
 
+**Live research** (2026-12-05, `app/web_research.py`): agent001 no longer trusts the LLM's memory. Its draft is
+rewritten from Wikipedia articles (French, then English) read through the public API at the time of the run, every
+cited URL is opened, and `research.json` records `live_research` (queries, pages read, time, sources verified,
+unverified URLs). Offline or nothing found: the draft is kept, agent001 is `not_healthy` and says why. The channel
+page shows it ("Research": live on the web, or from the AI memory only). Check: `python app/tests/test_story_mode.py`.
+
+**Story mode** (`--story`, the "Histoire" box of "Start a run"): the video first tells the chronology that leads to
+the subject (agent001 reads the history sections and writes a `timeline` of 5 to 8 dated steps, each with its live
+source, and a `story_hook`), then explains it. agent002 plans the two acts, agent003 writes 520 to 950 words (3 to 5
+minutes), agent004 draws act 1 on one `TIMELINE` that fills up scene by scene, the QA checks the dates against the
+timeline. `python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic "L'hypothèse de Riemann" --story`.
+
+**Visual quality** (roadmap P0.3, `app/render/quality.py`): agent010 writes `visual_quality` in
+`render_manifest.json` (score out of 100, per-scene density, actions, conflicts, longest still time, template and
+transition variety), shown under the QA's scores. `manifest.json` records the code's commit (`pipeline_version`) and
+each file's `sha256` (P0.2). Check: `python app/tests/test_visual_quality.py`.
+
+**Transistors and new parts** (2026-12-05): a bipolar transistor `BJT` (NPN, or PNP with `"polarity": "pnp"`, its
+modes blocked / active / saturated), laid out as in a course by `layout_solver.place_bjt` (common emitter: the load
+over the collector, the base resistor on the left, 0 V under the emitter). Ten two-lead symbols drawn from
+`app/assets/schematic/symbols.json` (`app/render/schematic_symbols.py`: schemdraw, MIT, and the Electrical Symbol
+Library, CC0): CAPACITOR (`"polarized"`), INDUCTOR, ZENER_DIODE, PHOTODIODE, LDR, FUSE, CRYSTAL, MOTOR, BUZZER, SPEAKER,
+each with a state. REAL_PART adds ten Seeed Studio boards and Grove modules (CC BY-SA 4.0: the video is then offered
+under 4.0). Check: `python app/tests/test_bjt.py`, `python app/tests/test_schematic_symbols.py`.
+
+**Instruments and logic** (2026-12-05): FUNCTION_GENERATOR, OSCILLOSCOPE (two channels, RC filter output in steady
+state, RC charge, cursors for period, amplitude, τ, phase and gain), BODE_PLOT, TIMING_DIAGRAM (clocks, D flip-flops,
+dividers, gates), NE555 and D_FLIPFLOP. Every signal is worked out exactly in `app/signals.py`; the page only draws.
+A generator and a scope with a filter between are laid out as a bench (`layout_solver.place_bench`).
+Check: `python app/tests/test_signals.py`.
+
 Run a single agent on one channel (it reads the previous agent's file from `app/instance/<channel>/`):
 
 ```bash

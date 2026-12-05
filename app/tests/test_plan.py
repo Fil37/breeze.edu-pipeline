@@ -202,6 +202,10 @@ def run_agent001(answers, past, topic=None):
     originals = {name: getattr(agent001, name) for name in stubs}
     prov = (provenance.check_inputs, provenance.register_artifact)
     old_topic = os.environ.pop(agent001.TOPIC_ENV, None)
+    from app import web_research                       # offline: the live research (test_story_mode.py) left as read,
+    live = (agent001.ground, web_research.check_url)   # every URL taken as answering
+    agent001.ground = lambda research, topic, story: (research, {"queried_at": "t", "queries": [], "pages": [], "error": None})
+    web_research.check_url = lambda url: True
     try:
         for name, stub in stubs.items():
             setattr(agent001, name, stub)
@@ -219,6 +223,7 @@ def run_agent001(answers, past, topic=None):
         for name, original in originals.items():
             setattr(agent001, name, original)
         provenance.check_inputs, provenance.register_artifact = prov
+        agent001.ground, web_research.check_url = live
         os.environ.pop(agent001.TOPIC_ENV, None)
         if old_topic is not None:
             os.environ[agent001.TOPIC_ENV] = old_topic

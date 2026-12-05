@@ -204,3 +204,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 - Where: `app/assets/fritzing/` (the list in `app/render/fritzing.py`); a resistor's band colours are changed by the program
 - License: Creative Commons Attribution-ShareAlike 3.0 Unported, text in `app/assets/fritzing/LICENSE.txt`.
   A video that shows one credits Fritzing and is offered under CC BY-SA 3.0 in its description (agent007).
+
+## Seeed Studio Fritzing parts (boards and Grove modules)
+
+- Source: https://github.com/Seeed-Studio/fritzing_parts (breadboard views of 10 parts: XIAO ESP32, Seeeduino, Grove
+  button, buzzer, light sensor, temperature sensor, potentiometer, 4-digit display, OLED, infrared emitter), copied 2026-12-05
+- Where: `app/assets/seeed/` (the list in `app/render/fritzing.py`, `SEEED_PARTS`); a viewBox added from width/height
+- License: Creative Commons Attribution-ShareAlike 4.0 International, text in `app/assets/seeed/LICENSE.txt`.
+  A video that shows one credits Seeed Studio and is offered under CC BY-SA 4.0 (agent007, `fritzing.credits_for`).
+
+## schemdraw (schematic symbols)
+
+- Source: https://github.com/cdelker/schemdraw (MIT, Copyright (c) Collin J. Delker)
+- Used once, by `app/render/schematic_symbols.py`, to draw the capacitor, inductor, Zener diode, photodiode,
+  photoresistor, fuse, quartz crystal and motor symbols into `app/assets/schematic/symbols.json`; not needed to render.
+- License: MIT (see `app/assets/schematic/LICENSE.txt`).
+
+## Electrical Symbol Library (IEC symbols)
+
+- Source: https://github.com/basverdoes/ElectricalSymbolLibrary (`src/symbols/analog-iec/transducers`: piezo, loudspeaker)
+- Where: `app/assets/schematic/esl/` (as they are), turned and recoloured in `symbols.json`
+- License: CC0 1.0 Universal (public domain) for the symbols.

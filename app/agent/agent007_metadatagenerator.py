@@ -61,10 +61,9 @@ def film_credits(rendered):
 def parts_credits(storyboard):
     """The Fritzing credit and the video's CC BY-SA 3.0 licence, when a scene shows a REAL_PART (its drawings are
     CC BY-SA 3.0: a work using them is shared under the same licence, accepted by the user on 2026-11-21)."""
-    for scene in (storyboard or {}).get("scenes") or []:
-        if any(e.get("type") == "REAL_PART" for e in (scene.get("visual_brief") or {}).get("entities") or []):
-            return [fritzing.CREDIT]
-    return []
+    parts = [(e.get("initial_state") or {}).get("part") for scene in (storyboard or {}).get("scenes") or []
+             for e in (scene.get("visual_brief") or {}).get("entities") or [] if e.get("type") == "REAL_PART"]
+    return fritzing.credits_for(p or "resistor" for p in parts)       # Seeed's boards: CC BY-SA 4.0 (2026-12-05)
 
 
 def build_chapters(scenes, titles, rendered=None):

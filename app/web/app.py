@@ -108,7 +108,15 @@ FRENCH = {
     "Backups and disk": "Sauvegardes et disque", "No backup yet.": "Aucune sauvegarde pour l'instant.", "instance": "instance",
     "backups": "sauvegardes", "free": "libre", "Approvals": "Validations", "waiting for you": "en attente de vous",
     "running": "en cours", "Start a run": "Lancer un run", "Topic (optional)": "Sujet (facultatif)",
-    "Skip publication and analytics": "Sans publication ni analytique", "Start": "Lancer", "Log": "Journal",
+    "Skip publication and analytics": "Sans publication ni analytique",
+    "Visual quality": "Qualité visuelle", "layout conflicts": "chevauchements", "still scenes": "scènes figées",
+    "Story": "Histoire", "story": "histoire", "Research": "Recherche", "live on the web": "en direct sur le web",
+    "from the AI memory only": "depuis la mémoire de l'IA seulement", "pages read at": "pages lues à",
+    "sources opened and answering": "sources ouvertes et accessibles",
+    "This research was not checked against the web: its facts and sources come from the language model.":
+        "Cette recherche n'a pas été vérifiée sur le web : ses faits et ses sources viennent du modèle de langage.",
+    "the history leading to the subject first, then its explanation (a longer video, 3 to 5 min)":
+        "d'abord la chronologie jusqu'au sujet, puis son explication (vidéo plus longue, 3 à 5 min)", "Start": "Lancer", "Log": "Journal",
     "Runs started from the site": "Runs lancés depuis le site", "The run started: it takes 10 to 15 minutes.":
         "Le run est lancé : il prend 10 à 15 minutes.", "No run can start now:": "Impossible de lancer un run maintenant :",
     "empty: the channel chooses (its programme for German)": "vide : la chaîne choisit (son programme pour l'allemand)",
@@ -351,13 +359,16 @@ def run_start():
     skip = request.form.get("skip") == "1"
     if skip:
         argv.append("--skip-agents=agent008,agent009")
+    story = request.form.get("story") == "1"            # "Histoire": the chronology up to the subject, then it
+    if story:
+        argv.append("--story")
     runs_dir = app.config.get("RUNS_DIR") or RUNS_DIR
     os.makedirs(runs_dir, exist_ok=True)
     name = time.strftime("%Y%m%dT%H%M%S") + "_" + re.sub(r"[^a-z0-9]+", "-", channel_id.lower()).strip("-")[:40]
     proc = (app.config.get("LAUNCHER") or start_process)(argv, os.path.join(runs_dir, name + ".log"))
     RUNNING[name] = proc
     with open(os.path.join(runs_dir, name + ".json"), "w", encoding="utf-8") as f:
-        json.dump({"name": name, "channel": channel_id, "topic": topic, "skip": skip, "pid": getattr(proc, "pid", None),
+        json.dump({"name": name, "channel": channel_id, "topic": topic, "skip": skip, "story": story, "pid": getattr(proc, "pid", None),
                    "started_at": time.strftime("%Y-%m-%d %H:%M:%S")}, f, ensure_ascii=False)
     return redirect(target + "?run=started#run")
 

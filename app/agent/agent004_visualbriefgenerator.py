@@ -217,7 +217,41 @@ STATES = {
     ComponentType.REAL_PART: '{"show": true} the reading of the colour bands of a resistor appears, {"on": true} an LED '
                              'lights up; initial_state {"part": "resistor", "value": 4700, "label": "Résistance"}, "part" one '
                              'of resistor, led, capacitor, electrolytic, transistor, diode, battery-9v, battery-aa, '
-                             'potentiometer, switch, pushbutton, motor, ldr, arduino-uno, breadboard',
+                             'potentiometer, switch, pushbutton, motor, ldr, arduino-uno, breadboard; and the Seeed boards '
+                             'and Grove modules (a module plugs into its board with one 4-wire Grove cable): seeeduino, '
+                             'xiao-esp32, grove-button, grove-buzzer, grove-light-sensor, grove-temperature-sensor, '
+                             'grove-potentiometer, grove-4digit-display, grove-oled, grove-ir-emitter',
+    ComponentType.NE555: '{"on": true} it oscillates (astable: its output blinks), {"high": true} / {"high": false} its output '
+                         '(a monostable\'s pulse); ports gnd, trig, out, reset, ctrl, thres, disch, vcc (pins 1 to 8); '
+                         'initial_state {"mode": "astable", "r1": 1000, "r2": 10000, "c": 1e-7}: its frequency and duty '
+                         'cycle are worked out and written on it (monostable: "r1", "c": its pulse T = 1,1 R1 C)',
+    ComponentType.D_FLIPFLOP: '{"q": 1} / {"q": 0} its output after a clock edge, {"clock": true} a rising edge (its clock '
+                              'triangle flashes); ports d, clk, q, q_bar',
+    ComponentType.FUNCTION_GENERATOR: '{"on": false} its output off (on by default); ports out, ground (wire out to the circuit '
+                                      'and to an OSCILLOSCOPE ch1, ground to 0 V and to the scope\'s ground); initial_state '
+                                      '{"wave": "sine" | "square" | "triangle" | "sawtooth" | "dc", "frequency": 1000 (Hz), '
+                                      '"amplitude": 2 (peak volts), "offset": 0}',
+    ComponentType.OSCILLOSCOPE: '{"measure": "period" | "amplitude" | "tau" | "phase" | "gain"} the cursors of that measure '
+                                'and its value, worked out (period: Δt and f; amplitude: ΔV peak to peak; tau: an RC step\'s '
+                                'time constant at 63 %; phase: the lag of ch2 behind ch1 in µs and degrees; gain: Vs / Ve); '
+                                '{"on": true} the beam draws the traces (on from its pop by default); ports ch1, ch2, '
+                                'ground; initial_state {"ch1": {"source": "<FUNCTION_GENERATOR id>", "label": "Ve"}, '
+                                '"ch2": {"source": "<id>", "filter": {"type": "lowpass" | "highpass", "fc": 1000}, '
+                                '"label": "Vs"}} (ch2 = the output of a first-order RC filter, its exact steady state) or a '
+                                'channel of its own {"wave": "sine", "frequency": 50, "amplitude": 10} or an RC step '
+                                '{"wave": "charge" | "discharge", "amplitude": 5, "tau": 0.001}; "time_div" (s per '
+                                'division) and each channel\'s "volt_div" are chosen for you when left out',
+    ComponentType.BODE_PLOT: '{"asymptotes": true} the straight-line asymptotes and their slope, {"cutoff": true} fc and its '
+                             'gain (−3 dB) and phase, {"at": <frequency in Hz>} a point read on the curves; initial_state '
+                             '{"filter": "lowpass" | "highpass" | "bandpass", "fc": 1000, "order": 1 | 2, "q": 0.707, '
+                             '"phase": true} (the gain in dB and the phase against a log frequency axis, worked out exactly)',
+    ComponentType.TIMING_DIAGRAM: '{"until": n} the first n steps drawn (else drawn from left to right on its own), '
+                                  '{"cursor": n} step n picked out, each signal\'s level read there; initial_state '
+                                  '{"steps": 16, "signals": [{"name": "CLK", "clock": 2}, {"name": "D", "bits": '
+                                  '"0011110000111100"}, {"name": "Q", "dff": {"d": "D", "clk": "CLK"}}, {"name": "Q2", '
+                                  '"toggle": "CLK"}, {"name": "S", "gate": "and" | "or" | "xor" | "nand" | "nor" | "not", '
+                                  '"inputs": ["A", "B"]}]} (1 to 6 signals, each from earlier ones; the flip-flops take D '
+                                  'on the rising edge, worked out exactly)',
     ComponentType.POWER_SUPPLY: '{"output": true} its output on, {"voltage": v} turned to v, {"cc": true} limiting the '
                                 'current (the CC light); ports negative, positive; initial_state {"voltage": 12, '
                                 '"current_limit": 2, "label": "Alimentation"}',
@@ -253,7 +287,7 @@ STATES = {
                               '"OPAMP", "label": "LM358"}], "nets": [["+12 V", "r1.left", "u1.vcc"], ["r1.right", '
                               '"u1.in_minus"], ["0 V", "u1.gnd"]]} (kinds and leads: RESISTOR, THERMISTOR, DIODE, HEATER '
                               'left/right or anode/cathode, LED anode/cathode, POTENTIOMETER left/wiper/right, MOSFET '
-                              'gate/drain/source, OPAMP out/in_minus/in_plus/gnd/vcc; a net led by "+12 V" or "0 V" goes '
+                              'gate/drain/source, BJT base/collector/emitter, OPAMP out/in_minus/in_plus/gnd/vcc; a net led by "+12 V" or "0 V" goes '
                               'to that rail; laid out by the renderer, no positions)',
     ComponentType.SUPPLY_RAIL: NO_STATE + '; the supply symbol, its voltage as its label ("+12 V"), port terminal',
     ComponentType.RESISTOR: NO_STATE + '; its value in its label ("R1 10 kΩ")',
@@ -267,7 +301,26 @@ STATES = {
                          'supplies) and a wrong one is sent back; the layout is the program\'s (feedback over the AOP, '
                          'inputs on the left, the supply as a "+12 V" symbol on its pin)',
     ComponentType.MOSFET: '{"on": true} it conducts (gate high), {"on": false} it blocks; ports gate, drain, source (to 0 V)',
+    ComponentType.BJT: 'initial_state {"polarity": "pnp"} a PNP (default NPN: its emitter to 0 V; a PNP\'s emitter to the + '
+                       'supply); {"mode": "blocked"} no base current, no collector current; {"mode": "active"} a small base '
+                       'current controls a collector current β times larger (Ic = β × Ib); {"mode": "saturated"} fully on, '
+                       'like a closed switch ({"on": true} is the same as saturated, {"on": false} as blocked); the mode is '
+                       'written beside it. Ports base (through a base resistor, from the command), collector (to the load, '
+                       'then the + supply), emitter (to 0 V). Label "T1 (NPN, β = 100)". The transistor of a lesson on '
+                       '"le transistor" or "le transistor bipolaire" is a BJT, never a MOSFET nor a SWITCH',
     ComponentType.DIODE: NO_STATE + '; ports anode, cathode',
+    ComponentType.CAPACITOR: '{"charged": true} charged (its + and − plates marked), {"charged": false} discharged; ports '
+                             'left, right; initial_state {"polarized": true} an electrolytic capacitor (its + on the left '
+                             'lead); label "C 100 µF"',
+    ComponentType.INDUCTOR: '{"on": true} a current flows in it; ports left, right; label "L 10 mH"',
+    ComponentType.ZENER_DIODE: '{"on": true} it conducts (reverse, at its Zener voltage); ports anode, cathode; label "Zener 5,1 V"',
+    ComponentType.PHOTODIODE: '{"lit": true} light falls on it; ports anode, cathode',
+    ComponentType.LDR: '{"lit": true} light falls on it (its resistance falls); ports left, right; label "LDR"',
+    ComponentType.FUSE: '{"blown": true} it has blown (the circuit is open); ports left, right; label "Fusible 1 A"',
+    ComponentType.CRYSTAL: '{"on": true} it oscillates; ports left, right; label "Quartz 16 MHz"',
+    ComponentType.MOTOR: '{"on": true} it turns; ports left, right; label "Moteur 6 V"',
+    ComponentType.BUZZER: '{"on": true} it sounds; ports left, right; label "Buzzer"',
+    ComponentType.SPEAKER: '{"on": true} it plays; ports left, right; label "Haut-parleur 8 Ω"',
     ComponentType.LED: '{"on": true} lit; ports anode, cathode (with a resistor in series)',
     ComponentType.HEATER: '{"on": true} it heats (heat rising from it); ports left, right; label "Résistance chauffante 12 V"',
     ComponentType.TIDES: '{"points": true} marks the near point, the centre and the far point; {"forces": true} the '
@@ -608,7 +661,7 @@ STRICT RULES:
     comparator, power, heater). Its
     wires draw themselves once both ends are there, or on their own words with {{"action": "connect",
     "source_id": "...", "target_id": "...", "cue": "on relie"}} (the connection must be in the scene).
-    Show it working: set_state on the LED, the HEATER, the MOSFET, the OPAMP's "high" on the words.
+    Show it working: set_state on the LED, the HEATER, the MOSFET, the BJT's "mode", the OPAMP's "high" on the words.
     Draw exactly the connections the narration says. An AOP comparator with hysteresis: the sensor's
     divider into the − input, the setpoint (the potentiometer's wiper) into the + input THROUGH a
     resistor, and the hysteresis resistor from the output back to the + input (never that resistor
@@ -724,6 +777,11 @@ STRICT RULES:
 - LAYOUT: the renderer shows VOLTMETER_PROBES and the counters in an instrument column on the right
   of the screen. When a scene has them, keep the main diagram in the left two thirds (x between -6
   and 2.5).
+- SIGNALS AND FILTERS (worked out exactly by the program, never drawn by hand): a signal over time (alternating
+  voltage, an RC filter's input and output, a capacitor charging) is shown on an OSCILLOSCOPE, fed by a
+  FUNCTION_GENERATOR wired to the circuit (its out to the input, its ground to 0 V) and to the scope's ch1; a
+  filter's behaviour against frequency is a BODE_PLOT; clocks, flip-flops, counters and logic over time are a
+  TIMING_DIAGRAM; a 555 timer is an NE555, a D flip-flop a D_FLIPFLOP.
 - SHOW MEASUREMENTS WITH INSTRUMENTS, NEVER AS FLOATING TEXT:
   * Electronics: a current is read on an AMMETER in series (in the loop); a voltage is read with
     VOLTMETER_PROBES and a "measure" action: the red probe touches target_pin_a, the black probe
@@ -965,6 +1023,12 @@ def validate_storyboard_topology(briefs, durations) -> list:
     return errors
 
 
+# The current's ways through a three-port part (the transistor runs of 2026-12-05: a battery, an LED and a
+# transistor in a loop were called "not closed": only two-port parts let the current through).
+THROUGH_PATHS = {ComponentType.MOSFET: (("drain", "source"),),
+                 ComponentType.BJT: (("collector", "emitter"), ("base", "emitter"))}
+
+
 def open_circuits(brief) -> list:
     """Batteries whose positive port does not lead back to their negative port. Current enters a
     component by one port and leaves by its other port, but never passes through a battery.
@@ -983,6 +1047,9 @@ def open_circuits(brief) -> list:
         if entity_type != ComponentType.BATTERY and len(ports) == 2:
             links.setdefault((entity_id, ports[0]), set()).add((entity_id, ports[1]))
             links.setdefault((entity_id, ports[1]), set()).add((entity_id, ports[0]))
+        for a, b in THROUGH_PATHS.get(entity_type, ()):     # a transistor: the current goes through it too
+            links.setdefault((entity_id, a), set()).add((entity_id, b))
+            links.setdefault((entity_id, b), set()).add((entity_id, a))
     open_ones = []
     for battery in [i for i, t in types.items() if t == ComponentType.BATTERY]:
         start, goal = (battery, "positive"), (battery, "negative")
@@ -1009,7 +1076,10 @@ FLOW_CUE = CURRENT + ("circul", "parcour", "travers", "ferm", "passe")
 OPENING = ("ouvert", "ouvre", "ouvrant", "coup", "interromp", "cass", "rompu")
 ANALOGY_TYPES = {ComponentType.WATER_TANK, ComponentType.PIPE_VALVE}
 SCHEMATIC_TYPES = {ComponentType.SUPPLY_RAIL, ComponentType.RESISTOR, ComponentType.POTENTIOMETER, ComponentType.THERMISTOR, ComponentType.OPAMP,
-                   ComponentType.MOSFET, ComponentType.DIODE, ComponentType.LED, ComponentType.HEATER}
+                   ComponentType.MOSFET, ComponentType.BJT, ComponentType.DIODE, ComponentType.LED, ComponentType.HEATER,
+                   ComponentType.CAPACITOR, ComponentType.INDUCTOR, ComponentType.ZENER_DIODE, ComponentType.PHOTODIODE,
+                   ComponentType.LDR, ComponentType.FUSE, ComponentType.CRYSTAL, ComponentType.MOTOR, ComponentType.BUZZER,
+                   ComponentType.SPEAKER, ComponentType.NE555, ComponentType.D_FLIPFLOP}
 CIRCUIT_TYPES = {ComponentType.BATTERY, ComponentType.LAMP, ComponentType.SWITCH, ComponentType.AMMETER,
                  ComponentType.WIRE_BUS, ComponentType.VOLTMETER_PROBES, ComponentType.EARTH_GROUND,
                  ComponentType.CHASSIS_MASS} | SCHEMATIC_TYPES
@@ -1686,7 +1756,12 @@ KIND_WORDS = {
 OWN_TYPE_WORDS = {"pile": "BATTERY", "batterie": "BATTERY", "lampe": "LAMP", "ampoule": "LAMP",
                   "interrupteur": "SWITCH", "ampèremètre": "AMMETER", "voltmètre": "VOLTMETER_PROBES",
                   "microcontrôleur": "MICROCONTROLLER", "processeur": "MICROCONTROLLER", "potentiomètre": "POTENTIOMETER",
-                  "thermistance": "THERMISTOR", "ctn": "THERMISTOR", "aop": "OPAMP", "mosfet": "MOSFET", "transistor": "MOSFET",
+                  "thermistance": "THERMISTOR", "ctn": "THERMISTOR", "aop": "OPAMP", "mosfet": "MOSFET", "transistor": "BJT",
+                  "bipolaire": "BJT", "npn": "BJT", "pnp": "BJT", "condensateur": "CAPACITOR", "bobine": "INDUCTOR",
+                  "zener": "ZENER_DIODE", "photodiode": "PHOTODIODE", "photorésistance": "LDR", "ldr": "LDR",
+                  "fusible": "FUSE", "quartz": "CRYSTAL", "buzzer": "BUZZER", "oscilloscope": "OSCILLOSCOPE",
+                  "gbf": "FUNCTION_GENERATOR", "générateur": "FUNCTION_GENERATOR", "bode": "BODE_PLOT",
+                  "chronogramme": "TIMING_DIAGRAM", "555": "NE555", "ne555": "NE555", "bascule": "D_FLIPFLOP",
                   "diode": "DIODE", "led": "LED"}
 
 
@@ -2180,7 +2255,9 @@ OPPOSITION_WORDS = re.compile(r"contrairement|au contraire|à l.inverse|alors qu
                               r"\bversus\b|\bvs\b|d.un côté|de l.autre|par opposition|plutôt que|deux branches|"
                               r"compar(?:ons|er|aison)|confondre|distinct", re.IGNORECASE)
 CIRCUIT_PARTS = {"BATTERY", "LAMP", "SWITCH", "AMMETER", "WIRE_BUS", "EARTH_GROUND", "CHASSIS_MASS", "SUPPLY_RAIL", "POWER_SUPPLY",
-                 "RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "DIODE", "LED", "HEATER"}
+                 "RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "BJT", "DIODE", "LED", "HEATER",
+                 "CAPACITOR", "INDUCTOR", "ZENER_DIODE", "PHOTODIODE", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER",
+                 "NE555", "D_FLIPFLOP", "FUNCTION_GENERATOR", "OSCILLOSCOPE"}
 
 
 def circuit_cap(scene_count):
@@ -2871,7 +2948,9 @@ def spread_shared_places(raw_scenes):
     return moved
 
 
-CIRCUIT_KEPT = {"RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "DIODE", "LED", "HEATER", "BATTERY", "LAMP",
+CIRCUIT_KEPT = {"RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "BJT", "DIODE", "CAPACITOR", "INDUCTOR",
+                "ZENER_DIODE", "PHOTODIODE", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER", "LED", "HEATER", "BATTERY", "LAMP",
+                "NE555", "D_FLIPFLOP", "FUNCTION_GENERATOR", "OSCILLOSCOPE",
                 "SWITCH", "AMMETER"}
 RAIL_KINDS = {"SUPPLY_RAIL", "CHASSIS_MASS", "EARTH_GROUND"}
 CARRY_SHARE = 0.6         # a scene going on with the last circuit has this share of its parts at least (not a preview then a step)
@@ -3011,6 +3090,35 @@ def components_text(banned=frozenset()):
                      if not any(line.startswith(f"  * {name}:") for name in banned))
 
 
+# Story mode (script "format": "story", 2026-12-05): act 1 tells the history, scene by scene, on ONE TIMELINE
+# that fills up (the same events in every scene of act 1, set_state step n), the people and objects of each
+# step around it; act 2 explains with the usual pieces.
+STORY_NOTE = """
+
+STORY MODE: this video first tells the history leading to the subject, then explains it. The chronology:
+{events}
+- In every scene of act 1 (the scenes that tell a step of this chronology), draw a TIMELINE with EXACTLY these
+  events (same dates, same labels, same order) and set_state {{"step": n}} so that the steps told so far are in,
+  and {{"focus": i}} on the step this scene tells. Next to it, ONE visual of what that step found (a formula,
+  a curve, a person icon, an object), never a second timeline.
+- In act 2 (the explanation), no timeline: the usual pieces, as for any other video; the last scene may show
+  the full TIMELINE again to tie the story to the explanation."""
+
+
+def script_is_story(script):
+    return isinstance(script, dict) and script.get("format") == "story"
+
+
+def story_section(script):
+    """The storyboard rules of a story, with the chronology's events (date and short label) to draw."""
+    def short(text, size=36):
+        text = " ".join(str(text or "").split())
+        return text if len(text) <= size else text[:size].rsplit(" ", 1)[0]
+    events = [{"date": short(e.get("when"), 20), "label": short(e.get("label") or e.get("event"))}
+              for e in (script.get("timeline") or []) if isinstance(e, dict)][:8]
+    return STORY_NOTE.format(events=json.dumps(events, ensure_ascii=False))
+
+
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
                        banned=frozenset()):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
@@ -3079,6 +3187,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     output_path = os.path.join(folder, "storyboard.json")
     run_id = provenance.check_inputs(channel_id, AGENT, ["script.json"])
     qa_section, qa_feedback = qa_feedback_section()
+    if script_is_story(load_json(os.path.join(folder, "script.json"))):
+        qa_section = story_section(load_json(os.path.join(folder, "script.json"))) + qa_section
     if qa_feedback:
         print(f"--- {AGENT}: QA feedback (revision {qa_feedback['revision']}): {qa_feedback['blocking_issues']} "
               f"blocking issue(s){', with rejection notes' if qa_feedback['rejection_notes'] else ''}: added to the prompt",

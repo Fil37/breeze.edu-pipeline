@@ -1,0 +1,9 @@
+Schematic symbols drawn by agent010 for the parts of app/render/schematic_symbols.py (symbols.json):
+
+- generated with schemdraw (https://github.com/cdelker/schemdraw), MIT License, Copyright (c) Collin J. Delker:
+  CAPACITOR, CAPACITOR (polarized), INDUCTOR, ZENER_DIODE, PHOTODIODE, LDR, FUSE, CRYSTAL, MOTOR.
+- esl/: from the Electrical Symbol Library (https://github.com/basverdoes/ElectricalSymbolLibrary),
+  src/symbols/analog-iec/transducers, CC0 1.0 Universal (public domain): piezo.svg (BUZZER), loudspeaker.svg (SPEAKER).
+  Copied unchanged; symbols.json holds them turned a quarter, recoloured and rescaled.
+
+symbols.json is rebuilt with: python app/render/schematic_symbols.py   (needs `pip install schemdraw`)

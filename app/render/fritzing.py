@@ -16,6 +16,7 @@ import re
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FRITZING_DIR = os.path.join(BASE_DIR, "app", "assets", "fritzing")
+SEEED_DIR = os.path.join(BASE_DIR, "app", "assets", "seeed")     # Seeed Studio's Fritzing parts (CC BY-SA 4.0)
 CREDIT = ("Composants dessinés avec Fritzing (fritzing.org, CC BY-SA 3.0). Cette vidéo est donc proposée sous "
           "licence CC BY-SA 3.0 : https://creativecommons.org/licenses/by-sa/3.0/deed.fr")
 
@@ -26,6 +27,29 @@ REAL_PARTS = {
     "potentiometer": "Potentiomètre", "switch": "Interrupteur", "pushbutton": "Bouton-poussoir", "motor": "Moteur",
     "ldr": "Photorésistance", "arduino-uno": "Arduino Uno", "breadboard": "Plaque d'essai",
 }
+# Seeed Studio's boards and Grove modules (github.com/Seeed-Studio/fritzing_parts, breadboard view, CC BY-SA 4.0,
+# added 2026-12-05): a Grove module plugs into its board with one 4-wire cable, no breadboard.
+SEEED_PARTS = {
+    "grove-button": "Module Grove bouton", "grove-buzzer": "Module Grove buzzer",
+    "grove-light-sensor": "Module Grove capteur de lumière", "grove-temperature-sensor": "Module Grove capteur de température",
+    "grove-potentiometer": "Module Grove potentiomètre", "grove-4digit-display": "Afficheur Grove 4 chiffres",
+    "grove-oled": "Écran Grove OLED", "grove-ir-emitter": "Module Grove émetteur infrarouge",
+    "seeeduino": "Carte Seeeduino (compatible Arduino)", "xiao-esp32": "Carte XIAO ESP32",
+}
+REAL_PARTS.update(SEEED_PARTS)
+SEEED_CREDIT = ("Cartes et modules dessinés par Seeed Studio (github.com/Seeed-Studio/fritzing_parts, CC BY-SA 4.0). "
+                "Cette vidéo est donc proposée sous licence CC BY-SA 4.0 : https://creativecommons.org/licenses/by-sa/4.0/deed.fr")
+
+
+def credits_for(parts):
+    """The credit lines for the REAL_PART drawings `parts` uses (one per source). With a Seeed part the video is
+    shared under CC BY-SA 4.0 (the Fritzing drawings' 3.0 allows a later version), else under 3.0."""
+    parts = set(parts)
+    if parts & set(SEEED_PARTS):
+        fritzing_line = ("Composants dessinés avec Fritzing (fritzing.org, CC BY-SA 3.0)."
+                         if parts - set(SEEED_PARTS) else None)
+        return [line for line in (fritzing_line, SEEED_CREDIT) if line]
+    return [CREDIT] if parts else []
 
 # the colour code (IEC 60062): digit -> (colour, French name); multipliers 10^-2 and 10^-1 are silver and gold
 DIGIT_COLOURS = [("#111111", "noir"), ("#8A3D06", "marron"), ("#C40808", "rouge"), ("#F97316", "orange"),
@@ -83,7 +107,7 @@ def part_svg(part, value=None):
     """The part's SVG text, a resistor's bands coloured from its value. None for an unknown part."""
     if part not in REAL_PARTS:
         return None
-    with open(os.path.join(FRITZING_DIR, f"{part}.svg"), encoding="utf-8") as f:
+    with open(os.path.join(SEEED_DIR if part in SEEED_PARTS else FRITZING_DIR, f"{part}.svg"), encoding="utf-8") as f:
         text = f.read()
     if UNSAFE.search(text):                 # never expected: the files are checked when copied
         return None

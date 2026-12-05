@@ -3,6 +3,8 @@ INPUT:  app/instance/{channel_id}/research.json + app/schemas/routes.json (targe
 OUTPUT: app/instance/{channel_id}/outline.json = {learning_outline[], aha_moment, prerequisites[],
         visual_metaphors[], scene_count_target}
 NOTES:  Builds the pedagogical arc only, rewritten for the age band.
+        Story mode (research "format": "story"): act 1 the chronology up to the subject (one beat per
+        timeline step), act 2 the explanation; outline.json carries "timeline" and "story_hook".
         Never writes narration. Never picks visuals or renderers.
 HEALTH: not_healthy if aha_moment is empty;
         critical if research.json is missing, llm_call fails, or fewer than 3 beats.
@@ -78,6 +80,25 @@ Answer with JSON only:
   "prerequisites": ["..."], "visual_metaphors": ["..."], "scene_count_target": 8}}"""
 
 
+# Story mode (research "format": "story", agent001 --story / the site's "Histoire" button, 2026-12-05): the
+# history that leads to the subject, in order, from the research's live "timeline", THEN the explanation.
+STORY_PROMPT = """You are a curriculum designer. This video TELLS THE STORY that leads to a subject, then explains
+it, for age {age}. Research: {research}
+The learning outline has two acts, in this order:
+  ACT 1, the story: first the research's "story_hook" (the human moment that makes the viewer want the rest), then
+  ONE beat per step of the research's "timeline", in chronological order, none invented, none left out unless two
+  are the same idea: when, who, what they found or asked, and what it left open for the next one. Each beat says
+  what problem the next step answers, so the history leads, step by step, to the subject itself.
+  ACT 2, the explanation: the subject explained as the story left it (what it says, the key idea built step by
+  step, an example worked through), then where it stands today, and a closing beat.
+Never a date, a name or an event the research does not give. The aha moment is in act 2: the idea that the whole
+story was leading to, understood.
+IMPORTANT: The target audience is French. You MUST write all your output in PERFECT FRENCH (JSON keys in English).
+Answer with JSON only:
+{{"learning_outline": ["beat 1", "beat 2", "..."], "story_beats": <how many beats are act 1>, "aha_moment": "...",
+  "prerequisites": ["..."], "visual_metaphors": ["..."], "scene_count_target": 10}}"""
+
+
 # A language channel (route "domain": "language"): every video is one exam error taken apart, in five acts
 # (the channel's contract, from the obwohl / trotzdem episode of 2026-11-20); act 3 depends on the kind.
 LANGUAGE_ACTS = ["L'erreur d'examen", "Le piège du français", "La mécanique", "La version B2", "Le mémo du jour J"]
@@ -136,7 +157,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
 
     try:
         kind = research.get("format")
-        prompt = {"project": PROJECT_PROMPT, "problem": PROBLEM_PROMPT, "course": COURSE_PROMPT}.get(kind, PROMPT)
+        prompt = {"project": PROJECT_PROMPT, "problem": PROBLEM_PROMPT, "course": COURSE_PROMPT,
+                  "story": STORY_PROMPT}.get(kind, PROMPT)
         episode = research.get("episode") or {}
         if route.get("domain") == "language":
             kind, prompt = "exam_error", LANGUAGE_PROMPT
@@ -149,7 +171,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                     act4=LEVEL_ACT4.get(level, "La version B2"), act4_note=ACT4_NOTES.get(level, ACT4_NOTES["B2"]))
                     .replace("{", "{{").replace("}", "}}") + "\nAnswer with JSON only", 1)
         outline = parse_llm_json(llm_call(prompt.format(age=route["target_age_band"], research=research)))
-        if kind in ("project", "problem", "course", "exam_error"):
+        if kind == "story":                # the chronology the script tells and the storyboard draws (TIMELINE)
+            outline["timeline"] = research.get("timeline") or []
+            outline["story_hook"] = research.get("story_hook", "")
+        if kind in ("project", "problem", "course", "exam_error", "story"):
             outline["format"] = kind
         if kind == "exam_error":           # the five acts are the contract: never more, never fewer
             outline["acts"] = list(LANGUAGE_ACTS)

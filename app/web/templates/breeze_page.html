@@ -23,7 +23,8 @@
         <label class="span-3">{{ _('Topic (optional)') }}
           <input type="text" name="topic" maxlength="200" placeholder="{{ _('empty: the channel chooses (its programme for German)') }}"></label>
       </div>
-      <div class="toggles"><label class="toggle"><input type="checkbox" name="skip" value="1" checked> {{ _('Skip publication and analytics') }}</label></div>
+      <div class="toggles"><label class="toggle"><input type="checkbox" name="skip" value="1" checked> {{ _('Skip publication and analytics') }}</label>
+        <label class="toggle" title="{{ _('the history leading to the subject first, then its explanation (a longer video, 3 to 5 min)') }}"><input type="checkbox" name="story" value="1"> {{ _('Story') }}</label></div>
       <div class="form-foot">
         <p class="hint">{{ _('about $0.06 with the free voice, $0.60 with ElevenLabs') }}</p>
         <button type="submit" class="lg" {% if busy %}disabled{% endif %}>▶ {{ _('Start') }}</button>
@@ -34,7 +35,7 @@
     <ul class="list">
       {% for r in web_runs %}
       <li><span class="badge {{ 'running' if r.state == 'running' else ('succeeded' if r.state == 'succeeded' else 'failed') }}">{{ _(r.state) }}</span>
-        <span class="prose">{{ r.started_at }} · <span lang="fr">{{ r.topic or '—' }}</span></span>
+        <span class="prose">{{ r.started_at }} · <span lang="fr">{{ r.topic or '—' }}</span>{% if r.story %} · {{ _('story') }}{% endif %}</span>
         <a class="small" href="{{ url_for('run_log', name=r.name) }}">{{ _('Log') }}</a></li>
       {% endfor %}
     </ul>
@@ -98,6 +99,24 @@
     {% endif %}
   </section>
 
+  {% if latest.research %}
+  {% set rp = latest.research %}
+  <section class="panel" id="research">
+    <div class="panel-title"><h2>{{ _('Research') }} (agent001)</h2>
+      <span class="badge {{ 'pass' if rp.live else 'failed' }}">{{ _('live on the web') if rp.live else _('from the AI memory only') }}</span></div>
+    {% if rp.live %}
+    <p class="small">{{ rp.pages | length }} {{ _('pages read at') }} {{ rp.at }} UTC · {{ rp.verified }}/{{ rp.sources }} {{ _('sources opened and answering') }}</p>
+    <ul class="list small">{% for p in rp.pages %}<li><a href="{{ p.url }}" rel="noopener noreferrer" target="_blank">{{ p.title }}</a></li>{% endfor %}</ul>
+    {% else %}
+    <p class="small">{{ _('This research was not checked against the web: its facts and sources come from the language model.') }}{% if rp.error %} <span class="muted">({{ rp.error }})</span>{% endif %}</p>
+    {% endif %}
+    {% if rp.story and rp.timeline %}
+    <h3 class="mt-20">{{ _('Story') }}</h3>
+    <ul class="list small" lang="fr">{% for e in rp.timeline %}<li><b>{{ e.when }}</b> · {{ e.who }} · {{ e.label or e.event }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
   {% if latest.qa %}
   <section class="panel" id="quality">
     <div class="panel-title"><h2>{{ _('Quality check') }} (agent005)</h2>
@@ -111,6 +130,11 @@
           {% endfor %}
         </ul>
         <p class="muted small">{{ latest.qa.corrected }} {{ _('corrected') }} · {{ latest.qa.blocking }} {{ _('blocking') }}</p>
+        {% if latest.visual %}
+        <ul class="scores"><li><span>{{ _('Visual quality') }}</span><meter min="0" max="100" low="50" high="75" optimum="100" value="{{ latest.visual.score }}"></meter><b>{{ latest.visual.score }}</b></li></ul>
+        <p class="muted small">{% for t, n in latest.visual.templates.items() %}{{ t }} ×{{ n }}{% if not loop.last %}, {% endif %}{% endfor %}
+          · {{ latest.visual.conflicts }} {{ _('layout conflicts') }}{% if latest.visual.still %} · {{ _('still scenes') }} {{ latest.visual.still | join(', ') }}{% endif %}</p>
+        {% endif %}
       </div>
       <div>
         {% if latest.qa.issues %}

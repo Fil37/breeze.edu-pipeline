@@ -19,7 +19,12 @@ NOTES:  Never states a fact without a source URL. Never picks a topic listed in
         topics in breeze.db), skipping the ones marked "review"; --topic set to an episode id picks that
         one. research.json carries the episode, the next one (for the video's ending) and whether the
         level changes. No LLM call, no sources (the examples are the curriculum's).
-HEALTH: not_healthy if fewer than 2 sources with a URL, if an imposed topic repeats one already made,
+        Live research (2026-12-05, app/web_research.py): the LLM's draft is rewritten from Wikipedia articles
+        read at the time of the run, every cited URL is opened, and "live_research" records the queries, the
+        pages read and the sources verified. Story mode (LBREEZE_STORY=1, --story): the history sections are
+        read first and research.json gets "format": "story", a "timeline" and a "story_hook".
+HEALTH: not_healthy if fewer than 2 sources verified live, if the live research failed, if a story has
+        fewer than 3 timeline steps, if an imposed topic repeats one already made,
         or if the novelty check could not run (LLM error);
         critical if llm_call fails, the answer is not valid JSON, the topic it chose is saturated, or
         every answer repeats a topic already made.
@@ -37,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import (INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
                        load_json, parse_llm_json, run_standalone, save_json)
 from app import provenance
+from app import web_research
 
 AGENT = "agent001"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -66,7 +72,30 @@ Answer with JSON only:
 {{"concept": "...", "misconceptions": ["..."], "analogies": ["..."],
   "facts": [{{"fact": "...", "source": "https://..."}}],
   "sources": [{{"title": "...", "url": "https://..."}}],
-  "difficulty_assessment": "...", "why_now": "..."}}"""
+  "difficulty_assessment": "...", "why_now": "...",
+  "search_terms": ["<the 1 or 2 exact titles of the Wikipedia articles on this concept, in French>"]}}"""
+# Live research (app/web_research.py): the draft above is checked against the articles read NOW, and its
+# facts and sources rewritten from them only (the Riemann video of 2026-12 came from the LLM's memory alone).
+GROUND_PROMPT = """You check and rewrite the research of an educational video against sources read LIVE today.
+Draft research (written from memory, NOT trusted): {draft}
+LIVE SOURCES (fetched from the web at {queried_at}):
+{dossier}
+Rewrite the research so that EVERY fact comes from the live sources above: keep a fact of the draft only if a
+live source says it (correct its figures to the source's), drop any fact the sources do not support, add the
+facts a viewer needs that the sources give. Each fact's "source" is the URL of the live source it comes from.
+"sources": the live sources you used (title and URL as given). Keep "concept", "misconceptions", "analogies",
+"difficulty_assessment" and "why_now" (correct them if a source contradicts them).
+{story}
+IMPORTANT: all VALUES in PERFECT FRENCH, the JSON keys in English.
+Answer with JSON only, the same keys as the draft{story_keys}."""
+STORY_GROUND = """STORY MODE: the video tells the HISTORY that leads to this subject before explaining it. Add
+"timeline": 5 to 8 steps in chronological order, from the first origins of the question to the subject itself
+(and where it stands today), each {{"when": "<year or period>", "who": "<the people>", "label": "<3 to 5 words for a timeline, 32 characters
+at most>", "event": "<what was found,
+asked or tried, and why it mattered for what comes next, one or two sentences>", "source": "<live source URL>"}}.
+Only dates, names and events the live sources give: never a date from memory. Then "story_hook": the one
+human moment of that history that makes a viewer want to know the rest (one sentence)."""
+STORY_ENV = "LBREEZE_STORY"      # "1": story mode (the orchestrator's --story, the site's "Histoire" button)
 # What each domain covers: the concept stays inside it (a "math" channel never gets the seasons).
 DOMAIN_SCOPES = {
     "math": "Stay strictly in MATHEMATICS: numbers, fractions, percentages, proportionality, algebra, functions "
@@ -251,6 +280,41 @@ def imposed_topic():
     return os.environ.get(TOPIC_ENV, "").strip() or None
 
 
+def story_mode():
+    """Whether LBREEZE_STORY asks for the story mode (the chronology up to the subject, then the explanation)."""
+    return os.environ.get(STORY_ENV, "").strip() in ("1", "true", "yes")
+
+
+def ground(research, topic, story, gather=None, ask=None):
+    """The research rewritten from live sources: (research, live_research summary). The dossier is searched
+    with the LLM's search_terms (Wikipedia titles), else the topic, else the concept. No page found (offline,
+    nothing on Wikipedia): the draft is kept as it is, and the summary says why."""
+    gather = gather or web_research.gather
+    ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
+    terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:2]
+    query = terms[0] if terms else (topic or str(research.get("concept") or ""))
+    dossier = gather(query, story=story)
+    if len(terms) > 1 and not dossier.get("error"):
+        extra = gather(terms[1], story=story, max_pages=2)
+        known = {p["url"] for p in dossier["pages"]}
+        dossier["pages"] += [p for p in extra.get("pages", []) if p["url"] not in known]
+        dossier["queries"] += extra.get("queries", [])
+    if not dossier.get("pages"):
+        dossier["error"] = dossier.get("error") or f"no live page found for {query!r}"
+        return research, dossier
+    draft = {k: v for k, v in research.items() if k not in ("search_terms", "novelty")}
+    grounded = ask(GROUND_PROMPT.format(
+        draft=draft, queried_at=dossier["queried_at"], dossier=web_research.dossier_text(dossier),
+        story=STORY_GROUND if story else "", story_keys=', plus "timeline" and "story_hook"' if story else ""))
+    if not isinstance(grounded, dict) or not grounded.get("concept"):
+        dossier["error"] = "the rewrite from the live sources came back empty: the draft is kept"
+        return research, dossier
+    for key in ("novelty", "search_terms"):
+        if key in research:
+            grounded[key] = research[key]
+    return grounded, dossier
+
+
 def run(channel_id: str, settings: dict, routes: list) -> dict:
     output_path = os.path.join(channel_dir(channel_id), "research.json")
     run_id = provenance.check_inputs(channel_id, AGENT, [])          # no input in the channel's folder
@@ -319,6 +383,15 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         return finish(channel_id, AGENT, "research", "critical", output_path,
                       data={"concept": research.get("concept")}, error="LLM picked a saturated topic")
 
+    # Live research: the facts and sources rewritten from the pages read now (app/web_research.py).
+    story = story_mode()
+    try:
+        research, dossier = ground(research, topic, story)
+    except (RuntimeError, ValueError) as exc:          # the rewrite failed: the draft is kept, and said
+        dossier = {"queried_at": None, "queries": [], "pages": [], "error": f"rewrite failed: {str(exc)[:200]}"}
+    print(f"--- {AGENT}: live research: {len(dossier.get('pages', []))} page(s) read"
+          + (f" ({dossier['error']})" if dossier.get("error") else ""), file=sys.stderr, flush=True)
+
     # Keep only sources that carry a URL, and stamp the date we collected them.
     if topic:
         research["imposed_topic"] = topic
@@ -327,17 +400,33 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         research.update(format=kind, concept=topic)
         if kind == "course" and topic_items(topic):
             research["items"] = topic_items(topic)     # every one gets its scene (agent002)
+    hook = research.get("story_hook")
+    if isinstance(hook, dict):                         # {"text", "source"} instead of a sentence: the sentence
+        research["story_hook"] = str(hook.get("text") or hook.get("event") or "")
+    if story and isinstance(research.get("timeline"), list):
+        research["timeline"] = research["timeline"][:8]           # the TIMELINE piece draws 8 events at most
+    if story:                                          # the chronology first, then the explanation (agent002, 003)
+        research["story_of"] = research.get("format")
+        research["format"] = "story"
     today = date.today().isoformat()
     research["sources"] = [
         {"title": s.get("title", ""), "url": s["url"], "accessed": today}
         for s in research.get("sources", []) if str(s.get("url", "")).startswith(("http://", "https://"))
     ]
+    web_research.verify_sources(research["sources"], dossier)
+    research["live_research"] = web_research.summary(dossier, research["sources"])
     save_json(output_path, research)
     provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
 
-    status = "healthy" if len(research["sources"]) >= 2 and check["verdict"] == "new" else "not_healthy"
+    live = research["live_research"]
+    timeline_ok = not story or len(research.get("timeline") or []) >= 3
+    status = ("healthy" if live["verified"] >= 2 and not live["error"] and check["verdict"] == "new" and timeline_ok
+              else "not_healthy")
     return finish(channel_id, AGENT, "research", status, output_path,
                   data={"concept": research.get("concept"), "source_count": len(research["sources"]),
+                        "live_pages": len(live["pages"]), "verified_sources": live["verified"],
+                        "unverified_sources": live["unverified"], **({"live_error": live["error"]} if live["error"] else {}),
+                        **({"story": True, "timeline_steps": len(research.get("timeline") or [])} if story else {}),
                         "novelty": {k: check[k] for k in ("verdict", "attempts", "checked_against")},
                         **({"imposed_topic": topic} if topic else {})})
 
@@ -346,7 +435,10 @@ if __name__ == "__main__":
     # --topic "..." sets LBREEZE_TOPIC; the other options are run_standalone's (--channel, --run-id).
     topic_parser = argparse.ArgumentParser(add_help=False)
     topic_parser.add_argument("--topic", help="impose the topic (sets LBREEZE_TOPIC)")
+    topic_parser.add_argument("--story", action="store_true", help="story mode (sets LBREEZE_STORY)")
     known, sys.argv[1:] = topic_parser.parse_known_args()
     if known.topic:
         os.environ[TOPIC_ENV] = known.topic
+    if known.story:
+        os.environ[STORY_ENV] = "1"
     run_standalone(run)

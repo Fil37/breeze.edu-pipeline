@@ -88,9 +88,30 @@ class ComponentType(str, Enum):
     THERMISTOR = "THERMISTOR"                # a thermistor (CTN): its resistance falls as it warms
     OPAMP = "OPAMP"                          # an operational amplifier (AOP): + and − inputs, output, supply
     MOSFET = "MOSFET"                        # an N-channel MOSFET: gate, drain, source (a switch driven by a voltage)
+    BJT = "BJT"                              # an NPN bipolar transistor: base, collector, emitter (a small base current
+                                             # controls a large collector current: blocked, active, saturated)
     DIODE = "DIODE"                          # a diode: anode, cathode
+    # two-lead symbols drawn from app/assets/schematic/symbols.json (schemdraw MIT, Electrical Symbol Library CC0)
+    CAPACITOR = "CAPACITOR"                  # a capacitor (initial_state "polarized": true: electrolytic, + on its left lead)
+    INDUCTOR = "INDUCTOR"                    # an inductor (bobine)
+    ZENER_DIODE = "ZENER_DIODE"              # a Zener diode: anode, cathode
+    PHOTODIODE = "PHOTODIODE"                # a photodiode: anode, cathode
+    LDR = "LDR"                              # a photoresistor: its resistance falls in the light
+    FUSE = "FUSE"                            # a fuse
+    CRYSTAL = "CRYSTAL"                      # a quartz crystal
+    MOTOR = "MOTOR"                          # a DC motor
+    BUZZER = "BUZZER"                        # a piezo buzzer
+    SPEAKER = "SPEAKER"                      # a loudspeaker
     LED = "LED"                              # a light-emitting diode: anode, cathode; lit when on
     HEATER = "HEATER"                        # a heating resistor: heat rising from it when on
+    # integrated circuits (2026-12-05)
+    NE555 = "NE555"                          # the 555 timer: astable (a square wave) or monostable (one pulse)
+    D_FLIPFLOP = "D_FLIPFLOP"                # a D flip-flop: Q takes D on the clock's rising edge
+    # instruments and signals worked out exactly by app/signals.py (2026-12-05)
+    FUNCTION_GENERATOR = "FUNCTION_GENERATOR"  # a waveform generator (GBF): wave, frequency, amplitude, offset
+    OSCILLOSCOPE = "OSCILLOSCOPE"            # a two-channel oscilloscope: the traces, Δt / ΔV cursors
+    BODE_PLOT = "BODE_PLOT"                  # a filter's gain (dB) and phase against frequency (log axis)
+    TIMING_DIAGRAM = "TIMING_DIAGRAM"        # logic signals step by step: clocks, bits, flip-flops, gates
     # Instruments: drawn as a device beside the diagram, never wired; they act through actions
     VOLTMETER_PROBES = "VOLTMETER_PROBES"    # digital multimeter + red/black probes ("measure")
 
@@ -160,7 +181,24 @@ COMPONENT_PORTS = {
     ComponentType.THERMISTOR: ("left", "right"),
     ComponentType.OPAMP: ("in_plus", "in_minus", "out", "vcc", "gnd"),
     ComponentType.MOSFET: ("gate", "drain", "source"),
+    ComponentType.BJT: ("base", "collector", "emitter"),
     ComponentType.DIODE: ("anode", "cathode"),
+    ComponentType.NE555: ("gnd", "trig", "out", "reset", "ctrl", "thres", "disch", "vcc"),   # pins 1 to 8
+    ComponentType.D_FLIPFLOP: ("d", "clk", "q", "q_bar"),
+    ComponentType.FUNCTION_GENERATOR: ("out", "ground"),
+    ComponentType.OSCILLOSCOPE: ("ch1", "ch2", "ground"),
+    ComponentType.BODE_PLOT: (),
+    ComponentType.TIMING_DIAGRAM: (),
+    ComponentType.CAPACITOR: ("left", "right"),
+    ComponentType.INDUCTOR: ("left", "right"),
+    ComponentType.ZENER_DIODE: ("anode", "cathode"),
+    ComponentType.PHOTODIODE: ("anode", "cathode"),
+    ComponentType.LDR: ("left", "right"),
+    ComponentType.FUSE: ("left", "right"),
+    ComponentType.CRYSTAL: ("left", "right"),
+    ComponentType.MOTOR: ("left", "right"),
+    ComponentType.BUZZER: ("left", "right"),
+    ComponentType.SPEAKER: ("left", "right"),
     ComponentType.LED: ("anode", "cathode"),
     ComponentType.HEATER: ("left", "right"),
     ComponentType.VOLTMETER_PROBES: (),   # its probes touch other components' ports ("measure")
@@ -349,7 +387,7 @@ RACE_LABEL_MAX = 24
 # given: one part a second from its pop).
 BB_KINDS = {"RESISTOR": ("left", "right"), "THERMISTOR": ("left", "right"), "DIODE": ("anode", "cathode"),
             "LED": ("anode", "cathode"), "HEATER": ("left", "right"), "POTENTIOMETER": ("left", "wiper", "right"),
-            "MOSFET": ("gate", "drain", "source"), "OPAMP": ("out", "in_minus", "in_plus", "gnd", "vcc")}
+            "MOSFET": ("gate", "drain", "source"), "BJT": ("base", "collector", "emitter"), "OPAMP": ("out", "in_minus", "in_plus", "gnd", "vcc")}
 BB_RAIL = re.compile(r"\+\s?\d{1,2}(?:[.,]\d)?\s?V|0\s?V|GND")
 BB_PARTS = (0, 12)            # 0: the board alone, its rails fed (the supply stage)
 BB_LABEL_MAX = 24             # a label longer than this is shortened on the board (app/breadboard.py)
@@ -706,6 +744,9 @@ def simple_piece_problem(kind, state):
         if state.get("label") is not None and not (isinstance(state["label"], str) and len(state["label"]) <= 40):
             return 'REAL_PART "label": a short French caption, 40 characters at most'
         return None
+    if kind in SIGNAL_CHECKS:                # app/signals.py: the instruments and the signals worked out exactly
+        from app import signals
+        return getattr(signals, SIGNAL_CHECKS[kind])(state)
     if kind == "POWER_SUPPLY":
         v, limit = state.get("voltage", 12), state.get("current_limit", 1)
         if not (_number(v) and 0 <= v <= 60 and _number(limit) and 0 < limit <= 20):
@@ -777,8 +818,11 @@ def phys_piece_problem(kind, state):
     return None
 
 
+SIGNAL_CHECKS = {"FUNCTION_GENERATOR": "generator_problem", "OSCILLOSCOPE": "scope_problem", "BODE_PLOT": "bode_problem",
+                 "TIMING_DIAGRAM": "timing_problem"}
 SIMPLE_PIECES = ("TIMELINE", "FRACTION_BAR", "PIE_CHART", "UNIT_CONVERTER", "TREE", "SET_DIAGRAM", "GAME_MATRIX", "BAR_CHART",
-                 "EQUATION_STEPS", "POWER_SUPPLY", "SENTENCE", "REAL_PART", "CARD_SCENE", "LANDSCAPE")
+                 "EQUATION_STEPS", "POWER_SUPPLY", "SENTENCE", "REAL_PART", "CARD_SCENE", "LANDSCAPE",
+                 "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM")
 
 
 # CHAIN: steps or causes in boxes, each with an arrow to the next. initial_state {"steps": ["Taux en
@@ -1437,6 +1481,10 @@ class VisualEntity(StrictModel):
             raise ValueError(f"{self.id}: {fpga_problem(self.initial_state)}")
         if self.type == ComponentType.POPULATION and population_problem(self.initial_state):
             raise ValueError(f"{self.id}: {population_problem(self.initial_state)}")
+        if self.type in (ComponentType.NE555,):
+            from app import signals
+            if signals.ne555_problem(self.initial_state):
+                raise ValueError(f"{self.id}: {signals.ne555_problem(self.initial_state)}")
         if self.type == ComponentType.TEX_FORMULA:
             latex = self.initial_state.get("latex")
             if not isinstance(latex, str) or not latex.strip() or len(latex) > 200:
@@ -1501,6 +1549,12 @@ class SceneVisualBrief(StrictModel):
                     raise ValueError(f"{entity.id}: {curve.id} is parametric: the anchor needs \"t\" between {low:g} and {high:g}")
             elif "x" not in anchor:
                 raise ValueError(f"{entity.id}: {curve.id} is y = f(x): the anchor needs \"x\", not \"t\"")
+        generators = [e.id for e in self.entities if e.type == ComponentType.FUNCTION_GENERATOR]
+        for scope in [e for e in self.entities if e.type == ComponentType.OSCILLOSCOPE]:
+            from app import signals
+            problem = signals.scope_problem(scope.initial_state, generators)
+            if problem:
+                raise ValueError(f"{scope.id}: {problem}")
         for connection in self.connections:
             for end in (connection.source_id, connection.target_id):
                 if end not in ids:

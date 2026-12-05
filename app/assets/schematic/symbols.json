@@ -1,0 +1,112 @@
+{
+ "CAPACITOR": {
+  "w": 140,
+  "h": 35.3,
+  "body": "<g transform=\"translate(0 17.63) scale(1.2963)\"><path d=\"M 0.0,-0.0 L 50.76,-0 M 50.76,-9 L 50.76,9 M 57.24,-9 L 57.24,9 M 57.24,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "CAPACITOR_POLARIZED": {
+  "w": 140,
+  "h": 65.0,
+  "body": "<g transform=\"translate(0 32.51) scale(1.2963)\"><path d=\"M 0.0,-0.0 L 50.76,-0 M 50.76,-9 L 50.76,9 M 57.24,-9 L 57.24,9 M 57.24,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><text x=\"42.983999999999995\" y=\"-20.48\" fill=\"currentColor\" font-size=\"14\" font-family=\"sans\" text-anchor=\"middle\"><tspan x=\"42.983999999999995\">+</tspan></text></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "INDUCTOR": {
+  "w": 140,
+  "h": 23.6,
+  "body": "<g transform=\"translate(0 11.80) scale(1.2963)\"><path d=\"M 36 -0 a 4.5 4.5 0 1 1 9 0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;\"></path><path d=\"M 45 -0 a 4.5 4.5 0 1 1 9 0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;\"></path><path d=\"M 54 -0 a 4.5 4.5 0 1 1 9 0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;\"></path><path d=\"M 63 -0 a 4.5 4.5 0 1 1 9 0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;\"></path><path d=\"M 0.0,-0.0 L 36,-0 M 72,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "ZENER_DIODE": {
+  "w": 140,
+  "h": 44.6,
+  "body": "<g transform=\"translate(0 22.30) scale(1.2963)\"><polygon points=\"47.7,-9 60.3,-0 47.7,9 \" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></polygon><path d=\"M 0.0,-0.0 L 47.7,-0 M 60.3,-9 L 60.3,9 M 60.3,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 60.3,-9.0 L 63.9,-12.6\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 60.3,9.0 L 56.7,12.6\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g>",
+  "ports": [
+   "anode",
+   "cathode"
+  ],
+  "source": "schemdraw"
+ },
+ "PHOTODIODE": {
+  "w": 140,
+  "h": 95.1,
+  "body": "<g transform=\"translate(0 47.55) scale(1.2963)\"><polygon points=\"47.7,-9 60.3,-0 47.7,9 \" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></polygon><path d=\"M 0.0,-0.0 L 47.7,-0 M 60.3,-9 L 60.3,9 M 60.3,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 43.207727049747696,-32.07809819394584 L 43.894,-30.46 L 44.522,-29.004 L 45.093,-27.703 L 45.61,-26.551 L 46.076,-25.54 L 46.493,-24.664 L 46.863,-23.916 L 47.189,-23.288 L 47.474,-22.774 L 47.72,-22.367 L 47.929,-22.06 L 48.105,-21.846 L 48.249,-21.719 L 48.364,-21.671 L 48.453,-21.695 L 48.518,-21.785 L 48.561,-21.934 L 48.586,-22.134 L 48.595,-22.379 L 48.589,-22.662 L 48.573,-22.977 L 48.547,-23.315 L 48.516,-23.671 L 48.48,-24.037 L 48.443,-24.406 L 48.408,-24.772 L 48.376,-25.128 L 48.351,-25.466 L 48.334,-25.78 L 48.329,-26.063 L 48.337,-26.308 L 48.362,-26.509 L 48.406,-26.657 L 48.471,-26.747 L 48.56,-26.772 L 48.675,-26.724 L 48.819,-26.596 L 48.995,-26.382 L 49.204,-26.075 L 49.45,-25.669 L 49.735,-25.155 L 50.061,-24.527 L 50.431,-23.778 L 50.848,-22.902 L 51.313,-21.891 L 51.83,-20.739 L 52.402,-19.438 L 53.029,-17.983 L 53.716,-16.364\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 36.441940180089155,-29.615553162001028 L 37.129,-27.997 L 37.756,-26.542 L 38.327,-25.241 L 38.844,-24.089 L 39.31,-23.078 L 39.727,-22.202 L 40.097,-21.453 L 40.423,-20.825 L 40.708,-20.311 L 40.954,-19.905 L 41.163,-19.598 L 41.339,-19.384 L 41.483,-19.256 L 41.598,-19.208 L 41.687,-19.233 L 41.752,-19.323 L 41.796,-19.471 L 41.82,-19.672 L 41.829,-19.917 L 41.824,-20.2 L 41.807,-20.514 L 41.782,-20.852 L 41.75,-21.208 L 41.714,-21.574 L 41.678,-21.943 L 41.642,-22.309 L 41.61,-22.665 L 41.585,-23.003 L 41.568,-23.318 L 41.563,-23.601 L 41.572,-23.846 L 41.596,-24.046 L 41.64,-24.195 L 41.705,-24.285 L 41.794,-24.309 L 41.909,-24.261 L 42.053,-24.134 L 42.229,-23.92 L 42.438,-23.613 L 42.684,-23.206 L 42.969,-22.692 L 43.295,-22.064 L 43.665,-21.316 L 44.082,-20.44 L 44.548,-19.429 L 45.065,-18.276 L 45.636,-16.976 L 46.263,-15.52 L 46.95,-13.902\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 53.029172675268086,-17.982505263166512 L 52.369,-19.704\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 54.231 -14.849 L 49.68 -18.673 L 55.058 -20.735 Z\" style=\"stroke:currentColor;fill:currentColor;stroke-linecap:butt;stroke-linejoin:miter;\"></path><path d=\"M 46.263385805609545,-15.519960231221697 L 45.603,-17.242\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 47.465 -12.386 L 42.914 -16.21 L 48.292 -18.273 Z\" style=\"stroke:currentColor;fill:currentColor;stroke-linecap:butt;stroke-linejoin:miter;\"></path></g>",
+  "ports": [
+   "anode",
+   "cathode"
+  ],
+  "source": "schemdraw"
+ },
+ "LDR": {
+  "w": 140,
+  "h": 96.9,
+  "body": "<g transform=\"translate(0 48.43) scale(1.2963)\"><path d=\"M 0.0,-0.0 L 36,-0 L 36,-9 L 72,-9 L 72,9 L 36,9 L 36,-0 M 72,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 61.199999999999996,-27.0 L 55.086,-19.867\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 51.702 -15.919 L 52.899 -21.741 L 57.272 -17.992 Z\" style=\"stroke:currentColor;fill:currentColor;stroke-linecap:butt;stroke-linejoin:miter;\"></path><path d=\"M 72.0,-27.0 L 65.886,-19.867\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 62.502 -15.919 L 63.699 -21.741 L 68.072 -17.992 Z\" style=\"stroke:currentColor;fill:currentColor;stroke-linecap:butt;stroke-linejoin:miter;\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "FUSE": {
+  "w": 140,
+  "h": 35.3,
+  "body": "<g transform=\"translate(0 17.63) scale(1.2963)\"><path d=\"M 0.0,-0.0 L 36,-0 L 36,-9 L 72,-9 L 72,9 L 36,9 L 36,-0 M 72,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 41.94,-9.0 L 41.94,9\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 66.06,-9.0 L 66.06,9\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "CRYSTAL": {
+  "w": 140,
+  "h": 35.3,
+  "body": "<g transform=\"translate(0 17.63) scale(1.2963)\"><path d=\"M 0.0,-0.0 L 46.8,-0 M 46.8,-9 L 46.8,9 M 50.4,-9 L 50.4,9 L 57.6,9 L 57.6,-9 L 50.4,-9 M 61.2,-9 L 61.2,9 M 61.2,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "MOTOR": {
+  "w": 140,
+  "h": 58.6,
+  "body": "<g transform=\"translate(0 29.30) scale(1.2963)\"><circle cx=\"54\" cy=\"-0\" r=\"18\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;\"></circle><path d=\"M 0.0,-0.0 L 28.08,-0 L 28.08,-0 M 79.92,-0 L 79.92,-0 L 108,-0\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 36.0,7.92 L 28.08,7.92 L 28.08,-7.92 L 36,-7.92\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path><path d=\"M 72.0,7.92 L 79.92,7.92 L 79.92,-7.92 L 72,-7.92\" style=\"stroke:currentColor;fill:none;stroke-width:3.085714285714286;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;\"></path></g><text x=\"70\" y=\"39.3\" text-anchor=\"middle\" font-size=\"28\" font-family=\"DejaVu Sans, Arial, sans-serif\" style=\"fill:currentColor;font-weight:700\">M</text>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "schemdraw"
+ },
+ "BUZZER": {
+  "w": 140,
+  "h": 51.3,
+  "body": "<g transform=\"translate(0 25.63) scale(3.4398) translate(0 7.4500) rotate(-90) translate(-97.55,237.93272)\"><path d=\"m 100,-221.08272 h 10\" style=\"stroke-width:1.16;display:inline;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path><path d=\"m 100,-214.08272 h 10\" style=\"stroke-width:1.16;display:inline;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path><rect width=\"14\" height=\"3\" x=\"98\" y=\"-219.0827\" style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1\"></rect><path d=\"m 105,-213.58272 v 16\" style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1\"></path><path d=\"m 105,-221.58272 v -16\" style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "esl"
+ },
+ "SPEAKER": {
+  "w": 140,
+  "h": 64.7,
+  "body": "<g transform=\"translate(0 32.33) scale(3.4398) translate(0 9.4000) rotate(-90) translate(-175.6,272.94327)\"><path d=\"m 185,-272.59327 v 12\" style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path><path style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\" d=\"m 185,-232.59327 v -12\"></path><path style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:none;paint-order:fill markers stroke\" d=\"m 182,-260.59327 h 6 v 16 h -6 z\"></path><path d=\"m 188,-244.59327 6,6.00001 v -28.00001 l -6,6\" style=\"stroke-width:1.16;fill:none;stroke:currentColor;stroke-linecap:square;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1\"></path></g>",
+  "ports": [
+   "left",
+   "right"
+  ],
+  "source": "esl"
+ }
+}

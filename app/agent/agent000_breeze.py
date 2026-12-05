@@ -28,6 +28,9 @@ NOTES:  The orchestrator. Calls agent009 once (global), then for each enabled ch
           --topic "Les saisons et l'inclinaison terrestre à 23,5°"   impose agent001's topic (needs
                                              --channel): set in LBREEZE_TOPIC for agent001's call only,
                                              then cleared. Without it, agent001's LLM chooses freely.
+          --story                            story mode (the site's "Histoire" button): LBREEZE_STORY=1 for
+                                             agent001's call only; the video tells the chronology up to the
+                                             subject, then explains it (3 to 5 minutes).
 HEALTH: a critical agent stops its channel; every later agent is recorded as "not_run".
         A critical agent009 does not stop anything (analytics are advisory).
 """
@@ -67,6 +70,7 @@ AGENTS = {                                   # in pipeline order: the renderer a
 RENDERER = "agent010"
 CONTENT_STEPS = ["agent001", "agent002", "agent003", "agent004"]
 TOPIC_ENV = agent001_conceptresearcher.TOPIC_ENV   # "LBREEZE_TOPIC": --topic, for agent001 only
+STORY_ENV = agent001_conceptresearcher.STORY_ENV   # "LBREEZE_STORY": --story, for agent001 only
 QA_FEEDBACK_ENV = "LBREEZE_QA_FEEDBACK"      # the QA's feedback for the agents redone after a reject
 FEEDBACK_TARGETS = ("agent003", "agent004")
 # A QA reject agent004 cannot fix: what the QA blocks on is beyond the renderer's components (a closed
@@ -145,7 +149,7 @@ def overall_status(statuses):
     return "healthy"
 
 
-def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None):
+def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None, story=False):
     channel_id = route["channel_id"]
     started_at, start = utc_now(), time.perf_counter()
     settings = dict(settings, youtube_quota_used_today=youtube_quota_used_today())
@@ -170,11 +174,16 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
         if name == "agent001" and topic:           # --topic: in LBREEZE_TOPIC for this call only
             os.environ[TOPIC_ENV] = topic
             print(f"  agent001: imposed topic {topic!r} (--topic)")
+        if name == "agent001" and story:           # --story: the chronology up to the subject, then the explanation
+            os.environ[STORY_ENV] = "1"
+            print("  agent001: story mode (--story)")
         try:
             statuses[name] = call_agent(name, channel_id, settings, routes, run_id, timings)["status"]
         finally:
             if name == "agent001" and topic:
                 os.environ.pop(TOPIC_ENV, None)
+            if name == "agent001":
+                os.environ.pop(STORY_ENV, None)
         if name == "agent001" and statuses[name] != "critical":     # the topic is known now
             provenance.set_topic(channel_id, load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json")).get("concept"))
         return statuses[name] != "critical"
@@ -314,6 +323,8 @@ def parse_args(argv=None):
     parser.add_argument("--skip-agents", default="", metavar="AGENTS",
                         help="comma-separated agents not to call, e.g. agent008,agent009")
     parser.add_argument("--topic", help="impose agent001's topic (needs --channel); sets LBREEZE_TOPIC for agent001")
+    parser.add_argument("--story", action="store_true",
+                        help="story mode: the history leading to the subject, then its explanation (a longer video)")
     args = parser.parse_args(argv)
     args.topic = (args.topic or "").strip() or None
     if args.topic and not args.channel:
@@ -396,7 +407,7 @@ def main(argv=None):
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     helpers.RUN_ID = run_id
     print(f"breeze run {run_id}  dry_run={settings.get('dry_run')}  provider={settings.get('llm_provider')}"
-          + (f"  channel={args.channel}" if args.channel else "") + (f"  skip={','.join(sorted(args.skip))}" if args.skip else "") + (f"  topic={args.topic!r}" if args.topic else ""))
+          + (f"  channel={args.channel}" if args.channel else "") + (f"  skip={','.join(sorted(args.skip))}" if args.skip else "") + (f"  topic={args.topic!r}" if args.topic else "") + ("  story" if args.story else ""))
 
     supervision, sup_run = start_supervision(settings, run_id, args)
 
@@ -424,7 +435,8 @@ def main(argv=None):
             continue
         if not route.get("enabled") and not args.channel:
             continue
-        statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic)
+        statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic,
+                                       args.story)
         overalls.append(overall)
         line = " ".join(f"{name[-3:]}:{status}" for name, status in statuses.items())
         print(f"  {route['channel_id']:<22} {overall:<12} {line}")

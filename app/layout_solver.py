@@ -64,7 +64,21 @@ CHAR_EM = 0.65                             # average glyph width in DejaVu Sans,
 SHAPES = {"BATTERY": (190, 96), "LAMP": (110, 110), "SWITCH": (200, 90), "AMMETER": (158, 158),
           "WIRE_BUS": (160, 14), "EARTH_GROUND": (60, 65), "CHASSIS_MASS": (60, 65),
           "SUPPLY_RAIL": (70, 50), "RESISTOR": (140, 44), "POTENTIOMETER": (140, 80), "THERMISTOR": (140, 64), "OPAMP": (170, 160),
-          "MOSFET": (120, 140), "DIODE": (120, 50), "LED": (120, 70), "HEATER": (150, 96), "POWER_SUPPLY": (300, 230)}
+          "MOSFET": (120, 140), "BJT": (120, 140), "DIODE": (120, 50), "LED": (120, 70), "HEATER": (150, 96), "POWER_SUPPLY": (300, 230)}
+# the two-lead symbols of app/render/schematic_symbols.py (symbols.json): their drawn size
+SYMBOL_PARTS = ("CAPACITOR", "INDUCTOR", "ZENER_DIODE", "PHOTODIODE", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER")
+
+
+def _symbol_shapes():
+    try:
+        from app.render.schematic_symbols import symbols
+        return {k: (round(v["w"]), max(30, round(v["h"]))) for k, v in symbols().items() if k in SYMBOL_PARTS}
+    except (OSError, ValueError):
+        return {}
+SHAPES.update(_symbol_shapes())
+# the integrated circuits and the bench instruments of 2026-12-05 (agent010 draws them at these sizes)
+SHAPES.update({"NE555": (180, 220), "D_FLIPFLOP": (160, 180), "FUNCTION_GENERATOR": (320, 200), "OSCILLOSCOPE": (520, 380)})
+BENCH = ("POWER_SUPPLY", "FUNCTION_GENERATOR", "OSCILLOSCOPE")      # their jacks under them: leads come out underneath
 ICON_SIZE = (154, 154)                     # icon cards (and the bicycle parts, drawn as icons)
 ICON_TYPES = {t.value for t in SVG_TYPES} | {"SPROCKET", "PEDAL_CRANK", "CHAIN_LINK", "OBJECT"}
 CARD_SIZE = (150, 80)
@@ -114,7 +128,9 @@ PHYS_SIZES = {"FREE_BODY": (1000, 600), "KINEMATICS": (1300, 560), "COLLISION": 
 SIMPLE_SIZES = {"TIMELINE": (1300, 300), "FRACTION_BAR": (1100, 300), "PIE_CHART": (1000, 560), "UNIT_CONVERTER": (1200, 360),
                 "SET_DIAGRAM": (960, 560), "GAME_MATRIX": (1000, 520), "BAR_CHART": (1100, 560), "POWER_SUPPLY": (300, 230),
                 "SENTENCE": (1600, 320), "REAL_PART": (600, 420), "CARD_SCENE": (1600, 560),
-                "LANDSCAPE": (1500, 660)}
+                "LANDSCAPE": (1500, 660), "FUNCTION_GENERATOR": (320, 200), "OSCILLOSCOPE": (520, 380),
+                "BODE_PLOT": (900, 560)}
+TIMING_ROW = 70                             # TIMING_DIAGRAM: a signal's row
 TREE_LEVEL, TREE_LEAF = 330, 74             # TREE: a level's width, a leaf's height
 EQUATION_LINE = 112                         # EQUATION_STEPS: a line and the arrow under it
 
@@ -174,6 +190,10 @@ def simple_size(kind, state):
         steps = state.get("steps") or [""]
         detailed = any(equation_details(steps))      # then the steps' column narrower: a system is ~400 px wide
         return (EQUATION_STEPS_W + EQUATION_DETAIL_W if detailed else 1000), equation_pages(steps)[1]
+    if kind == "TIMING_DIAGRAM":
+        return 1000, 50 + TIMING_ROW * len(state.get("signals") or [0])
+    if kind == "BODE_PLOT" and state.get("phase") is False:
+        return 900, 330
     if kind == "OSCILLATOR":         # a pendulum: room under it for its worked-out lines; compact: no energies nor graph
         width, height = PHYS_SIZES[kind]
         return (OSC_COMPACT_W if state.get("compact") else width), (height + 120 if state.get("kind") == "pendulum" else height)
@@ -215,7 +235,8 @@ def logic_size(state):
 
 
 RAIL_TYPES = {"CHASSIS_MASS": -1.25, "EARTH_GROUND": -1.25, "SUPPLY_RAIL": 1.25}
-SCHEMATIC_PARTS = {"RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "DIODE", "LED", "HEATER"}
+SCHEMATIC_PARTS = {"RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "BJT", "DIODE", "LED", "HEATER", *SYMBOL_PARTS,
+                   "NE555", "D_FLIPFLOP"}
 SCHEMATIC_MIN = 4                                      # as agent004's: from this many parts a scene is a schematic   # beside a part: under it (0 V), over it (+V)
 
 
@@ -251,9 +272,10 @@ def split_rails(brief):
 # part keeps its place from one build step to the next); a resistor or a diode takes the stage between
 # the parts it joins. In a column the parts follow what they are wired to (the AOP's − input above its
 # + input). A ground / supply symbol goes at the end of the lead it feeds.
-STAGE = {"THERMISTOR": 0, "POTENTIOMETER": 0, "BATTERY": 0, "SWITCH": 1, "OPAMP": 2, "AMMETER": 3, "MOSFET": 4,
-         "HEATER": 5, "LED": 5, "LAMP": 5}
-FLOATING = ("RESISTOR", "DIODE")                       # stage between what they join
+STAGE = {"THERMISTOR": 0, "POTENTIOMETER": 0, "BATTERY": 0, "SWITCH": 1, "OPAMP": 2, "AMMETER": 3, "MOSFET": 4, "BJT": 4,
+         "HEATER": 5, "LED": 5, "LAMP": 5, "LDR": 0, "PHOTODIODE": 0, "MOTOR": 5, "BUZZER": 5, "SPEAKER": 5,
+         "FUNCTION_GENERATOR": 0, "NE555": 2, "D_FLIPFLOP": 2, "OSCILLOSCOPE": 6}
+FLOATING = ("RESISTOR", "DIODE", "CAPACITOR", "INDUCTOR", "ZENER_DIODE", "FUSE", "CRYSTAL")                       # stage between what they join
 UNIT = SCREEN_W / 14.222                               # px per scene unit
 SCHEMATIC_X = (-6.0, 5.6)                              # the columns' span, scene units (to 2.6 beside the instrument column)
 SCHEMATIC_X_COLUMN = 2.6
@@ -262,18 +284,33 @@ PORT_AT = {                                            # (x, y) fractions of the
     "RESISTOR": {"left": (0, .5), "right": (1, .5)}, "THERMISTOR": {"left": (0, .44), "right": (1, .44)},
     "POTENTIOMETER": {"left": (0, .25), "right": (1, .25), "wiper": (.5, 1)},
     "OPAMP": {"in_minus": (0, .3), "in_plus": (0, .7), "out": (1, .5), "vcc": (.47, 0), "gnd": (.47, 1)},
-    "MOSFET": {"gate": (0, .64), "drain": (.75, 0), "source": (.75, 1)}, "DIODE": {"anode": (0, .5), "cathode": (1, .5)},
+    "MOSFET": {"gate": (0, .64), "drain": (.75, 0), "source": (.75, 1)},
+    "BJT": {"base": (0, .5), "collector": (.75, 0), "emitter": (.75, 1)}, "DIODE": {"anode": (0, .5), "cathode": (1, .5)},
     "LED": {"anode": (0, .57), "cathode": (1, .57)}, "HEATER": {"left": (0, .68), "right": (1, .68)},
+    **{k: {"left": (0, .5), "right": (1, .5)} for k in ("CAPACITOR", "INDUCTOR", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER")},
+    **{k: {"anode": (0, .5), "cathode": (1, .5)} for k in ("ZENER_DIODE", "PHOTODIODE")},
     "BATTERY": {"negative": (.25, 0), "positive": (.75, 0)}, "LAMP": {"left_terminal": (0, .5), "right_terminal": (1, .5)},
     "SWITCH": {"in": (0, .8), "out": (1, .8)}, "AMMETER": {"in": (0, .5), "out": (1, .5)},
-    "POWER_SUPPLY": {"negative": (.25, 180 / 230), "positive": (.75, 180 / 230)}}
+    "POWER_SUPPLY": {"negative": (.25, 180 / 230), "positive": (.75, 180 / 230)},
+    "NE555": {"disch": (0, .3), "thres": (0, .5), "trig": (0, .7), "out": (1, .5), "vcc": (.35, 0), "reset": (.65, 0),
+              "gnd": (.35, 1), "ctrl": (.65, 1)},
+    "D_FLIPFLOP": {"d": (0, .3), "clk": (0, .7), "q": (1, .3), "q_bar": (1, .7)},
+    "FUNCTION_GENERATOR": {"ground": (.62, 160 / 200), "out": (.84, 160 / 200)},
+    "OSCILLOSCOPE": {"ch1": (.58, 345 / 380), "ch2": (.74, 345 / 380), "ground": (.9, 345 / 380)}}
+
+
+def drawn_port(entity, port):
+    """The port's place on the drawing: a PNP transistor is drawn upside down (its emitter on top)."""
+    if entity and entity.get("type") == "BJT" and (entity.get("initial_state") or {}).get("polarity") == "pnp":
+        return {"collector": "emitter", "emitter": "collector"}.get(port, port)
+    return port
 
 
 def port_offset(kind, port):
     """(dx, dy) in scene units from a part's centre to its lead (y up), and the lead's side."""
     w, h = SHAPES.get(kind, (140, 60))
     fx, fy = PORT_AT.get(kind, {}).get(port, (.5, .5))
-    side = ("down" if kind == "POWER_SUPPLY" else "left" if fx == 0 else "right" if fx == 1 else "up" if fy == 0
+    side = ("down" if kind in BENCH else "left" if fx == 0 else "right" if fx == 1 else "up" if fy == 0
             else "down" if fy == 1 else "right")       # a lab supply's leads come out underneath
     return (fx - .5) * w / UNIT, (.5 - fy) * h / UNIT, side
 
@@ -335,7 +372,7 @@ def place_rails(brief, parts):
         if other not in ids:
             continue
         ox, oy = scene_point(next(e["position"] for e in parts if e["id"] == other))
-        dx, dy, side = port_offset(kinds[other], port)
+        dx, dy, side = port_offset(kinds[other], drawn_port(by_ids[other], port))
         way = (by_ids[other].get("initial_state") or {}).get("vertical")
         if way in (1, -1) and side in ("left", "right"):     # an upright part: its leads at its top and bottom
             top = (side == "left") == (way == 1)
@@ -345,7 +382,7 @@ def place_rails(brief, parts):
             rail.setdefault("initial_state", {})["below"] = side == "down"
         if side in ("up", "down"):
             # under a supply's leads, past its label (between its leads): else pushed aside, its wire looped
-            reach = 1.25 if kinds[other] in ("POWER_SUPPLY", "BATTERY") and side == "down" else 0.75   # past its leads' long stubs
+            reach = 1.25 if kinds[other] in BENCH + ("BATTERY",) and side == "down" else 0.75   # past its leads' long stubs
             rx, ry = ox + dx, oy + dy + (reach if side == "up" else -reach)
         else:
             # an AOP's input to 0 V: right under its pin's stub, inside the wires coming to its - input
@@ -722,7 +759,7 @@ def place_opamp(brief):
     amps = [e for e in entities if e["type"] == "OPAMP"]
     # a basic AOP circuit only (resistors, sources, a load); a bench with a MOSFET, a sensor, a heater is
     # laid out by place_schematic (its stages in columns)
-    if len(amps) != 1 or any(e["type"] in ("MOSFET", "THERMISTOR", "POTENTIOMETER", "HEATER", "DIODE", "BREADBOARD")
+    if len(amps) != 1 or any(e["type"] in ("MOSFET", "BJT", "THERMISTOR", "POTENTIOMETER", "HEATER", "DIODE", "BREADBOARD")
                              for e in entities):
         return set()
     amp, wires = amps[0], brief.get("connections") or []
@@ -851,10 +888,229 @@ def place_opamp(brief):
     return {i for i in placed if by_id[i]["type"] != "TEX_FORMULA"} | rails   # a formula may still move or shrink
 
 
+# One transistor circuit drawn as in a course (the transistor runs of 2026-12-05: the generic columns put the LED
+# right of the transistor and the return wires crossed): the transistor in the middle, the collector's load
+# (LED, lamp, resistor...) upright above the collector, up to the supply; the base resistor on the left at the
+# base's height, then the command; 0 V under the emitter. A battery that only feeds the circuit becomes its
+# "+9 V" and 0 V symbols, as on paper (a flow along it goes from the + symbol to the 0 V one).
+BJT_AT = (1.0, -1.6)
+BJT_GAP = 0.3                       # between two parts of a chain (scene units)
+BJT_FORMULA_SPOTS = ((-3.6, 1.7), (4.4, -0.6))
+TWO_LEADS = {"RESISTOR": ("left", "right"), "THERMISTOR": ("left", "right"), "HEATER": ("left", "right"),
+             "LAMP": ("left_terminal", "right_terminal"), "LED": ("anode", "cathode"), "DIODE": ("anode", "cathode"),
+             "SWITCH": ("in", "out"), "AMMETER": ("in", "out"), "POTENTIOMETER": ("left", "right"),
+             **{k: ("left", "right") for k in ("CAPACITOR", "INDUCTOR", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER")},
+             "ZENER_DIODE": ("anode", "cathode"), "PHOTODIODE": ("anode", "cathode")}
+UPRIGHT = {"RESISTOR", "THERMISTOR", "HEATER", "LED", "DIODE", "POTENTIOMETER", *SYMBOL_PARTS}    # drawn turned a quarter (agent010)
+VOLTS_IN = re.compile(r"(\d+(?:[.,]\d+)?)\s*V\b")
+
+
+def battery_to_rails(brief, source):
+    """`source` (a battery or a lab supply) replaced by one supply symbol per wire on its + and one 0 V symbol per
+    wire on its −, in place; its spawns go to them, a flow's path starting / ending on it starts on the + symbol
+    and ends on the 0 V one. False (nothing changed) when an action does more with it."""
+    entities, wires = brief.get("entities") or [], brief.get("connections") or []
+    actions = brief.get("actions") or []
+    if any(a.get("target") == source["id"] and a.get("action") not in ("spawn", "fade_in") for a in actions) or any(
+            source["id"] in (a.get("target_pin_a") or "", a.get("target_pin_b") or "") for a in actions):
+        return False
+    paths = [a for a in actions if source["id"] in (a.get("path") or [])]
+    if any(a["path"].count(source["id"]) > 2 or source["id"] in a["path"][1:-1] for a in paths):
+        return False
+    state = source.get("initial_state") or {}
+    volts = state.get("voltage")
+    if not isinstance(volts, (int, float)):
+        m = VOLTS_IN.search(str(state.get("label") or ""))
+        volts = float(m.group(1).replace(",", ".")) if m else None
+    plus_label = f"+{volts:g} V" if isinstance(volts, (int, float)) else "+V"
+    spawn = next((a for a in actions if a.get("target") == source["id"] and a.get("action") == "spawn"), None)
+    made = {"positive": [], "negative": []}
+    for k, c in enumerate([c for c in wires if source["id"] in (c.get("source_id"), c.get("target_id"))], start=1):
+        end = "source" if c["source_id"] == source["id"] else "target"
+        pole = c.get(f"{end}_port")
+        if pole not in made:
+            return False
+        rail = {"id": f"{source['id']}_{'p' if pole == 'positive' else 'g'}{k}", "position": [0, 0, 0],
+                "type": "SUPPLY_RAIL" if pole == "positive" else "CHASSIS_MASS",
+                "initial_state": {"label": plus_label if pole == "positive" else "0 V"}}
+        entities.append(rail)
+        c[f"{end}_id"], c[f"{end}_port"] = rail["id"], "terminal"
+        made[pole].append((rail["id"], c[f"{'target' if end == 'source' else 'source'}_id"]))
+        if spawn:
+            actions.append({**spawn, "target": rail["id"]})
+    for a in paths:
+        path = a["path"]
+        if path[0] == source["id"] and len(path) > 1:
+            path[0] = next((r for r, other in made["positive"] if other == path[1]), made["positive"][0][0] if made["positive"] else path[0])
+        if path[-1] == source["id"] and len(path) > 1:
+            path[-1] = next((r for r, other in made["negative"] if other == path[-2]), made["negative"][0][0] if made["negative"] else path[-1])
+    entities.remove(source)
+    brief["actions"] = [a for a in actions if a.get("target") != source["id"]]
+    return True
+
+
+def place_bjt(brief):
+    """Lay one transistor circuit out (see above), in place. The ids laid out (empty: not one BJT circuit)."""
+    entities = brief.get("entities") or []
+    bjts = [e for e in entities if e["type"] == "BJT"]
+    if len(bjts) != 1 or any(e["type"] in ("OPAMP", "MOSFET", "BREADBOARD") for e in entities):
+        return set()
+    t = bjts[0]
+    for source in [e for e in entities if e["type"] in ("BATTERY", "POWER_SUPPLY")]:
+        battery_to_rails(brief, source)
+    entities, wires = brief.get("entities") or [], brief.get("connections") or []
+    by_id = {e["id"]: e for e in entities}
+    parent = {}
+
+    def net(pin):
+        parent.setdefault(pin, pin)
+        while parent[pin] != pin:
+            pin = parent[pin]
+        return pin
+    for c in wires:
+        parent[net(f"{c['source_id']}.{c.get('source_port')}")] = net(f"{c['target_id']}.{c.get('target_port')}")
+    for e in entities:
+        if e["type"] == "WIRE_BUS":
+            parent[net(f"{e['id']}.in")] = net(f"{e['id']}.out")
+    leads = {e["id"]: TWO_LEADS[e["type"]] for e in entities if e["type"] in TWO_LEADS}
+    placed, used = {t["id"]: list(BJT_AT)}, {t["id"]}
+
+    def chain(start):
+        """[(id, near port, far port)] of the parts in series from the net `start`, until a branch or a source."""
+        out, here = [], start
+        for _ in range(4):
+            nxt = [(i, a, b) if net(f"{i}.{a}") == here else (i, b, a) for i, (a, b) in leads.items()
+                   if i not in used and here in (net(f"{i}.{a}"), net(f"{i}.{b}"))]
+            if len(nxt) != 1:
+                break
+            used.add(nxt[0][0])
+            out.append(nxt[0])
+            here = net(f"{nxt[0][0]}.{nxt[0][2]}")
+        return out, here
+    tx, ty = BJT_AT
+    pnp = (t.get("initial_state") or {}).get("polarity") == "pnp"
+    up_port, down_port = ("emitter", "collector") if pnp else ("collector", "emitter")   # a PNP's emitter on top
+    x = tx + port_offset("BJT", "collector")[0]
+
+    def stack(start, end_y, sign):
+        """The chain from the net `start`, upright, one part after the other going up (sign 1) or down (-1)."""
+        for i, near, far in chain(start)[0]:
+            kind = by_id[i]["type"]
+            w, h = SHAPES.get(kind, (140, 60))
+            if kind in UPRIGHT:
+                # 1: its first lead on top; the far lead goes away from the transistor
+                way = 1 if (far == leads[i][0]) == (sign > 0) else -1
+                by_id[i].setdefault("initial_state", {})["vertical"] = way
+                size = w / UNIT
+                # turned a quarter, its leads' height in the drawing becomes a sideways offset (an LED's at 57 %)
+                shift = (PORT_AT.get(kind, {}).get(near, (0, .5))[1] - .5) * h / UNIT
+                placed[i] = [x + shift if way == 1 else x - shift, end_y + sign * (BJT_GAP + size / 2)]
+            else:
+                size = h / UNIT
+                placed[i] = [x - port_offset(kind, near)[0], end_y + sign * (BJT_GAP + size / 2)]
+            end_y = placed[i][1] + sign * size / 2
+    stack(net(f"{t['id']}.{up_port}"), ty + port_offset("BJT", "collector")[1], 1)       # the load, up to the supply
+    stack(net(f"{t['id']}.{down_port}"), ty + port_offset("BJT", "emitter")[1], -1)      # down to 0 V
+    # the command, on the left at the base's height
+    left, y = tx + port_offset("BJT", "base")[0], ty
+    base_parts, end = chain(net(f"{t['id']}.base"))
+    for i, near, far in base_parts:
+        kind = by_id[i]["type"]
+        w, _ = SHAPES.get(kind, (140, 60))
+        dy = port_offset(kind, near)[1]
+        placed[i] = [left - BJT_GAP - 0.2 - w / UNIT / 2, y - dy]
+        left = placed[i][0] - w / UNIT / 2
+    for e in entities:                     # a lab supply left as it is (its voltage is acted on): at the chain's end
+        if e["id"] not in placed and e["type"] in ("POWER_SUPPLY", "BATTERY") and end == net(f"{e['id']}.positive"):
+            placed[e["id"]] = [left - 0.4 - SHAPES[e["type"]][0] / UNIT / 2, y + SOURCE_LIFT]
+    for k, f in enumerate(e for e in entities if e["type"] == "TEX_FORMULA"):
+        placed[f["id"]] = list(BJT_FORMULA_SPOTS[min(k, len(BJT_FORMULA_SPOTS) - 1)])
+    for i, xy in placed.items():
+        by_id[i]["position"] = [round(xy[0], 2), round(xy[1], 2), 0]
+    parts = [by_id[i] for i in placed if by_id[i]["type"] != "TEX_FORMULA"]
+    place_rails(brief, parts)
+    rails = {e["id"] for e in entities if e["type"] in RAIL_TYPES and any(
+        e["id"] in (c.get("source_id"), c.get("target_id")) and ({c.get("source_id"), c.get("target_id")} & set(placed))
+        for c in wires)}
+    return {e["id"] for e in parts} | rails
+
+
+# A measuring bench (2026-12-05): a FUNCTION_GENERATOR and/or an OSCILLOSCOPE with a few parts between (an RC,
+# RL or RLC filter). The generator on the left, high; the parts in series from its output along one row, left to
+# right, the last one going down to 0 V (the filter's output node is then before it: an RC low-pass's C, a
+# high-pass's R); the scope on the right, its jacks under it.
+BENCH_GBF, BENCH_SCOPE, BENCH_ROW, BENCH_START = (-5.0, 1.3), (4.5, 0.9), -1.3, -3.7
+
+
+def place_bench(brief):
+    """Lay a bench out (see above), in place. The ids laid out (empty: not a bench)."""
+    entities = brief.get("entities") or []
+    gens = [e for e in entities if e["type"] == "FUNCTION_GENERATOR"]
+    scopes = [e for e in entities if e["type"] == "OSCILLOSCOPE"]
+    if len(gens) > 1 or len(scopes) > 1 or not (gens or scopes) or any(
+            e["type"] in ("OPAMP", "MOSFET", "BJT", "BREADBOARD", "NE555", "D_FLIPFLOP") for e in entities):
+        return set()
+    wires = brief.get("connections") or []
+    by_id = {e["id"]: e for e in entities}
+    parent = {}
+
+    def net(pin):
+        parent.setdefault(pin, pin)
+        while parent[pin] != pin:
+            pin = parent[pin]
+        return pin
+    for c in wires:
+        parent[net(f"{c['source_id']}.{c.get('source_port')}")] = net(f"{c['target_id']}.{c.get('target_port')}")
+    leads = {e["id"]: TWO_LEADS[e["type"]] for e in entities if e["type"] in TWO_LEADS}
+    grounds = {net(f"{e['id']}.terminal") for e in entities if e["type"] in ("CHASSIS_MASS", "EARTH_GROUND")}
+    placed, used = {}, set()
+    if gens:
+        placed[gens[0]["id"]] = list(BENCH_GBF)
+        grounds.add(net(f"{gens[0]['id']}.ground"))
+    if scopes:
+        placed[scopes[0]["id"]] = list(BENCH_SCOPE)
+        grounds.add(net(f"{scopes[0]['id']}.ground"))
+    # the series parts from the generator's output (else from what the scope's ch1 reads)
+    here = net(f"{gens[0]['id']}.out") if gens else net(f"{scopes[0]['id']}.ch1")
+    series = []
+    for _ in range(5):
+        nxt = [(i, a, b) if net(f"{i}.{a}") == here else (i, b, a) for i, (a, b) in leads.items()
+               if i not in used and here in (net(f"{i}.{a}"), net(f"{i}.{b}"))]
+        if len(nxt) != 1:
+            break
+        used.add(nxt[0][0])
+        series.append(nxt[0])
+        here = net(f"{nxt[0][0]}.{nxt[0][2]}")
+        if here in grounds:
+            break
+    x = BENCH_START
+    for k, (i, near, far) in enumerate(series):
+        kind = by_id[i]["type"]
+        w, h = SHAPES.get(kind, (140, 60))
+        shunt = k == len(series) - 1 and net(f"{i}.{far}") in grounds and len(series) > 1
+        if shunt and kind in UPRIGHT:                # down to 0 V from the row
+            way = 1 if near == leads[i][0] else -1   # its near lead on top
+            by_id[i].setdefault("initial_state", {})["vertical"] = way
+            shift = (PORT_AT.get(kind, {}).get(near, (0, .5))[1] - .5) * h / UNIT
+            placed[i] = [x + 0.5 + (shift if way == 1 else -shift), BENCH_ROW - 0.35 - w / UNIT / 2]
+        else:
+            dy = port_offset(kind, near)[1]
+            placed[i] = [x + 0.45 + w / UNIT / 2, BENCH_ROW - dy]
+            x = placed[i][0] + w / UNIT / 2
+    for i, xy in placed.items():
+        by_id[i]["position"] = [round(xy[0], 2), round(xy[1], 2), 0]
+    parts = [by_id[i] for i in placed]
+    place_rails(brief, parts)
+    rails = {e["id"] for e in entities if e["type"] in RAIL_TYPES and any(
+        e["id"] in (c.get("source_id"), c.get("target_id")) and ({c.get("source_id"), c.get("target_id")} & set(placed))
+        for c in wires)}
+    return set(placed) | rails
+
+
 # A resistor has no direction: wired left lead to what is on its right (the AOP run of 2026-11-08: Rf's
 # left lead on the output, its right lead on the - input), its two wires cross over it. Once the parts
 # are placed, such a part has its leads swapped (in the wires and the measures).
-TURNABLE = ("RESISTOR", "THERMISTOR", "HEATER", "LAMP")
+TURNABLE = ("RESISTOR", "THERMISTOR", "HEATER", "LAMP", "INDUCTOR", "LDR", "FUSE", "CRYSTAL")   # no direction
 LEADS = {"LAMP": ("left_terminal", "right_terminal")}
 
 
@@ -904,7 +1160,7 @@ def solve_layout(brief, corrections, template="circuit"):
     where = f"scene {brief['scene_id']}"
     with_program(brief)
     split_rails(brief)
-    designed = place_opamp(brief) or place_divider(brief)   # laid out as on paper: they stay as they are
+    designed = place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief)   # laid out as on paper: they stay as they are
     if not designed:
         place_schematic(brief)
     for part in orient_parts(brief):

@@ -1,0 +1,6 @@
+Seeed Studio Fritzing parts (breadboard view), from https://github.com/Seeed-Studio/fritzing_parts
+copied 2026-12-05 (a viewBox added from width/height where missing; nothing else changed).
+
+This work by Seeed Studio is licensed under a Creative Commons Attribution-ShareAlike 4.0 International
+License: https://creativecommons.org/licenses/by-sa/4.0/
+A video showing one of them is credited and offered under CC BY-SA 4.0 (agent007, fritzing.credits_for).

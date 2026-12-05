@@ -62,6 +62,11 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 
 from app.agent import channel_dir, finish, load_json, run_standalone, save_json, utc_now
 from app import provenance
+from app.render.quality import visual_quality
+from app.render import schematic_symbols
+from app import signals
+from app.layout_solver import TIMING_ROW
+from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
 from app.tts_manager import generate_voice, normalize_text_for_tts, voice_report   # the voice: ElevenLabs, else edge-tts
 from app.render import fluent3d, fritzing
@@ -71,7 +76,7 @@ from app.render.subtitles import srt, subtitle_cues
 from app.render.fonts import font_face_css
 from app.breadboard import breadboard_data
 from app.layout_solver import (equation_heights, equation_pages, equation_details, EQUATION_DETAIL_W, TREE_LEAF, TREE_LEVEL, EQUATION_LINE, simple_size, CHAIN_BOX, CHAIN_GAP, CHAIN_ROW, TABLE_ROW, chain_size, table_widths, table_heights, FPGA_CELL, LOGIC_COL, PROGRAM_LINE, PROGRAM_TOP, PROGRAM_W, annotation_targets, logic_depths,
-                               logic_size, orient_parts, place_divider, place_opamp, place_schematic, split_rails, target_first_timing, with_program)
+                               logic_size, orient_parts, place_bench, place_bjt, place_divider, place_opamp, place_schematic, split_rails, target_first_timing, with_program)
 from app.render.soundtrack import soundtrack
 from app.models.visual_brief_schema import PHYS_PIECES, SIMPLE_PIECES, UNIT_FACTORS as UNIT_FACTORS_RENDER
 from app.models.visual_brief_schema import (TONES, DEFAULT_OBJECT_ICON, INSTRUMENT_TYPES, RACE_DISTANCE_UNITS, RACE_SPEED_UNITS, SVG_TYPES,
@@ -443,7 +448,7 @@ def shares(values):
     return out
 
 
-def simple_data(kind, state):
+def simple_data(kind, state, generators=None):
     """The simple catalogue pieces, worked out here (positions, shares, products, equilibria): the page
     only draws them. Texts from the brief go through plain_math and are shown as text only."""
     width, height = simple_size(kind, state)
@@ -537,6 +542,15 @@ def simple_data(kind, state):
         out["pane"] = EQUATION_DETAIL_W if any(out["details"]) else 0
     elif kind == "POWER_SUPPLY":
         out.update(voltage=state.get("voltage", 12), limit=state.get("current_limit", 1), output=state.get("output") is True)
+    elif kind == "FUNCTION_GENERATOR":              # app/signals.py: its display, its wave's icon
+        out.update(signals.generator_data(state), on=state.get("on") is not False)
+    elif kind == "OSCILLOSCOPE":                    # the traces worked out exactly (the generators filled in)
+        out.update(signals.scope_data(state, generators or {}), on=state.get("on") is not False)
+    elif kind == "BODE_PLOT":
+        out.update(signals.bode_data(state, width, height))
+    elif kind == "TIMING_DIAGRAM":
+        out.update(rows=[{**r, "name": plain_math(r["name"])} for r in signals.timing_levels(state)],
+                   steps=state.get("steps", 16), until=state.get("until"), row=TIMING_ROW)
     elif kind == "SENTENCE":
         out.update(sentence_data(state, width))
     elif kind == "CARD_SCENE":
@@ -910,7 +924,7 @@ LATEX_SIGNS = {"\\leftarrow": "←", "\\rightarrow": "→", "\\to": "→", "\\ti
                "\\,": " "}
 
 
-def entity_data(entity, entities_by_id, ink="#0F172A"):
+def entity_data(entity, entities_by_id, ink="#0F172A", part_ink="#334155"):
     state = entity.get("initial_state") or {}
     if entity["type"] == "REAL_PART" and fritzing.band_colours_named(state.get("label")) and fritzing.resistor_bands(state.get("value")):
         # its bands already read under it (the resistor run of 2026-11-21: the label said them again): its name only
@@ -922,7 +936,10 @@ def entity_data(entity, entities_by_id, ink="#0F172A"):
             # upright, from the divider layout (layout_solver.place_divider): 1 its left lead at the top, -1 its right
             "vertical": state.get("vertical") if state.get("vertical") in (1, -1) else None, "upright": state.get("upright") is True,
             "below": state.get("below") is True,       # a supply symbol under its lead: drawn upside down
-            "plus_top": state.get("plus_top") is True}  # an AOP drawn + input on top (layout_solver.place_opamp)
+            "plus_top": state.get("plus_top") is True,  # an AOP drawn + input on top (layout_solver.place_opamp)
+            "polarity": "pnp" if entity["type"] == "BJT" and state.get("polarity") == "pnp" else None}
+    if entity["type"] in SYMBOL_PARTS:            # its drawing (app/render/schematic_symbols.py: schemdraw, CC0 library)
+        data["symbol"] = schematic_symbols.page_symbol(entity["type"], polarized=state.get("polarized") is True, ink=part_ink)
     if entity["type"] in {t.value for t in SVG_TYPES}:
         data["icon"] = icon_data_uri(entity["type"], ink)
     if entity["type"] in ICON_STANDINS:
@@ -964,7 +981,10 @@ def entity_data(entity, entities_by_id, ink="#0F172A"):
     if entity["type"] in PHYS_PIECES:             # the physics pieces, worked out here
         data["phys"] = phys_data(entity["type"], state)
     if entity["type"] in SIMPLE_PIECES:           # the simple catalogue pieces, worked out here
-        data["simple"] = simple_data(entity["type"], state)
+        generators = {i: (o.get("initial_state") or {}) for i, o in entities_by_id.items() if o.get("type") == "FUNCTION_GENERATOR"}
+        data["simple"] = simple_data(entity["type"], state, generators)
+    if entity["type"] == "NE555":                 # its frequency and duty cycle, worked out here
+        data["readout"] = signals.ne555_text(state)
     if entity["type"] == "WAVE":                  # a rope, the sea, a crowd, a spring: drawn and moved by the page
         data["wave"] = {"mode": state.get("mode", "rope"), "kind": state.get("kind", "pulse"), "loops": int(state.get("loops", 3))}
     if entity["type"] == "TUNNEL":                # a dot in a tube, the wall a line across it
@@ -1293,7 +1313,7 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
               style=None, scene_number=1):
     with_program(brief)
     split_rails(brief)
-    laid_out = place_opamp(brief) or place_divider(brief)    # laid out as on paper: spreadOut leaves them as they are
+    laid_out = place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief)    # laid out as on paper: spreadOut leaves them as they are
     if not laid_out:
         place_schematic(brief)
     orient_parts(brief)
@@ -1301,7 +1321,8 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
     by_id = {e["id"]: e for e in brief["entities"]}
     overlay = brief.get("text_overlay") or {}
     style = style or dict(DEFAULT_STYLE)
-    entities = [entity_data(e, by_id, style["tokens"].get("icon", "#0F172A")) for e in brief["entities"]]
+    entities = [entity_data(e, by_id, style["tokens"].get("icon", "#0F172A"), style["tokens"].get("ink", "#334155"))
+                for e in brief["entities"]]
     riders = {}                              # the vectors riding on one body: one colour each, their label too
     for data in entities:
         anchor = (data.get("vector") or {}).get("anchor") or {}
@@ -2150,6 +2171,8 @@ function bbPart(svg, part) {
       sv("rect", {x: cx - 26, y: cy - 66, width: 52, height: 50, rx: 6, fill: "#2563EB"}, g);
       sv("circle", {cx, cy: cy - 41, r: 15, fill: "#F3F4F6"}, g);
       sv("path", {d: `M${cx - 9} ${cy - 41} H${cx + 9} M${cx} ${cy - 50} V${cy - 32}`, stroke: "#6B7280", "stroke-width": 3}, g);
+    } else if (part.kind === "BJT") {     // a TO-92 transistor (2N2222, BC547): a small black half-cylinder
+      sv("path", {d: `M${cx - 20} ${cy - 18} V${cy - 50} H${cx + 20} V${cy - 18} Q${cx} ${cy - 8} ${cx - 20} ${cy - 18} Z`, fill: "#18181B"}, g);
     } else {           // a TO-220 MOSFET: black body, metal tab with its hole
       sv("rect", {x: cx - 24, y: cy - 84, width: 48, height: 22, rx: 3, fill: "#9CA3AF"}, g);
       sv("circle", {cx, cy: cy - 73, r: 6, fill: "#F3F1EA"}, g);
@@ -2733,6 +2756,117 @@ function buildSimple(ent) {
     p.cc = sv("circle", {cx: 150, cy: 150, r: 9, fill: "#7F1D1D"}, s); txt(s, 168, 157, "CC", "start", "note");
     sv("circle", {cx: z.width * 0.25, cy: z.height - 50, r: 14, fill: "#1E3A8A"}, s); txt(s, z.width * 0.25, z.height - 14, "−");
     sv("circle", {cx: z.width * 0.75, cy: z.height - 50, r: 14, fill: "#DC2626"}, s); txt(s, z.width * 0.75, z.height - 14, "+");
+  } else if (z.kind === "FUNCTION_GENERATOR") {
+    // a waveform generator (GBF): its display (app/signals.py generator_data), its wave's shape, its jacks underneath
+    sv("rect", {x: 10, y: 10, width: z.width - 20, height: 140, rx: 16, fill: "var(--card)", stroke: "var(--ink)", "stroke-width": 4}, s);
+    p.screen = sv("rect", {x: 26, y: 24, width: 190, height: 92, rx: 8, fill: "#0F2A1F"}, s);
+    p.texts = [txt(s, 36, 48, z.wave_text, "start", "note"), txt(s, 36, 82, z.freq_text, "start", "big"), txt(s, 36, 106, z.amp_text, "start", "note")];
+    p.texts[1].style.fontSize = "30px";
+    p.texts.forEach(x => { x.style.fill = "#4ADE80"; x.style.stroke = "none"; });
+    const icon = z.icon.map(([u, v], i) => `${i ? "L" : "M"}${(230 + u * 34).toFixed(1)} ${(66 - v * 22).toFixed(1)}`).join(" ");
+    sv("path", {d: icon, fill: "none", stroke: "var(--accent)", "stroke-width": 4, "stroke-linejoin": "round"}, s);
+    if (z.offset_text) txt(s, 230, 112, z.offset_text, "start", "note").style.fontSize = "16px";
+    p.led = sv("circle", {cx: 40, cy: 132, r: 7, fill: "#14532D"}, s);
+    txt(s, 54, 138, "ON", "start", "note").style.fontSize = "16px";
+    sv("circle", {cx: z.width * 0.62, cy: 160, r: 13, fill: "#111827"}, s); txt(s, z.width * 0.62 + 18, 166, "⏚", "start", "note").style.fontSize = "17px";
+    sv("circle", {cx: z.width * 0.84, cy: 160, r: 13, fill: "#DC2626"}, s); txt(s, z.width * 0.84 + 18, 166, "OUT", "start", "note").style.fontSize = "15px";
+  } else if (z.kind === "OSCILLOSCOPE") {
+    // a two-channel oscilloscope: 10 x 8 divisions of 36 px, the traces worked out in Python (app/signals.py), the
+    // cursors of a measure (Δt, ΔV, τ, phase) with its value written out; its jacks underneath
+    const X0 = 26, Y0 = 24, D = 36, W = 10 * D, H = 8 * D, CH = {ch1: "#FACC15", ch2: "#22D3EE"};
+    sv("rect", {x: 10, y: 10, width: z.width - 20, height: 310, rx: 18, fill: "var(--card)", stroke: "var(--ink)", "stroke-width": 4}, s);
+    sv("rect", {x: X0, y: Y0, width: W, height: H, rx: 6, fill: "#0B1220"}, s);
+    for (let i = 0; i <= 10; i++) sv("line", {x1: X0 + i * D, y1: Y0, x2: X0 + i * D, y2: Y0 + H, stroke: "rgba(148,163,184,.22)", "stroke-width": i === 5 ? 2 : 1}, s);
+    for (let j = 0; j <= 8; j++) sv("line", {x1: X0, y1: Y0 + j * D, x2: X0 + W, y2: Y0 + j * D, stroke: "rgba(148,163,184,.22)", "stroke-width": j === 4 ? 2 : 1}, s);
+    const X = u => X0 + u * D, Y = v => Y0 + H / 2 - v * D;
+    p.traces = z.traces.map(tr => { const path = sv("path", {d: tr.points.map(([u, v], i) => `${i ? "L" : "M"}${X(u).toFixed(1)} ${Y(v).toFixed(1)}`).join(" "),
+      fill: "none", stroke: CH[tr.ch], "stroke-width": 3.5, "stroke-linejoin": "round"}, s);
+      path.style.filter = `drop-shadow(0 0 4px ${CH[tr.ch]})`;
+      const dot = sv("circle", {r: 6, fill: "#FFFFFF", opacity: 0}, s);
+      return {path, dot, points: tr.points}; });
+    z.traces.forEach((tr, i) => { const r = txt(s, X0 + 10 + 170 * i, Y0 + 24, tr.text + (tr.label ? ` · ${tr.label}` : ""), "start", "note");
+      Object.assign(r.style, {fill: CH[tr.ch], stroke: "none", fontSize: "17px"}); });
+    const tt = txt(s, X0 + W - 10, Y0 + H - 12, z.time_text, "end", "note"); Object.assign(tt.style, {fill: "#E2E8F0", stroke: "none", fontSize: "17px"});
+    p.measures = {};
+    for (const [name, m] of Object.entries(z.measures)) {
+      const g = sv("g", {opacity: 0}, s), cursor = {stroke: "#F8FAFC", "stroke-width": 2, "stroke-dasharray": "8 6"};
+      (m.v || []).forEach(u => sv("line", {x1: X(u), y1: Y0, x2: X(u), y2: Y0 + H, ...cursor}, g));
+      (m.h || []).forEach(v => sv("line", {x1: X0, y1: Y(v), x2: X0 + W, y2: Y(v), ...cursor}, g));
+      sv("rect", {x: X0 + 8, y: Y0 + H - 74, width: W - 16, height: 34, rx: 6, fill: "rgba(15,23,42,.88)"}, g);
+      const label = txt(g, X0 + W / 2, Y0 + H - 50, m.text, "middle", "note");
+      Object.assign(label.style, {fill: "#F8FAFC", stroke: "none", fontSize: "18px", fontWeight: 700});
+      p.measures[name] = g;
+    }
+    [[0, "V/div"], [1, "s/div"]].forEach(([i, name]) => { sv("circle", {cx: 445, cy: 70 + 90 * i, r: 24, fill: "var(--card)", stroke: "var(--ink)", "stroke-width": 4}, s);
+      sv("line", {x1: 445, y1: 70 + 90 * i, x2: 445, y2: 50 + 90 * i, stroke: "var(--ink)", "stroke-width": 4}, s);
+      txt(s, 445, 116 + 90 * i, name, "middle", "note").style.fontSize = "16px"; });
+    p.trig = sv("circle", {cx: 445, cy: 268, r: 7, fill: "#14532D"}, s); txt(s, 445, 300, "Trig", "middle", "note").style.fontSize = "16px";
+    [["ch1", 0.58, CH.ch1, "CH1"], ["ch2", 0.74, CH.ch2, "CH2"], ["ground", 0.9, "#111827", "⏚"]].forEach(([_, fx, fill, name]) => {
+      sv("circle", {cx: z.width * fx, cy: 345, r: 13, fill, stroke: "var(--ink)", "stroke-width": 2}, s);
+      txt(s, z.width * fx + 18, 351, name, "start", "note").style.fontSize = "17px"; });   // beside: its wire leaves underneath
+  } else if (z.kind === "BODE_PLOT") {
+    // a filter's response worked out in Python (app/signals.py bode_data): the gain in dB and the phase against a
+    // log frequency axis; {"asymptotes": true} the straight lines, {"cutoff": true} fc and its −3 dB, {"at": f} a point
+    const L = 120, R = z.width - 40, gTop = 50, gH = z.phase_shown ? 210 : 230, pTop = gTop + gH + 60, pH = 170;
+    const [f0, f1] = z.f_range, X = f => L + (R - L) * Math.log10(f / f0) / Math.log10(f1 / f0);
+    const GY = v => gTop + gH * (z.g_range[1] - v) / (z.g_range[1] - z.g_range[0]);
+    const PY = v => pTop + pH * (z.p_range[1] - v) / (z.p_range[1] - z.p_range[0]);
+    const frame = (top, h) => sv("rect", {x: L, y: top, width: R - L, height: h, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 2}, s);
+    frame(gTop, gH); if (z.phase_shown) frame(pTop, pH);
+    const grid = {stroke: "var(--border)", "stroke-width": 1};
+    for (let d = Math.log10(f0); d <= Math.log10(f1) + 1e-9; d++) for (let m = 1; m < 10; m++) {
+      const f = m * 10 ** d; if (f > f1 * 1.0001) break;
+      const x = X(f), strong = m === 1 ? {"stroke-width": 2} : {opacity: 0.5};
+      sv("line", {x1: x, y1: gTop, x2: x, y2: gTop + gH, ...grid, ...strong}, s);
+      if (z.phase_shown) sv("line", {x1: x, y1: pTop, x2: x, y2: pTop + pH, ...grid, ...strong}, s); }
+    z.decades.forEach((name, i) => txt(s, X(f0 * 10 ** i), (z.phase_shown ? pTop + pH : gTop + gH) + 32, name, "middle", "note").style.fontSize = "18px");
+    const gStep = z.g_range[1] - z.g_range[0] > 60 ? 20 : 10;
+    for (let v = Math.ceil(z.g_range[0] / gStep) * gStep; v <= z.g_range[1]; v += gStep) {
+      sv("line", {x1: L, y1: GY(v), x2: R, y2: GY(v), ...grid, "stroke-width": v === 0 ? 2.5 : 1}, s);
+      txt(s, L - 10, GY(v) + 6, `${v} dB`, "end", "note").style.fontSize = "17px"; }
+    if (z.phase_shown) for (let v = z.p_range[0]; v <= z.p_range[1]; v += 45) {
+      sv("line", {x1: L, y1: PY(v), x2: R, y2: PY(v), ...grid}, s);
+      txt(s, L - 10, PY(v) + 6, `${v}°`, "end", "note").style.fontSize = "17px"; }
+    txt(s, L, gTop - 14, `${z.name} · gain G (dB)`, "start", "note").style.fontSize = "20px";
+    if (z.phase_shown) txt(s, L, pTop - 14, "phase φ (°)", "start", "note").style.fontSize = "20px";
+    const line = (ys, Yf) => z.f.map((f, i) => `${i ? "L" : "M"}${X(f).toFixed(1)} ${Yf(ys[i]).toFixed(1)}`).join(" ");
+    const clipped = v => Math.max(z.g_range[0], Math.min(z.g_range[1], v));
+    p.asym = sv("path", {d: line(z.asym.map(clipped), GY), fill: "none", stroke: "#F97316", "stroke-width": 3, "stroke-dasharray": "12 8", opacity: 0}, s);
+    p.curves = [sv("path", {d: line(z.gain.map(clipped), GY), fill: "none", stroke: "#3B82F6", "stroke-width": 4.5}, s)];
+    if (z.phase_shown) p.curves.push(sv("path", {d: line(z.phase, PY), fill: "none", stroke: "#8B5CF6", "stroke-width": 4.5}, s));
+    p.slope = txt(s, R - 10, gTop + gH - 14, z.slope_text, "end", "note"); p.slope.style.fill = "#F97316"; p.slope.setAttribute("opacity", 0);
+    p.cut = sv("g", {opacity: 0}, s);
+    const xc = X(z.fc), cutLine = {stroke: "#EF4444", "stroke-width": 2.5, "stroke-dasharray": "8 6"};
+    sv("line", {x1: xc, y1: gTop, x2: xc, y2: z.phase_shown ? pTop + pH : gTop + gH, ...cutLine}, p.cut);
+    sv("line", {x1: L, y1: GY(z.fc_gain), x2: xc, y2: GY(z.fc_gain), ...cutLine}, p.cut);
+    sv("circle", {cx: xc, cy: GY(z.fc_gain), r: 8, fill: "#EF4444"}, p.cut);
+    if (z.phase_shown) sv("circle", {cx: xc, cy: PY(z.fc_phase), r: 8, fill: "#EF4444"}, p.cut);
+    const ct = txt(p.cut, xc - 14, gTop + gH - 46, `${z.fc_text} : ${frenchNumber(z.fc_gain, 1)} dB, ${frenchNumber(z.fc_phase, 0)}°`, "end", "note");
+    ct.style.fill = "#EF4444";
+    p.mark = sv("g", {opacity: 0}, s);
+    p.markG = sv("circle", {r: 9, fill: "#10B981"}, p.mark); p.markP = z.phase_shown ? sv("circle", {r: 9, fill: "#10B981"}, p.mark) : null;
+    p.markT = txt(p.mark, 0, 0, "", "start", "note"); p.markT.style.fill = "#10B981";
+    p.X = X; p.GY = GY; p.PY = PY; p.R = R;
+  } else if (z.kind === "TIMING_DIAGRAM") {
+    // logic signals step by step, worked out in Python (app/signals.py timing_levels): flip-flops on the clock's
+    // rising edge; {"until": n} the first n steps drawn, {"cursor": n} step n picked out, every level read there
+    const L = 110, sw = (z.width - L - 20) / z.steps, id = `timing-${String(ent.id).replace(/[^\w-]/g, "_")}`;
+    const clip = sv("clipPath", {id}, sv("defs", {}, s));
+    p.clip = sv("rect", {x: L - 4, y: 0, width: 0, height: z.height}, clip);
+    for (let i = 0; i <= z.steps; i++) sv("line", {x1: L + i * sw, y1: 10, x2: L + i * sw, y2: z.height - 10, stroke: "var(--border)", "stroke-width": 1, "stroke-dasharray": "4 6"}, s);
+    p.band = sv("rect", {x: L, y: 6, width: sw, height: z.height - 12, rx: 6, fill: "var(--accent)", opacity: 0}, s);
+    const drawn = sv("g", {"clip-path": `url(#${id})`}, s);
+    p.values = [];
+    z.rows.forEach((row, r) => {
+      const top = 20 + r * z.row, hi = top + 8, lo = top + 46, colour = row.clock ? "var(--ink)" : SIMPLE_COLORS[r % SIMPLE_COLORS.length];
+      const name = txt(s, L - 16, top + 36, row.name, "end"); name.style.fill = colour === "var(--ink)" ? "var(--text)" : colour;
+      let d = `M${L} ${row.levels[0] ? hi : lo}`;
+      row.levels.forEach((v, i) => { if (i && v !== row.levels[i - 1]) d += ` V${v ? hi : lo}`; d += ` H${L + (i + 1) * sw}`; });
+      sv("path", {d, fill: "none", stroke: colour, "stroke-width": 4, "stroke-linejoin": "round"}, drawn);
+      row.edges.forEach(i => sv("path", {d: `M${L + i * sw - 7} ${top + 30} l7 -12 l7 12`, fill: "none", stroke: colour, "stroke-width": 3}, drawn));
+      const v = txt(s, 0, top + 34, "", "middle", "note"); Object.assign(v.style, {fontSize: "20px", fontWeight: 700, fill: "var(--text)"});
+      p.values.push(v); });
+    p.L = L; p.sw = sw;
   }
   ent.simpleParts = p;
   return shape;
@@ -2970,7 +3104,65 @@ function seekSimple(e, t) {
     p.amps.textContent = `Limite ${frenchNumber(z.limit, 2)} A`;
     p.cv.style.fill = on && !cc ? "#22C55E" : "#14532D";
     p.cc.style.fill = on && cc ? "#EF4444" : "#7F1D1D";
+  } else if (z.kind === "FUNCTION_GENERATOR") {
+    const set = lastState(e, t, "on"), on = set === undefined ? z.on : set === true;
+    p.texts.forEach(x => x.setAttribute("opacity", on ? 1 : 0));
+    p.led.style.fill = on ? "#22C55E" : "#14532D";
+  } else if (z.kind === "OSCILLOSCOPE") {
+    // the beam draws the traces once, left to right, from when it is on (from its pop if it is on from the start)
+    const set = lastState(e, t, "on"), onAt = stateTime(e, "on");
+    const start = set === undefined ? (z.on ? (e.spawn || 0) + 0.3 : null) : set === true ? onAt : null;
+    const k = start === null ? 0 : clamp((t - start) / 1.4, 0, 1);
+    p.traces.forEach(tr => {
+      if (!tr.len) tr.len = tr.path.getTotalLength() || 1;
+      tr.path.setAttribute("stroke-dasharray", `${tr.len} ${tr.len}`);
+      tr.path.setAttribute("stroke-dashoffset", (tr.len * (1 - k)).toFixed(1));
+      const head = tr.points[Math.min(tr.points.length - 1, Math.floor(k * (tr.points.length - 1)))];
+      tr.dot.setAttribute("cx", (26 + head[0] * 36).toFixed(1)); tr.dot.setAttribute("cy", (24 + 144 - head[1] * 36).toFixed(1));
+      tr.dot.setAttribute("opacity", k > 0 && k < 1 ? 1 : 0); });
+    p.trig.style.fill = k > 0 ? "#22C55E" : "#14532D";
+    const m = lastState(e, t, "measure"), mAt = m === undefined ? null : e.states.filter(x => x.at <= t && x.state && x.state.measure === m).pop().at;
+    for (const [name, g] of Object.entries(p.measures)) g.setAttribute("opacity", name === m ? clamp((t - mAt) / 0.4, 0, 1) : 0);
+  } else if (z.kind === "BODE_PLOT") {
+    const k = clamp((t - (e.spawn || 0) - 0.3) / 1.8, 0, 1);
+    p.curves.forEach(c => { if (!c.len) c.len = c.getTotalLength() || 1;
+      c.setAttribute("stroke-dasharray", `${c.len} ${c.len}`); c.setAttribute("stroke-dashoffset", (c.len * (1 - k)).toFixed(1)); });
+    const asym = stateTime(e, "asymptotes"), cut = stateTime(e, "cutoff");
+    const fade = at => at === null ? 0 : clamp((t - at) / 0.5, 0, 1);
+    p.asym.setAttribute("opacity", fade(asym)); p.slope.setAttribute("opacity", fade(asym)); p.cut.setAttribute("opacity", fade(cut));
+    const f = lastState(e, t, "at");
+    if (typeof f === "number" && f >= z.f_range[0] && f <= z.f_range[1]) {
+      const lf = Math.log10(f), xs = z.f.map(Math.log10);
+      let i = xs.findIndex(x => x >= lf); i = Math.max(1, i);
+      const w = (lf - xs[i - 1]) / ((xs[i] - xs[i - 1]) || 1), G = z.gain[i - 1] + w * (z.gain[i] - z.gain[i - 1]);
+      const P = z.phase[i - 1] + w * (z.phase[i] - z.phase[i - 1]), x = p.X(f);
+      p.markG.setAttribute("cx", x); p.markG.setAttribute("cy", p.GY(Math.max(z.g_range[0], G)));
+      if (p.markP) { p.markP.setAttribute("cx", x); p.markP.setAttribute("cy", p.PY(P)); }
+      const right = x > p.R - 300;
+      p.markT.setAttribute("x", right ? x - 16 : x + 16); p.markT.setAttribute("text-anchor", right ? "end" : "start");
+      p.markT.setAttribute("y", p.GY(Math.max(z.g_range[0], G)) - 16);
+      p.markT.textContent = `${siFr(f, "Hz")} : ${frenchNumber(G, 1)} dB${p.markP ? `, ${frenchNumber(P, 0)}°` : ""}`;
+      p.mark.setAttribute("opacity", 1);
+    } else p.mark.setAttribute("opacity", 0);
+  } else if (z.kind === "TIMING_DIAGRAM") {
+    // drawn step by step: {"until": n} moves the edge to step n in 0.8 s; never given, the whole diagram in 2.5 s
+    const told = e.states.filter(x => x.at >= 0 && x.state && Number.isInteger(x.state.until));
+    let shown;
+    if (!told.length) shown = z.steps * clamp((t - (e.spawn || 0) - 0.3) / 2.5, 0, 1);
+    else { const past = told.filter(x => x.at <= t), last = past.pop(), before = past.length ? past.pop().state.until : (z.until ?? 0);
+      shown = !last ? (z.until ?? 0) : before + (last.state.until - before) * easeInOut(clamp((t - last.at) / 0.8, 0, 1)); }
+    p.clip.setAttribute("width", Math.max(0, Math.min(z.steps, shown)) * p.sw + 8);
+    const c = lastState(e, t, "cursor");
+    if (Number.isInteger(c) && c >= 0 && c < z.steps) {
+      p.band.setAttribute("x", p.L + c * p.sw); p.band.setAttribute("opacity", 0.16);
+      p.values.forEach((v, r) => { v.setAttribute("x", p.L + (c + 0.5) * p.sw); v.textContent = String(z.rows[r].levels[c]); });
+    } else { p.band.setAttribute("opacity", 0); p.values.forEach(v => { v.textContent = ""; }); }
   }
+}
+function siFr(v, unit) {             // 1500, "Hz" -> "1,5 kHz" (as app/signals.py si)
+  const steps = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"]];
+  const [f, pre] = steps.find(([f]) => Math.abs(v) >= f * 0.9999) || steps[steps.length - 1];
+  return `${String(Number((v / f).toPrecision(3))).replace(".", ",")} ${pre}${unit}`;
 }
 // Physics pieces (FREE_BODY, KINEMATICS, COLLISION, OSCILLATOR, ORBIT): their figures worked out in
 // Python (phys_data); here, things move by the same exact formulas, time slowed or sped up so that one
@@ -3731,7 +3923,8 @@ function floatOffset(e, t) {
 }
 // Schematic parts: standard symbols (IEC, as in French schools), drawn in SVG at their size in
 // app/layout_solver.py SHAPES, their ports in PORTS. States: LED {"on"} lit; HEATER {"on"} red, heat
-// rising; OPAMP {"high"} its output at the high level; MOSFET {"on"} conducting; THERMISTOR {"hot"}.
+// rising; OPAMP {"high"} its output at the high level; MOSFET {"on"} conducting; THERMISTOR {"hot"};
+// BJT (NPN) {"mode": "blocked" | "active" | "saturated"} (or {"on"}: saturated / blocked), its mode written beside it.
 const INK = {fill: "none", stroke: "var(--ink)", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round"};
 const PART_SYMBOLS = {
   SUPPLY_RAIL: [70, 50, (g, p) => {         // the supply: a bar on a lead, its voltage over it (under it when below its lead)
@@ -3760,6 +3953,42 @@ const PART_SYMBOLS = {
     sv("path", {d: "M0 90 H40 M40 40 V110 M52 46 H90 V0 M52 104 H90 V140 M52 75 H90 V104", ...INK}, g);
     p.channel = [36, 64, 94].map(y => sv("path", {d: `M52 ${y} V${y + 20}`, ...INK}, g));
     sv("path", {d: "M58 75 L70 68 L70 82 Z", ...INK, fill: "var(--ink)"}, g); }],
+  NE555: [220, 240, (g, p) => {       // the 555 timer: TRIG, THR, DIS on the left, OUT on the right, VCC / RESET on top,
+    // GND / CV under; its frequency and duty cycle (app/signals.py ne555_text) in it
+    p.body = sv("rect", {x: 45, y: 30, width: 130, height: 180, rx: 10, ...INK, fill: "var(--card)"}, g);
+    // the pin's name inside, its number outside by its lead
+    const pin = (d, name, x, y, anchor, num, nx, ny) => { sv("path", {d, ...INK, "stroke-width": 3}, g);
+      const n = tideText(g, x, y, name, anchor, "part-mark"); n.style.fontSize = "14px";
+      const k = tideText(g, nx, ny, num, "middle", "part-mark"); k.style.fontSize = "12px"; k.style.opacity = "0.7"; return n; };
+    pin("M0 72 H45", "DIS", 51, 77, "start", "7", 22, 66); pin("M0 120 H45", "THR", 51, 125, "start", "6", 22, 114);
+    pin("M0 168 H45", "TRIG", 51, 173, "start", "2", 22, 162);
+    p.out = sv("path", {d: "M175 120 H220", ...INK, "stroke-width": 3}, g);
+    const o = tideText(g, 169, 125, "OUT", "end", "part-mark"); o.style.fontSize = "14px";
+    tideText(g, 198, 114, "3", "middle", "part-mark").style.fontSize = "12px";
+    pin("M77 0 V30", "VCC", 77, 48, "middle", "8", 88, 14); pin("M143 0 V30", "RST", 143, 48, "middle", "4", 154, 14);
+    pin("M77 210 V240", "GND", 77, 202, "middle", "1", 88, 234); pin("M143 210 V240", "CV", 143, 202, "middle", "5", 154, 234);
+    tideText(g, 118, 100, "555", "middle", "part-mark").style.fontSize = "26px";
+    p.lines = (p.readout || []).slice(0, 2).map((line, i) => { const r = tideText(g, 120, 150 + 18 * i, line, "middle", "part-mark");
+      r.style.fontSize = "14px"; r.style.fontWeight = "600"; return r; });
+    p.wave = sv("path", {d: "M182 96 h8 v-14 h8 v14 h8 v-14 h8", fill: "none", stroke: "#22C55E", "stroke-width": 3, opacity: 0}, g); }],
+  D_FLIPFLOP: [160, 180, (g, p) => {  // a D flip-flop: D and the clock (its triangle) in, Q and Q̄ out
+    p.body = sv("rect", {x: 35, y: 10, width: 90, height: 160, rx: 8, ...INK, fill: "var(--card)"}, g);
+    sv("path", {d: "M0 54 H35 M0 126 H35", ...INK, "stroke-width": 3}, g);
+    p.q = sv("path", {d: "M125 54 H160", ...INK, "stroke-width": 3}, g);
+    p.qb = sv("path", {d: "M125 126 H160", ...INK, "stroke-width": 3}, g);
+    p.clk = sv("path", {d: "M35 114 L50 126 L35 138", ...INK, "stroke-width": 3, fill: "var(--card)"}, g);
+    tideText(g, 43, 61, "D", "start", "part-mark");
+    tideText(g, 117, 61, "Q", "end", "part-mark");
+    const qb = tideText(g, 117, 133, "Q", "end", "part-mark"); qb.style.textDecoration = "overline";
+    p.mode = tideText(g, 80, 98, "", "middle", "part-mark"); p.mode.style.fontSize = "18px"; }],
+  BJT: [120, 140, (g0, p) => {        // NPN: base on the left, collector up, emitter down, its arrow pointing out;
+    // PNP (initial_state "polarity": "pnp"): drawn upside down, its emitter on top (to the + supply), its arrow in
+    const g = p.pnp ? sv("g", {transform: "translate(0 140) scale(1 -1)"}, g0) : g0;
+    sv("path", {d: "M0 70 H40", ...INK}, g);
+    p.body = sv("path", {d: "M40 38 V102", ...INK, "stroke-width": 7}, g);
+    p.ce = [sv("path", {d: "M40 56 L90 30 V0", ...INK}, g), sv("path", {d: "M40 84 L90 110 V140", ...INK}, g)];
+    p.arrow = sv("path", {d: p.pnp ? "M50 89 L60 101 L65 91 Z" : "M80 105 L65 104 L70 93 Z", ...INK, fill: "var(--ink)"}, g);
+    p.mode = tideText(g0, 2, p.pnp ? 16 : 134, "", "start", "part-mark"); }],     // under the base lead, clear of the emitter's wire
   DIODE: [120, 50, (g, p) => {
     sv("path", {d: "M0 25 H40 M74 25 H120 M74 8 V42", ...INK}, g);
     p.body = sv("path", {d: "M40 8 L74 25 L40 42 Z", ...INK, fill: "var(--ink)"}, g); }],
@@ -3779,14 +4008,44 @@ const PART_SYMBOLS = {
                                                 "stroke-width": 4, "stroke-linecap": "round"}, p.heat);
   }],
 };
+// The two-lead symbols of app/render/schematic_symbols.py (schemdraw MIT, Electrical Symbol Library CC0): each comes
+// with the entity as two images (data: URIs, shown with <image>: an SVG shown that way runs nothing), plain and in
+// its state's colour, faded in on its state: CAPACITOR {"charged"} its plates marked + and −; INDUCTOR, ZENER_DIODE,
+// CRYSTAL {"on"} green; PHOTODIODE, LDR {"lit"} yellow light; FUSE {"blown"} red, crossed; MOTOR {"on"} a turning
+// arrow; BUZZER, SPEAKER {"on"} sound waves.
+function symbolPart(ent) {
+  const s = ent.symbol, W = s.w, H = s.h;
+  return [W, H, (g, p) => {
+    p.body = sv("image", {href: s.image, x: 0, y: 0, width: W, height: H}, g);
+    p.active = s.active ? sv("image", {href: s.active, x: 0, y: 0, width: W, height: H, opacity: 0}, g) : null;
+    p.stateKey = s.state;
+    const mid = H / 2, extra = sv("g", {opacity: 0}, g);
+    p.extra = extra;
+    if (ent.type === "CAPACITOR") {
+      p.plus = tideText(extra, W / 2 - 16, mid - 18, ent.initial && ent.initial.polarized === true ? "" : "+", "middle", "part-mark");
+      p.minus = tideText(extra, W / 2 + 16, mid - 18, "−", "middle", "part-mark");   // (an electrolytic has its + drawn)
+      p.plus.style.fill = "#EF4444"; p.minus.style.fill = "#2563EB";
+    } else if (ent.type === "FUSE") {
+      sv("path", {d: `M${W / 2 - 14} ${mid - 14} L${W / 2 + 14} ${mid + 14} M${W / 2 + 14} ${mid - 14} L${W / 2 - 14} ${mid + 14}`,
+                  fill: "none", stroke: "#EF4444", "stroke-width": 5, "stroke-linecap": "round"}, extra);
+    } else if (ent.type === "BUZZER" || ent.type === "SPEAKER") {
+      p.waves = [0, 1, 2].map(k => sv("path", {d: `M${W / 2 + 26 + 12 * k} ${mid - 30 - 6 * k} q ${10 + 4 * k} ${30 + 6 * k} 0 ${60 + 12 * k}`,
+                                                fill: "none", stroke: "#F97316", "stroke-width": 3, "stroke-linecap": "round"}, extra));
+    } else if (ent.type === "MOTOR") {
+      p.spin = sv("g", {}, extra); p.spinAt = [W / 2, mid];
+      sv("path", {d: `M${W / 2} ${mid - 34} A34 34 0 0 1 ${W / 2 + 34} ${mid}`, fill: "none", stroke: "#22C55E", "stroke-width": 4}, p.spin);
+      sv("path", {d: `M${W / 2 + 34} ${mid + 8} l-8 -12 l16 0 Z`, fill: "#22C55E"}, p.spin);
+    }
+  }];
+}
 function buildPart(ent) {
-  const [w, h, draw] = PART_SYMBOLS[ent.type], shape = el("div", "part");
+  const [w, h, draw] = PART_SYMBOLS[ent.type] || symbolPart(ent), shape = el("div", "part");
   // upright (a divider's column): drawn turned a quarter, its left lead at the top (vertical 1) or the bottom (-1)
   const [W, H] = ent.vertical ? [h, w] : [w, h];
   Object.assign(shape.style, {width: `${W}px`, height: `${H}px`});
   const svg = sv("svg", {width: W, height: H, viewBox: `0 0 ${W} ${H}`, overflow: "visible"});
   const g = !ent.vertical ? svg : sv("g", {transform: ent.vertical === 1 ? `translate(${h} 0) rotate(90)` : `translate(0 ${w}) rotate(-90)`}, svg);
-  ent.partParts = {label: ent.rail || "", below: ent.below, plusTop: ent.plus_top};      // a supply's voltage (LLM text: textContent only)
+  ent.partParts = {label: ent.rail || "", below: ent.below, plusTop: ent.plus_top, pnp: ent.polarity === "pnp", readout: ent.readout || []};      // a supply's voltage (LLM text: textContent only)
   draw(g, ent.partParts);
   shape.append(svg);
   return shape;
@@ -3810,6 +4069,38 @@ function seekPart(e, t) {
   } else if (type === "MOSFET") {
     const v = on("on");
     p.channel.forEach(c => { c.style.stroke = v ? "#22C55E" : ""; });
+  } else if (type === "BJT") {
+    const st = s && s.state && typeof s.state === "object" ? s.state : {};
+    const mode = ["blocked", "active", "saturated"].includes(st.mode) ? st.mode
+               : st.on === true ? "saturated" : st.on === false ? "blocked" : null;
+    const colour = {active: "#F59E0B", saturated: "#22C55E"}[mode];
+    p.ce.forEach(c => { c.style.stroke = colour && k > 0.5 ? colour : ""; c.style.opacity = colour ? String(0.4 + 0.6 * k) : ""; });
+    p.arrow.style.fill = colour && k > 0.5 ? colour : ""; p.arrow.style.stroke = colour && k > 0.5 ? colour : "";
+    if (p.mode) { p.mode.textContent = mode ? {blocked: "bloqué", active: "actif", saturated: "saturé"}[mode] : "";
+                  p.mode.style.opacity = String(k); }
+  } else if (type === "NE555") {       // {"on": true} it oscillates (its output blinks), {"high": true/false} its output
+    const st = s && s.state && typeof s.state === "object" ? s.state : {};
+    const running = st.on === true && k > 0, high = running ? Math.floor(t * 1.5) % 2 === 0 : st.high === true && k > 0.5;
+    p.out.style.stroke = high ? "#22C55E" : "";
+    p.wave.setAttribute("opacity", running ? 1 : 0);
+    p.body.style.stroke = running || high ? "#22C55E" : "";
+  } else if (type === "D_FLIPFLOP") {  // {"q": 0 | 1} its output; {"clock": true} a rising edge (the triangle flashes)
+    const st = s && s.state && typeof s.state === "object" ? s.state : {};
+    const q = st.q === 1 || st.q === true || st.high === true ? 1 : st.q === 0 || st.q === false || st.high === false ? 0 : null;
+    p.q.style.stroke = q === 1 && k > 0.5 ? "#22C55E" : "";
+    p.qb.style.stroke = q === 0 && k > 0.5 ? "#22C55E" : "";
+    p.mode.textContent = q === null ? "" : `Q = ${q}`;
+    p.clk.style.fill = s && (st.clock === true || "q" in st) && t - s.at < 0.5 ? "var(--accent)" : "var(--card)";
+  } else if (p.stateKey) {             // a symbol of symbols.json: its coloured image faded in on its state
+    const st = s && s.state && typeof s.state === "object" ? s.state : {};
+    const v = (st[p.stateKey] === true || (s && s.state === p.stateKey)) ? k : 0;
+    if (p.active) {
+      p.active.setAttribute("opacity", v);
+      p.active.style.filter = v && p.stateKey === "lit" ? `drop-shadow(0 0 ${Math.round(10 * v)}px rgba(250, 204, 21, .9))` : "none";
+    }
+    p.extra.setAttribute("opacity", v);
+    if (p.waves) p.waves.forEach((w, i) => w.setAttribute("opacity", v ? 0.35 + 0.65 * ((Math.sin(8 * t - i) + 1) / 2) : 0));
+    if (p.spin) p.spin.setAttribute("transform", `rotate(${(t * 240) % 360} ${p.spinAt[0]} ${p.spinAt[1]})`);
   } else if (type === "THERMISTOR") {
     const v = on("hot");
     p.body.style.fill = v ? `color-mix(in srgb, #F97316 ${Math.round(45 * v)}%, transparent)` : "none";
@@ -4003,7 +4294,7 @@ for (const ent of D.entities) {
     shape.append(head, el("div", "dmm-screen", ohmmeter ? "0,0 Ω" : "0,00 V"), jacks, el("div", "dmm-pins", ""));   // where its probes touch
     shape.dataset.ohms = ohmmeter ? "1" : "";
   }
-  else if (PART_SYMBOLS[ent.type]) shape = buildPart(ent);     // a schematic symbol (resistor, AOP, MOSFET...)
+  else if (PART_SYMBOLS[ent.type] || ent.symbol) shape = buildPart(ent);     // a schematic symbol (resistor, AOP, capacitor...)
   else if (ent.annotation) shape = el("div", "pill", ent.label || "");   // its arrow is drawn once it is placed
   else if (ent.type === "WIRE_BUS") shape = el("div", "junction");
   else if (ent.type === "EARTH_GROUND" || ent.type === "CHASSIS_MASS") { shape = el("div", "ground"); buildGround(shape, ent.type); }
@@ -4046,7 +4337,7 @@ for (const ent of D.entities) {
   if (!shape) continue;
   if (ent.tone) { shape.classList.add("toned"); shape.style.setProperty("--tone", `var(--tone-${ent.tone})`); }
   pop.append(shape);
-  if (ent.vertical || ent.upright) pop.classList.add("aside");          // its label beside it, not on its lead
+  if (ent.vertical || ent.upright || ent.type === "BJT") pop.classList.add("aside");   // its label beside it, not on its lead
   if (ent.plus_top) pop.classList.add("above");     // an AOP + on top: its feedback loops under it, its label over it
   if (ent.upright) pop.classList.add("flip");                            // the battery's on its left: its wires leave right
   // A curve's label is its legend, a meter's is in its header; a junction has none.
@@ -4312,6 +4603,15 @@ const PORTS = {
   THERMISTOR: {left: [0, 28 / 64, LEFT], right: [1, 28 / 64, RIGHT]},
   OPAMP: {in_minus: [0, 48 / 160, LEFT], in_plus: [0, 112 / 160, LEFT], out: [1, 0.5, RIGHT], vcc: [80 / 170, 0, UP], gnd: [80 / 170, 1, DOWN]},
   MOSFET: {gate: [0, 90 / 140, LEFT], drain: [90 / 120, 0, UP], source: [90 / 120, 1, DOWN]},
+  BJT: {base: [0, 0.5, LEFT], collector: [90 / 120, 0, UP], emitter: [90 / 120, 1, DOWN]},
+  NE555: {disch: [0, 0.3, LEFT], thres: [0, 0.5, LEFT], trig: [0, 0.7, LEFT], out: [1, 0.5, RIGHT], vcc: [0.35, 0, UP],
+          reset: [0.65, 0, UP], gnd: [0.35, 1, DOWN], ctrl: [0.65, 1, DOWN]},
+  D_FLIPFLOP: {d: [0, 0.3, LEFT], clk: [0, 0.7, LEFT], q: [1, 0.3, RIGHT], q_bar: [1, 0.7, RIGHT]},
+  FUNCTION_GENERATOR: {ground: [0.62, 160 / 200, DOWN], out: [0.84, 160 / 200, DOWN]},
+  OSCILLOSCOPE: {ch1: [0.58, 345 / 380, DOWN], ch2: [0.74, 345 / 380, DOWN], ground: [0.9, 345 / 380, DOWN]},
+  ...Object.fromEntries(["CAPACITOR", "INDUCTOR", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER"].map(k =>
+    [k, {left: [0, 0.5, LEFT], right: [1, 0.5, RIGHT]}])),
+  ZENER_DIODE: {anode: [0, 0.5, LEFT], cathode: [1, 0.5, RIGHT]}, PHOTODIODE: {anode: [0, 0.5, LEFT], cathode: [1, 0.5, RIGHT]},
   DIODE: {anode: [0, 0.5, LEFT], cathode: [1, 0.5, RIGHT]},
   LED: {anode: [0, 40 / 70, LEFT], cathode: [1, 40 / 70, RIGHT]},
   HEATER: {left: [0, 65 / 96, LEFT], right: [1, 65 / 96, RIGHT]},
@@ -4326,6 +4626,8 @@ function turned(ports, way) {      // a part's ports turned a quarter: way 1 clo
 }
 const portsOf = e => e.data.type === "BATTERY" && e.data.upright ? UPRIGHT_BATTERY
   : e.data.type === "SUPPLY_RAIL" && e.data.below ? {terminal: [0.5, 0, UP]}
+  : e.data.type === "BJT" && e.data.polarity === "pnp" && !e.data.vertical
+    ? {base: [0, 0.5, LEFT], collector: [90 / 120, 1, DOWN], emitter: [90 / 120, 0, UP]}      // drawn upside down
   : e.data.type === "OPAMP" && e.data.plus_top ? {...PORTS.OPAMP, in_plus: PORTS.OPAMP.in_minus, in_minus: PORTS.OPAMP.in_plus}
   : e.data.vertical && PORTS[e.data.type] ? turned(PORTS[e.data.type], e.data.vertical)
   : PORTS[e.data.type] || (e.data.icon ? SIDE_PORTS : {});
@@ -6368,6 +6670,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     manifest = {"video_path": video_path, "duration": duration if duration is not None else script.get("total_duration_sec"),
                 "resolution": f"{WIDTH}x{HEIGHT}", "renderer_used": renderer_used, "soundtrack": sound.get("made"),
                 "rendered_at": utc_now(), "status": status, "voice_engine": voice_engine, "scenes": scenes}
+    quality = visual_quality(storyboard, scenes)        # roadmap P0.3: measured, separate from the QA's score
+    if quality:
+        manifest["visual_quality"] = quality
     if os.path.exists(video_path) and renderer_used != "skip":   # written by ffmpeg (or the dry-run placeholder)
         provenance.register_artifact(run_id, channel_id, "video.mp4", AGENT)
     if renderer_used == "html_playwright":

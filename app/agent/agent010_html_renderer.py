@@ -1340,7 +1340,7 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
     vector_symbols(entities)
     colour_by_name(entities)
     vectors_to_scale(entities, brief.get("actions", []))
-    if layout in ("circuit", "comparison") and not any(a.get("action") == "move" for a in brief.get("actions", [])):
+    if layout in ("circuit", "comparison", "myth_reveal") and not any(a.get("action") == "move" for a in brief.get("actions", [])):
         centre_content(entities, brief, layout == "circuit")   # (a straight move keeps its scene positions: its end is one)
     targets = annotation_targets(brief)       # what each badge points at (as the layout solver sees it)
     for data in entities:
@@ -1446,6 +1446,8 @@ PAGE_TEMPLATE = r"""<!doctype html>
   body.portrait .plan-item { font-size:44px; line-height:1.2; }
   body.portrait #subs { bottom:390px; font-size:52px; max-width:960px; width:auto; white-space:normal; }
   body.portrait #watermark { right:40px; top:150px; bottom:auto; width:84px; height:84px; opacity:.85; }   /* under TikTok's search */
+  .wipe-edge { position:absolute; top:0; bottom:0; width:6px; background:var(--accent); opacity:0; pointer-events:none;
+               box-shadow:0 0 24px var(--accent); z-index:5; }
   .zoom-frame { position:absolute; border:5px dashed var(--accent); border-radius:18px; pointer-events:none; opacity:0; }
   /* The theme's background (built by buildBackground from D.style.background, moved by seek(t)): its
      colour, a grid or stars, soft glows, a vignette. The tokens come from D.style.tokens. */
@@ -4183,7 +4185,10 @@ const SIDE = D.entities.some(e => e.instrument || (e.annotation && e.annotation.
 const LAYOUT = stage.dataset.layout || "circuit", ROW = LAYOUT !== "circuit";
 const MAIN_RIGHT = SIDE && !ROW ? Math.round(D.width * 0.75) : D.width;
 const PANEL_HEAD = 56;
-const PANELS = LAYOUT === "comparison" ? [[40, D.width / 2 - 20], [D.width / 2 + 20, D.width - 40]] : null;
+// myth_reveal  a comparison: "Idée reçue" (A, red, crossed) | "En réalité" (B, green), B lit when its first thing comes;
+// focus        one visual alone, large, in a spotlight (a detail looked at closely), as analogy_fullscreen without its card.
+const PANEL_PAGE = LAYOUT === "comparison" || LAYOUT === "myth_reveal", FULL = LAYOUT === "analogy_fullscreen" || LAYOUT === "focus";
+const PANELS = PANEL_PAGE ? [[40, D.width / 2 - 20], [D.width / 2 + 20, D.width - 40]] : null;
 let CONTENT_TOP = 0;               // stays 0 for "circuit": its limits are the titles' only
 const SUBS_SPACE = Array.isArray(D.subtitles) && D.subtitles.length ? 96 : 0;   // the subtitles' room at the bottom
 let FLOOR = D.height - SUBS_SPACE;   // the lowest the diagram goes: above the subtitles and the vector legend, when it is at the bottom
@@ -4197,7 +4202,7 @@ if (SIDE && ROW) {
   Object.assign(side.style, {left: `${MAIN_RIGHT + 24}px`, top: `${D.subtitle ? 210 : 160}px`, width: `${D.width - MAIN_RIGHT - 48}px`});
   stage.append(side);
 }
-if (LAYOUT === "analogy_fullscreen") {   // one large visual: positions spread 1.25 x from the centre
+if (FULL) {   // one large visual: positions spread 1.25 x from the centre
   for (const ent of D.entities) ent.xy = [D.width / 2 + (ent.xy[0] - D.width / 2) * 1.25, D.height / 2 + 40 + (ent.xy[1] - D.height / 2 - 40) * 1.25];
 }
 
@@ -4768,7 +4773,7 @@ const GAP = 20;
 function place(e, x, y) {
   const w = e.box.offsetWidth, h = e.box.offsetHeight, top = below(D.subtitle ? 200 : 150) + h / 2 + (PANELS ? 12 : 0);
   const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel]     // its panel, the backdrop, or the main area
-    : LAYOUT === "analogy_fullscreen" ? [40, D.width - 40] : [0, MAIN_RIGHT];
+    : FULL ? [40, D.width - 40] : [0, MAIN_RIGHT];
   // Under the titles (and a comparison's row and panel titles) while it fits; taller than the room, centred.
   const lowest = FLOOR - h / 2 - 20;
   e.data.xy = [clamp(x, left + w / 2 + 20, right - w / 2 - 20), clamp(y, top <= lowest ? top : Math.min(top, FLOOR / 2), lowest)];
@@ -4778,7 +4783,8 @@ function layoutZones() {           // outside "circuit": where the diagram start
   if (LAYOUT === "circuit") return;
   const row = SIDE ? side.offsetTop + side.offsetHeight + 24 : 0;
   CONTENT_TOP = Math.max(D.subtitle ? 200 : 150, row) + (PANELS ? PANEL_HEAD : 0);
-  const titles = Array.isArray(D.panels) ? D.panels : [];
+  const titles = Array.isArray(D.panels) && D.panels.length === 2 ? D.panels
+    : LAYOUT === "myth_reveal" ? ["Idée reçue", "En réalité"] : [];
   stage.querySelectorAll("[data-panel]").forEach((panel, i) => {
     panel.style.top = `${CONTENT_TOP - PANEL_HEAD}px`;
     if (titles[i]) panel.firstElementChild.textContent = titles[i];     // LLM text: textContent only
@@ -4794,7 +4800,7 @@ function fitToRoom() {
   for (const e of Object.values(E)) {
     if (!e.box || e.inSide || !e.shape) continue;
     const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel]
-      : LAYOUT === "analogy_fullscreen" ? [40, D.width - 40] : [0, MAIN_RIGHT];
+      : FULL ? [40, D.width - 40] : [0, MAIN_RIGHT];
     const room = right - left - 40;
     for (let i = 0; i < 3 && e.box.offsetWidth > room; i++) {
       const s = room / e.box.offsetWidth;
@@ -5892,6 +5898,23 @@ function seekEmphasis(e, t) {
 // id} (a scene's start): the view begins zoomed on the thing and pulls back to the whole. Titles,
 // subtitles and the background never move.
 const ZOOM_SEC = 1.6, ZOOM_MAX = 7, ARRIVE_SEC = 1.2;
+// How the scene comes in (agent004's "transition_in", D.transition): the drawing only (titles, subtitles and the
+// background stay), over TRANSITION_SEC: "fade", "push_left" (from the right, the story going on), "push_right",
+// "wipe" (uncovered left to right behind an accent line: a comparison), "zoom_through" (from close up, out to the
+// whole), "cut" (none). The scenes are cut end to end: each one's entrance is the transition.
+const TRANSITION_SEC = 0.7, TRANSITIONS = ["fade", "push_left", "push_right", "wipe", "zoom_through"];
+const TRANSITION = TRANSITIONS.includes(D.transition) ? D.transition : null;
+let WIPE_EDGE = null;
+function enterBy(kind, t) {
+  const p = easeInOut(progress(t, 0, TRANSITION_SEC));
+  if (p >= 1) return ["", 1, ""];
+  if (kind === "fade") return ["", p, ""];
+  if (kind === "push_left") return [`translateX(${(1 - p) * D.width * 0.45}px)`, Math.min(1, 0.15 + p), ""];
+  if (kind === "push_right") return [`translateX(${-(1 - p) * D.width * 0.45}px)`, Math.min(1, 0.15 + p), ""];
+  if (kind === "wipe") return ["", 1, `inset(0 ${(1 - p) * 100}% 0 0)`];
+  const k = 1 + 0.35 * (1 - p);           // zoom_through: from close up, out to the whole
+  return [`translate(${D.width / 2 * (1 - k)}px, ${D.height / 2 * (1 - k)}px) scale(${k})`, Math.min(1, 0.1 + 1.2 * p), ""];
+}
 let WORLD = null, CAMERA = [];
 function buildCamera() {
   const keep = new Set(["bg", "title", "subtitle", "plan", "fade", "subs"]);
@@ -5916,6 +5939,10 @@ function buildCamera() {
     WORLD.append(frame);
     CAMERA.push({kind: "arrive", at: 0, frame});
   }
+  if (TRANSITION === "wipe") {
+    WIPE_EDGE = el("div", "wipe-edge");
+    stage.insertBefore(WIPE_EDGE, document.getElementById("title"));
+  }
 }
 function cameraOn(rect, q) {      // the transform that brings `rect` q of the way to filling the screen
   const K = Math.min(0.8 * D.width / Math.max(rect.w, 1), 0.7 * D.height / Math.max(rect.h, 1), ZOOM_MAX);
@@ -5925,7 +5952,7 @@ function cameraOn(rect, q) {      // the transform that brings `rect` q of the w
 }
 function seekCamera(t) {
   if (!WORLD) return;
-  let transform = "", opacity = 1;
+  let transform = "", opacity = 1, clip = "";
   for (const c of CAMERA) c.frame.style.opacity = 0;
   const out = CAMERA.find(c => c.kind === "zoom_out"), arrive = CAMERA.find(c => c.kind === "arrive");
   const zin = CAMERA.filter(c => c.kind === "zoom_in" && t >= c.at).pop();
@@ -5943,9 +5970,14 @@ function seekCamera(t) {
     transform = p < 1 ? `translate(${D.width / 2 * (1 - k)}px, ${D.height / 2 * (1 - k)}px) scale(${k})` : "";
     opacity = Math.min(1, 0.2 + p);
     arrive.frame.style.opacity = 1 - p;
+  } else if (TRANSITION) {
+    [transform, opacity, clip] = enterBy(TRANSITION, t);
   }
   WORLD.style.transform = transform;
   WORLD.style.opacity = opacity;
+  WORLD.style.clipPath = clip;
+  if (WIPE_EDGE) { const p = easeInOut(progress(t, 0, TRANSITION_SEC));
+    WIPE_EDGE.style.left = `${p * D.width - 3}px`; WIPE_EDGE.style.opacity = p > 0 && p < 1 ? 1 : 0; }
 }
 window.seek = function (t) {
   const title = TITLE, subtitle = SUBTITLE;
@@ -6108,6 +6140,12 @@ window.seek = function (t) {
     });
   }
   seekCamera(t);
+  if (LAYOUT === "myth_reveal") {     // "En réalité" waits, dim, for its first thing: the reveal
+    const panelB = stage.querySelector('[data-panel="B"]');
+    const firstB = Math.min(...Object.values(E).filter(e => e.panel === 1 && Number.isFinite(e.spawn)).map(e => e.spawn));
+    const k = Number.isFinite(firstB) ? easeInOut(progress(t, firstB - 0.2, 0.6)) : 1;
+    if (panelB) { panelB.style.opacity = 0.35 + 0.65 * k; panelB.style.transform = `scale(${0.97 + 0.03 * k})`; }
+  }
   return footageReady;               // the renderer's evaluate waits for the film's frame (null without one)
 };
 // Layout needs the real size of every box, KaTeX formulas included: wait for the fonts.
@@ -6277,6 +6315,27 @@ COMPARISON_STYLE = ROW_STYLE + """  .comparison-panel { position:absolute; top:2
   .comparison-panel .panel-title { height:56px; line-height:56px; text-align:center; font-size:30px; font-weight:700;
                                    color:var(--muted); border-bottom:2px solid var(--border); }
 """
+# "myth_reveal": the comparison's panels, A the idea people have (red, crossed), B what is true (green, ticked), B
+# dim until its first thing comes in (MYTH in the page script)
+MYTH_STYLE = COMPARISON_STYLE + """  .comparison-panel[data-panel="A"] { border-color:color-mix(in srgb, #DC2626 55%, var(--border));
+                                       background:color-mix(in srgb, #DC2626 6%, var(--card)); }
+  .comparison-panel[data-panel="B"] { border-color:color-mix(in srgb, #16A34A 60%, var(--border));
+                                       background:color-mix(in srgb, #16A34A 6%, var(--card)); }
+  .comparison-panel[data-panel="A"] .panel-title { color:#B91C1C; }
+  .comparison-panel[data-panel="B"] .panel-title { color:#15803D; }
+  .comparison-panel .panel-title::before { display:inline-block; margin-right:14px; font-weight:800; }
+  .comparison-panel[data-panel="A"] .panel-title::before { content:"\\2715"; }
+  .comparison-panel[data-panel="B"] .panel-title::before { content:"\\2713"; }
+"""
+# "focus": one visual alone, large, in a soft spotlight
+FOCUS_STYLE = ROW_STYLE + """  .focus-light { position:absolute; left:50%; top:56%; width:1500px; height:900px; transform:translate(-50%, -50%);
+                 background:radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+                 color-mix(in srgb, var(--accent) 5%, transparent) 45%, transparent 70%); pointer-events:none; }
+  #stage[data-layout="focus"] .icon { width:210px; height:210px; padding:28px; }
+  #stage[data-layout="focus"] .label { font-size:38px; max-width:520px; }
+  #stage[data-layout="focus"] .formula { font-size:3.6rem; padding:30px 52px; }
+"""
+FOCUS_HTML = '<div class="focus-light"></div>'
 COMPARISON_HTML = ('<div class="comparison-panel" data-panel="A"><div class="panel-title">A</div></div>'
                    '<div class="comparison-panel" data-panel="B"><div class="panel-title">B</div></div>')
 ANALOGY_STYLE = ROW_STYLE + """  .fullscreen-svg { position:absolute; left:40px; top:180px; width:calc(100% - 80px); height:876px; }
@@ -6299,7 +6358,10 @@ def layout_page(name, style="", html=""):
 PAGE_CIRCUIT = layout_page("circuit")                                     # the original page
 PAGE_COMPARISON = layout_page("comparison", COMPARISON_STYLE, COMPARISON_HTML)
 PAGE_ANALOGY_FULLSCREEN = layout_page("analogy_fullscreen", ANALOGY_STYLE, ANALOGY_HTML)
-PAGES = {"circuit": PAGE_CIRCUIT, "comparison": PAGE_COMPARISON, "analogy_fullscreen": PAGE_ANALOGY_FULLSCREEN}
+PAGE_MYTH_REVEAL = layout_page("myth_reveal", MYTH_STYLE, COMPARISON_HTML)
+PAGE_FOCUS = layout_page("focus", FOCUS_STYLE, FOCUS_HTML)
+PAGES = {"circuit": PAGE_CIRCUIT, "comparison": PAGE_COMPARISON, "analogy_fullscreen": PAGE_ANALOGY_FULLSCREEN,
+         "myth_reveal": PAGE_MYTH_REVEAL, "focus": PAGE_FOCUS}
 DEFAULT_LAYOUT = "circuit"
 
 
@@ -6599,6 +6661,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     data = page_data(job["scene"]["visual_brief"], job["total"],
                                      scene_field(job["source"], "duration_sec", "duration_seconds"), job["spoken"],
                                      layout, job["scene"].get("panel_titles"), style, number)
+                    data["transition"] = job["scene"].get("transition_in")     # agent004's: the scene's entrance
                     data["arrive"], arrive = arrive, any(isinstance(a, dict) and a.get("action") == "zoom_in"
                                                          for a in job["scene"]["visual_brief"].get("actions") or [])
                     if burn_subtitles:

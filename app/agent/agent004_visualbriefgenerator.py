@@ -81,7 +81,7 @@ SCHEMATIC_MIN = 4
 MAX_FORMULAS = 2          # TEX_FORMULA per scene: equations only, never notes
 MAX_OVER_FOOTAGE = 3      # things drawn over the hook's film (app/render/footage.py)
 FOOTAGE_DOMAINS = ("electronics", "physics_math", "economics")   # routes.json domains whose hook always has a film
-LAYOUT_TEMPLATES = ("circuit", "comparison", "analogy_fullscreen")   # agent010's pages (scene "layout_template")
+LAYOUT_TEMPLATES = ("circuit", "comparison", "analogy_fullscreen", "myth_reveal", "focus")   # agent010's pages (scene "layout_template")
 BRIEFS = TypeAdapter(list[SceneVisualBrief])
 
 # Every component type the render engine draws, with the only port names each one has.
@@ -909,6 +909,12 @@ STRICT RULES:
     "move" stays in its panel.
   * "analogy_fullscreen": one large visual across the screen, annotations over it. Only when the
     scene's narration makes an explicit analogy (château d'eau, péage...).
+  * "myth_reveal": a comparison whose side A (x < 0) is the idea people wrongly have (shown in red,
+    crossed, titled "Idée reçue") and side B (x > 0) what is true (green, ticked, "En réalité"), lit
+    when its first thing appears: spawn A first, B on the words that correct it. Only when the
+    narration corrects a common belief; same rules as "comparison" (something on each side).
+  * "focus": ONE visual alone, large, in a spotlight: a detail looked at closely, a formula that
+    matters, the result. No wires, no circuit part, at most 3 entities. Any scene may use it.
   Vary them as far as the script allows: at most {max_circuit} scenes "circuit"; at least one
   "analogy_fullscreen" when a scene makes an analogy, at least one "comparison" when a scene opposes
   two notions; never the same template in two consecutive scenes. What this script allows, per scene:
@@ -2285,10 +2291,68 @@ def circuit_cap(scene_count):
 
 
 def layout_eligibility(narrations):
-    """{scene_id: [the templates its narration allows]} ("circuit" always first)."""
+    """{scene_id: [the templates its narration allows]} ("circuit" always first, "focus" always last: it needs
+    nothing of the narration, only a brief that fits it, focus_problem)."""
     return {scene_id: ["circuit"] + (["comparison"] if OPPOSITION_WORDS.search(text or "") else [])
                       + (["analogy_fullscreen"] if ANALOGY_WORDS.search(text or "") else [])
+                      + (["myth_reveal"] if MYTH_WORDS.search(text or "") else []) + ["focus"]
             for scene_id, text in narrations.items()}
+
+
+# A narration that corrects a common belief (2026-12-05): the "myth_reveal" page
+MYTH_WORDS = re.compile(r"idée reçue|idées reçues|on croit|on pense souvent|beaucoup pensent|beaucoup croient|\bmythe|"
+                        r"légende urbaine|contrairement à ce qu|en réalité|c.est faux|erreur courante|on entend souvent",
+                        re.IGNORECASE)
+FOCUS_MAX = 3            # entities on a "focus" page
+
+
+def focus_problem(brief):
+    """Why this scene cannot be "focus" (one visual alone, large), or None."""
+    if brief is None:
+        return None
+    if brief.connections or any(entity.type.value in CIRCUIT_PARTS for entity in brief.entities):
+        return "a circuit (wires, circuit parts) needs the \"circuit\" page"
+    if len(brief.entities) > FOCUS_MAX:
+        return f"{len(brief.entities)} entities, a focus shows at most {FOCUS_MAX}"
+    return None
+
+
+PANEL_TEMPLATES = ("comparison", "myth_reveal")
+
+
+TRANSITIONS = ("cut", "fade", "push_left", "push_right", "wipe", "zoom_through")   # agent010's entrances (enterBy)
+
+
+def choose_transitions(order, templates, briefs):
+    """{scene_id: "transition_in"}, by what the scene does (roadmap P1.8; every scene was "fade" until 2026-12-05):
+    the first fades in; a scene the camera brings in (a zoom from the scene before, its own zoom_out) is a cut;
+    a comparison or a myth uncovered left to right (wipe); a focus from close up (zoom_through); the others go
+    on, pushed in from the right, or fade when the scene before was pushed (never the same entrance twice running
+    where another fits)."""
+    chosen, before = {}, None
+    for n, scene_id in enumerate(order):
+        brief = briefs.get(scene_id)
+        acts = lambda b: [a.get("action") for a in (b.actions if b is not None else []) if isinstance(a, dict)]
+        actions, zoomed = acts(brief), n and "zoom_in" in acts(briefs.get(order[n - 1]))
+        template = templates.get(scene_id)
+        if n == 0:
+            kind = "fade"
+        elif zoomed or "zoom_out" in actions:
+            kind = "cut"
+        elif template in PANEL_TEMPLATES:
+            kind = "wipe" if before != "wipe" else "push_left"
+        elif template in ("focus", "analogy_fullscreen"):
+            kind = "zoom_through" if before != "zoom_through" else "fade"
+        else:
+            kind = "push_left" if before != "push_left" else "fade"
+        chosen[scene_id] = before = kind
+    return chosen
+
+
+def fitting(eligible, briefs):
+    """The templates each scene allows once its brief is known: "focus" only where the brief fits it."""
+    return {i: [t for t in options if t != "focus" or (i in briefs and focus_problem(briefs[i]) is None)]
+            for i, options in eligible.items()}
 
 
 # Drawings as wide as the screen: in a comparison's half panel they shrink to half (the waves of 2026-11-05).
@@ -2323,6 +2387,7 @@ def layout_problems(order, templates, eligible, locked) -> list:
             why = ("it has a VOLTMETER_PROBES (only \"circuit\" has the instrument column) or a drawing as wide as the "
                    "screen (a WAVE, a BREADBOARD...: halved in a panel)" if scene_id in locked
                    else "its narration makes no explicit analogy" if template == "analogy_fullscreen"
+                   else "its narration corrects no common belief" if template == "myth_reveal"
                    else "its narration opposes no two notions")
             errors.append(f"scene {scene_id}: {template!r} is not allowed: {why}; allowed: {options[scene_id]}")
     flexible = sum(len(options[i]) > 1 for i in order)
@@ -2332,7 +2397,8 @@ def layout_problems(order, templates, eligible, locked) -> list:
         errors.append(f"{circuits} scenes are \"circuit\", at most {cap}: give an allowed other template to some")
     for template, label in (("analogy_fullscreen", "makes an analogy"), ("comparison", "opposes two notions")):
         possible = [i for i in order if template in options[i]]
-        if possible and not any(templates.get(i) == template for i in order):
+        done = PANEL_TEMPLATES if template == "comparison" else (template,)
+        if possible and not any(templates.get(i) in done for i in order):
             errors.append(f"no scene is {template!r}, though scene(s) {possible} {label}: use it on one of them")
     for a, b in zip(order, order[1:]):
         if templates.get(a) == templates.get(b) and (len(options[a]) > 1 or len(options[b]) > 1):
@@ -2392,9 +2458,12 @@ def empty_panels(briefs, templates) -> list:
     errors = []
     for scene_id, template in templates.items():
         brief = briefs.get(scene_id)
-        problem = comparison_problem(brief) if template == "comparison" and brief is not None else None
+        problem = comparison_problem(brief) if template in PANEL_TEMPLATES and brief is not None else None
         if problem:
-            errors.append(f"scene {scene_id}: \"comparison\" with {problem}")
+            errors.append(f"scene {scene_id}: {template!r} with {problem}")
+        problem = focus_problem(brief) if template == "focus" else None
+        if problem:
+            errors.append(f"scene {scene_id}: \"focus\" with {problem}")
     return errors
 
 
@@ -2404,7 +2473,7 @@ def change_cost(brief, template):
     if template == "circuit":
         return 0
     cost = 2 * len(brief.connections) + sum(entity.type.value in CIRCUIT_PARTS for entity in brief.entities)
-    if template == "comparison":
+    if template in PANEL_TEMPLATES:
         cost += 0 if comparison_problem(brief) is None else 5
     return cost
 
@@ -2427,15 +2496,31 @@ def force_layouts(order, proposed, eligible, locked, briefs):
         if templates[scene_id] not in options[scene_id]:
             put(scene_id, "circuit", "not allowed for this scene" if templates[scene_id] in LAYOUT_TEMPLATES else "missing or unknown")
     for scene_id in order:              # an empty panel or a circuit cut in two: better no comparison
-        problem = comparison_problem(briefs[scene_id]) if templates[scene_id] == "comparison" and scene_id in briefs else None
+        problem = comparison_problem(briefs[scene_id]) if templates[scene_id] in PANEL_TEMPLATES and scene_id in briefs else None
         if problem:
             put(scene_id, "circuit", f"the comparison would show {re.split(r' [(]|:', problem)[0]}")
+        problem = focus_problem(briefs.get(scene_id)) if templates[scene_id] == "focus" else None
+        if problem:
+            put(scene_id, "circuit", f"no focus: {problem}")
     for template in ("analogy_fullscreen", "comparison"):
         possible = [i for i in order if template in options[i]
                     and (template != "comparison" or (i in briefs and comparison_problem(briefs[i]) is None))]
-        if possible and template not in templates.values():
+        done = PANEL_TEMPLATES if template == "comparison" else (template,)
+        if possible and not set(done) & set(templates.values()):
             scene_id = min(possible, key=lambda i: (templates[i] != "circuit", change_cost(briefs[i], template)))
-            put(scene_id, template, f"the script calls for at least one {template!r}")
+            better = "myth_reveal" if template == "comparison" and "myth_reveal" in options[scene_id] else template
+            put(scene_id, better, f"the script calls for at least one {template!r}")
+    # "focus" asks nothing of the narration: a scene that repeats the one before goes to it when its brief fits
+    # (the maths, physics, economics and German runs of 2026-12-05 had every scene on "circuit")
+    for a, b in zip(order, order[1:]):
+        if templates[a] != templates[b]:
+            continue
+        for scene_id in (b, a):
+            before = order[order.index(scene_id) - 1] if order.index(scene_id) else None
+            if ("focus" in options[scene_id] and focus_problem(briefs.get(scene_id)) is None and scene_id in briefs
+                    and (before is None or templates[before] != "focus")):
+                put(scene_id, "focus", "the same template as the scene next to it")
+                break
     return templates, forced
 
 
@@ -2809,7 +2894,7 @@ def scene_footage(scene_id, order, layout):
 def panel_titles(layout, template):
     """The comparison's two panel titles, when the LLM gave them (short text, kept as is)."""
     titles = (layout or {}).get("panel_titles")
-    if template != "comparison" or not isinstance(titles, list) or len(titles) != 2:
+    if template not in PANEL_TEMPLATES or not isinstance(titles, list) or len(titles) != 2:
         return {}
     return {"panel_titles": [str(t)[:40] for t in titles]}
 
@@ -3178,7 +3263,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence = [e for brief in briefs.values()
                      for e in coherence_problems(brief, narrations.get(brief.scene_id, ""), durations.get(brief.scene_id))]
         proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
-        layout = layout_problems(order, proposed, eligible, needs_circuit(briefs)) + empty_panels(briefs, proposed)
+        layout = layout_problems(order, proposed, fitting(eligible, briefs), needs_circuit(briefs)) + empty_panels(briefs, proposed)
         coherence += footage_problems(order, briefs, layouts, footage_expected) + still_scenes(order, briefs, layouts, durations)
         coherence += zoom_problems(order, briefs, narrations, durations) + repeated_drawings(order, briefs)
         coherence += formulas_said(order, briefs, narrations, channel_domain)
@@ -3189,7 +3274,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get
-            templates = force_layouts(order, proposed, eligible, needs_circuit(briefs), briefs)[0]
+            templates = force_layouts(order, proposed, fitting(eligible, briefs), needs_circuit(briefs), briefs)[0]
             titles = {i: panel_titles(layouts.get(i), templates[i]).get("panel_titles") for i in order}
             coherence += measure(order, briefs, templates, titles, durations)
         if best is None or len(coherence) + len(layout) < len(best[3]) + len(best[4]):
@@ -3252,6 +3337,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     order = [s["scene_id"] for s in scenes_for_prompt]
     eligible = layout_eligibility({s["scene_id"]: s["narration_text"] for s in scenes_for_prompt})
     proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
+    eligible = fitting(eligible, briefs)
     templates, forced = force_layouts(order, proposed, eligible, needs_circuit(briefs), briefs)
     layout_report = {"allowed": {i: eligible[i] for i in order}, "proposed": proposed, "final": templates,
                      "forced": forced, "problems_left": layout_problems(order, templates, eligible, needs_circuit(briefs))}
@@ -3262,6 +3348,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         print(f"--- {AGENT}: kept despite (narration coherence, after {MAX_ATTEMPTS} attempts): {problem}",
               file=sys.stderr, flush=True)
 
+    transitions = choose_transitions(order, templates, briefs)
     # One storyboard scene per script scene, in script order.
     storyboard, sync_fixes = {"scenes": []}, []
     for scene in script["scenes"]:
@@ -3274,7 +3361,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             **panel_titles(layouts.get(str(scene["scene_id"])), templates[str(scene["scene_id"])]),
             **scene_footage(str(scene["scene_id"]), order, layouts.get(str(scene["scene_id"]))),
             "aspect_ratio": "16:9",  # YouTube landscape; the only platform enabled at launch
-            "transition_in": "fade",
+            "transition_in": transitions[str(scene["scene_id"])],
             "transition_out": "cut",
         })
     ask_the_question(storyboard, script.get("question"))

@@ -1204,7 +1204,7 @@ def solve_layout(brief, corrections, template="circuit"):
         if item.moved():
             position = to_scene(item.x, item.y)
             side = lambda p: scene_point(p)[0] < 0
-            if template == "comparison" and side(position) != side(before[item.id]):
+            if template in ("comparison", "myth_reveal") and side(position) != side(before[item.id]):
                 corrections.append(f"{where}: layout: {item.id} kept in its panel (the move would cross to the other one)")
                 continue
             item.entity["position"] = position

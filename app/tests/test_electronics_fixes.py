@@ -6,7 +6,9 @@ Check the fixes from the electronics run of 2026-12-05 (« Le transistor bipolai
      it blocks; a lamp lit while its transistor still blocks waits for it; the LLM's own timing kept
   3. a comparison of two circuits (BJT | MOSFET): each stays in its panel (place_schematic laid both across the
      screen), in the layout solver and on the page
-Prints PASS or FAIL per case. Case 3 needs no browser.
+  4. a graph and one BJT circuit side by side (place_bjt is for the whole screen): each in its panel, nothing out
+     of the frame
+Prints PASS or FAIL per case. Case 4 needs Playwright + Chromium (as agent010).
 
   .venv/bin/python app/tests/test_electronics_fixes.py
 """
@@ -17,6 +19,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.agent import agent004_visualbriefgenerator as agent004         # noqa: E402
 from app.agent import agent010_html_renderer as renderer                # noqa: E402
 from app.layout_solver import solve_layout                              # noqa: E402
@@ -120,6 +123,27 @@ def case_panels():
     return report("3. a comparison of two circuits: each in its own panel", problems)
 
 
+def case_bjt_in_panel():
+    """The electronics rerun of 2026-12-05: a graph in panel A, one BJT circuit in panel B: place_bjt laid the circuit
+    for the whole screen (squeezed under both panels), the graph (1 344 px) and "T1 NPN" left the frame."""
+    from test_reactive import open_pages
+    brief = {"scene_id": "4", "text_overlay": {"title": "Amplifier ou commuter", "subtitle": "Bloqué ou saturé"}, "entities": [
+        part("g", "AXES_GRAPH", -3.8, 0, x_range=[0, 5, 1], y_range=[0, 100, 20], x_label="Commande", y_label="Courant (mA)"),
+        part("rail1", "SUPPLY_RAIL", 1.2, 1.5, label="+6 V"), part("sw", "SWITCH", 1.8, 0, label="Commande", closed=False),
+        part("rb", "RESISTOR", 3.2, 0, label="R1 1 kΩ"), part("q", "BJT", 4.6, 0, polarity="npn", mode="blocked", label="T1 NPN"),
+        part("lamp", "LAMP", 4.9, 1.8, label="Charge"), part("rail2", "SUPPLY_RAIL", 4.9, 3, label="+6 V"),
+        part("gnd", "CHASSIS_MASS", 4.9, -1.8, label="0 V")],
+        "connections": [wire("rail1", "terminal", "sw", "in"), wire("sw", "out", "rb", "left"), wire("rb", "right", "q", "base"),
+                        wire("rail2", "terminal", "lamp", "left_terminal"), wire("lamp", "right_terminal", "q", "collector"),
+                        wire("q", "emitter", "gnd", "terminal")], "actions": []}
+    solve_layout(brief, [], "comparison")
+    data = renderer.page_data(brief, 8, 8, layout="comparison")
+    problems = [f"{d['id']} drawn in panel A" for d in data["entities"] if d["id"] != "g" and d.get("xy") and d["xy"][0] < renderer.WIDTH / 2]
+    found = open_pages({"p": data}, "() => { window.seek(4); return window.layoutConflicts || []; }")["p"]
+    problems += [c for c in found if "leaves the frame" in c or "title zone" in c]
+    return report("4. a graph and a BJT circuit side by side: each in its panel, nothing out of the frame", problems)
+
+
 if __name__ == "__main__":
-    results = [case_flows(), case_lamps(), case_panels()]
+    results = [case_flows(), case_lamps(), case_panels(), case_bjt_in_panel()]
     sys.exit(0 if all(results) else 1)

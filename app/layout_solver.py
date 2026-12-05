@@ -1162,10 +1162,12 @@ def solve_layout(brief, corrections, template="circuit"):
     where = f"scene {brief['scene_id']}"
     with_program(brief)
     split_rails(brief)
-    designed = place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief)   # laid out as on paper: they stay as they are
-    # a panel page keeps each circuit in its panel: place_schematic's columns span the whole screen (the
-    # electronics run of 2026-12-05: a BJT and a MOSFET circuit, one per panel, each laid across both)
-    if not designed and template not in ("comparison", "myth_reveal"):
+    # a panel page keeps each circuit in its panel: the layouts "as on paper" (place_bjt, place_schematic...) are
+    # drawn for the whole screen (the electronics runs of 2026-12-05: a BJT and a MOSFET circuit, one per panel,
+    # each laid across both; a BJT circuit in panel B squeezed under both)
+    panel = template in ("comparison", "myth_reveal")
+    designed = None if panel else (place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief))   # laid out as on paper: they stay as they are
+    if not designed and not panel:
         place_schematic(brief)
     for part in orient_parts(brief):
         corrections.append(f"{where}: layout: {part} turned round (its left lead went to the right)")

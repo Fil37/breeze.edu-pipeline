@@ -1326,8 +1326,9 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
               style=None, scene_number=1):
     with_program(brief)
     split_rails(brief)
-    laid_out = place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief)    # laid out as on paper: spreadOut leaves them as they are
-    if not laid_out and layout not in ("comparison", "myth_reveal"):   # a panel page: each circuit stays in its panel (layout_solver)
+    panel = layout in ("comparison", "myth_reveal")      # a panel page: each circuit stays in its panel (layout_solver)
+    laid_out = None if panel else (place_opamp(brief) or place_bjt(brief) or place_bench(brief) or place_divider(brief))    # laid out as on paper: spreadOut leaves them as they are
+    if not laid_out and not panel:
         place_schematic(brief)
     orient_parts(brief)
     compact_oscillators(brief)
@@ -1768,7 +1769,11 @@ const graphCount = D.entities.filter(e => e.type === "AXES_GRAPH" || ownAxes(e))
 const besideGraph = D.entities.filter(e => !["AXES_GRAPH", "CURVE_PLOT", "VECTOR_ARROW", "ARROW_ANNOTATION"].includes(e.type)
                                            && !e.instrument && !(e.initial || {}).anchor).length;
 const GRAPH_SHARE = besideGraph >= 3 ? [0.48, 0.42] : besideGraph ? [0.55, 0.48] : [0.7, 0.6];
-const GRAPH_W = Math.round(D.width * GRAPH_SHARE[0] / Math.max(1, graphCount)), GRAPH_H = Math.round(D.height * GRAPH_SHARE[1]), PAD = 70;
+// in a panel (comparison, myth_reveal) a graph is at most the panel's width, less its labels (the electronics run
+// of 2026-12-05: 1 344 px of graph in an 860 px panel left the frame)
+const IN_PANEL = D.layout === "comparison" || D.layout === "myth_reveal";
+const GRAPH_W = Math.round(Math.min(D.width * GRAPH_SHARE[0] / Math.max(1, graphCount), IN_PANEL ? D.width / 2 - 260 : Infinity)),
+      GRAPH_H = Math.round(D.height * GRAPH_SHARE[1] * (IN_PANEL ? 0.85 : 1)), PAD = 70;
 const NUMBER_LINE_H = 2 * PAD + 60;   // a number line's height: its line, ticks and numbers, the dots' labels
 function buildAxes(g, holder) {
   if (g.line) return buildNumberLine(g, holder);
@@ -4922,7 +4927,12 @@ function place(e, x, y) {
     : FULL ? [40, D.width - 40] : [0, MAIN_RIGHT];
   // Under the titles (and a comparison's row and panel titles) while it fits; taller than the room, centred.
   const lowest = FLOOR - h / 2 - 20;
-  e.data.xy = [clamp(x, left + w / 2 + 20, right - w / 2 - 20), clamp(y, top <= lowest ? top : Math.min(top, FLOOR / 2), lowest)];
+  // a label set beside the part (an upright transistor's "T1 NPN") stays in the room too (the electronics run of
+  // 2026-12-05: cut by the frame at the right of a panel)
+  const label = e.box.querySelector(".pop.aside > .label"), aside = label ? label.offsetWidth + 14 : 0;
+  const flip = label && label.parentElement.classList.contains("flip");
+  const lo = left + w / 2 + 20 + (flip ? aside : 0), hi = right - w / 2 - 20 - (flip ? 0 : aside);
+  e.data.xy = [lo <= hi ? clamp(x, lo, hi) : (lo + hi) / 2, clamp(y, top <= lowest ? top : Math.min(top, FLOOR / 2), lowest)];
   e.box.style.left = e.data.xy[0] + "px"; e.box.style.top = e.data.xy[1] + "px";
 }
 function layoutZones() {           // outside "circuit": where the diagram starts, under the titles and the row

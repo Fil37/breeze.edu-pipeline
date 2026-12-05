@@ -256,6 +256,11 @@ STATES = {
                                   '"toggle": "CLK"}, {"name": "S", "gate": "and" | "or" | "xor" | "nand" | "nor" | "not", '
                                   '"inputs": ["A", "B"]}]} (1 to 6 signals, each from earlier ones; the flip-flops take D '
                                   'on the rising edge, worked out exactly)',
+    ComponentType.PART_3D: '{"turn": true} it turns round on itself, {"view": k} seen from another side (30° a step); '
+                           'initial_state {"part": one of resistor, led, diode, capacitor-ceramic, capacitor-electrolytic, '
+                           'transistor-to92, transistor-to220, ic-dip8 (an NE555, an AOP), ic-dip14, pushbutton, crystal, '
+                           'buzzer, potentiometer, inductor, pin-header; "label": "Le NE555"} (a real part in 3D, as it '
+                           'is in the hand: to show what a component looks like before its symbol)',
     ComponentType.SPECTRUM: '{"step": n} the first n harmonics in (their bars, and the signal rebuilt from them over the '
                             'real one; else one after the other on their own); initial_state {"wave": "square" | '
                             '"triangle" | "sawtooth" | "sine", "frequency": 1000, "amplitude": 1, "harmonics": 9} or '

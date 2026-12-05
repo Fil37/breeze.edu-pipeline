@@ -113,6 +113,7 @@ class ComponentType(str, Enum):
     BODE_PLOT = "BODE_PLOT"                  # a filter's gain (dB) and phase against frequency (log axis)
     TIMING_DIAGRAM = "TIMING_DIAGRAM"        # logic signals step by step: clocks, bits, flip-flops, gates
     SPECTRUM = "SPECTRUM"                    # a periodic signal's harmonics (Fourier), the signal rebuilt from them
+    PART_3D = "PART_3D"                      # a real part in 3D (KiCad models pre-rendered: app/render/kicad3d.py)
     # Instruments: drawn as a device beside the diagram, never wired; they act through actions
     VOLTMETER_PROBES = "VOLTMETER_PROBES"    # digital multimeter + red/black probes ("measure")
     OHMMETER = "OHMMETER"                    # the same multimeter in Ω / continuity (its own small source, the circuit
@@ -207,6 +208,7 @@ COMPONENT_PORTS = {
     ComponentType.BODE_PLOT: (),
     ComponentType.TIMING_DIAGRAM: (),
     ComponentType.SPECTRUM: (),
+    ComponentType.PART_3D: (),
     ComponentType.OHMMETER: (),
     ComponentType.CAPACITOR: ("left", "right"),
     ComponentType.INDUCTOR: ("left", "right"),
@@ -763,6 +765,13 @@ def simple_piece_problem(kind, state):
         if state.get("label") is not None and not (isinstance(state["label"], str) and len(state["label"]) <= 40):
             return 'REAL_PART "label": a short French caption, 40 characters at most'
         return None
+    if kind == "PART_3D":
+        from app.render.kicad3d import PARTS
+        if state.get("part") not in PARTS:
+            return f'PART_3D "part" one of {list(PARTS)}, got {state.get("part")!r}'[:300]
+        if state.get("label") is not None and not (isinstance(state["label"], str) and len(state["label"]) <= 40):
+            return 'PART_3D "label": a short French caption, 40 characters at most'
+        return None
     if kind in SIGNAL_CHECKS:                # app/signals.py: the instruments and the signals worked out exactly
         from app import signals
         return getattr(signals, SIGNAL_CHECKS[kind])(state)
@@ -841,7 +850,8 @@ SIGNAL_CHECKS = {"FUNCTION_GENERATOR": "generator_problem", "OSCILLOSCOPE": "sco
                  "TIMING_DIAGRAM": "timing_problem", "SPECTRUM": "spectrum_problem"}
 SIMPLE_PIECES = ("TIMELINE", "FRACTION_BAR", "PIE_CHART", "UNIT_CONVERTER", "TREE", "SET_DIAGRAM", "GAME_MATRIX", "BAR_CHART",
                  "EQUATION_STEPS", "POWER_SUPPLY", "SENTENCE", "REAL_PART", "CARD_SCENE", "LANDSCAPE",
-                 "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM", "SPECTRUM")
+                 "FUNCTION_GENERATOR", "OSCILLOSCOPE", "BODE_PLOT", "TIMING_DIAGRAM", "SPECTRUM",
+                 "PART_3D")
 
 
 # CHAIN: steps or causes in boxes, each with an arrow to the next. initial_state {"steps": ["Taux en

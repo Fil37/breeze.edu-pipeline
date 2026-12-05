@@ -656,4 +656,7 @@ P0.1 (chevauchements bloquants : l'électronique en a 7), P1.7 (caméra).
   apériodique), énergie ½ C U² ; `BODE_PLOT` calculé à partir de R, C (ou R, L, C : f0 et Q).
 - `OHMMETER` : type public, lu comme le multimètre en Ω / continuité (mesure exacte entre deux broches, circuit hors
   tension, bip sous 30 Ω, déjà en place).
-- Reste : pièces 3D KiCad (le renderer est en 2D ; il faudrait un moteur 3D ou un rendu préalable en images).
+- **Pièces 3D KiCad** (`PART_3D`) : 15 modèles VRML de kicad-packages3D (résistance, LED, diode, condensateurs,
+  TO-92, TO-220, DIP-8, DIP-14, bouton, quartz, buzzer, potentiomètre, bobine, barrette) pré-rendus par
+  `app/render/kicad3d.py` (z-buffer numpy, ombrage lissé, reflets, ombre douce) en 12 vues ; la pièce peut tourner
+  sur elle-même (`{"turn": true}`). Crédit KiCad CC BY-SA 4.0 dans la description. Test : `app/tests/test_kicad3d.py`.

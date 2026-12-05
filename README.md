@@ -152,6 +152,10 @@ the scope (pseudo-period, Q, overshoot), OHMMETER (the multimeter in Ω), NE555 
 A generator and a scope with a filter between are laid out as a bench (`layout_solver.place_bench`).
 Check: `python app/tests/test_signals.py`.
 
+**Parts in 3D** (2026-12-05): PART_3D shows a real part from KiCad's 3D models (CC BY-SA 4.0), pre-rendered once
+by `app/render/kicad3d.py` (no Blender needed) into 12 views around it; `{"turn": true}` turns it round. Render
+again: `python app/render/kicad3d.py`. Check: `python app/tests/test_kicad3d.py`.
+
 Run a single agent on one channel (it reads the previous agent's file from `app/instance/<channel>/`):
 
 ```bash

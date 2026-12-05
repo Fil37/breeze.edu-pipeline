@@ -65,6 +65,7 @@ from app import provenance
 from app.render.quality import visual_quality
 from app.render import schematic_symbols
 from app import signals
+from app.render import kicad3d
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
@@ -548,6 +549,9 @@ def simple_data(kind, state, generators=None):
         out.update(signals.scope_data(state, generators or {}), on=state.get("on") is not False)
     elif kind == "BODE_PLOT":
         out.update(signals.bode_data(state, width, height))
+    elif kind == "PART_3D":                         # its pre-rendered views (app/render/kicad3d.py), its name
+        # its name written under it when it has no label of its own (a label is written by the page, as for any piece)
+        out.update(kicad3d.page_image(state["part"]), name="" if state.get("label") else kicad3d.PARTS[state["part"]][0])
     elif kind == "SPECTRUM":                        # its harmonics (Fourier series, exact) and the partial sums
         out.update(signals.spectrum_data(state, generators or {}))
     elif kind == "TIMING_DIAGRAM":
@@ -2853,6 +2857,14 @@ function buildSimple(ent) {
     p.markG = sv("circle", {r: 9, fill: "#10B981"}, p.mark); p.markP = z.phase_shown ? sv("circle", {r: 9, fill: "#10B981"}, p.mark) : null;
     p.markT = txt(p.mark, 0, 0, "", "start", "note"); p.markT.style.fill = "#10B981";
     p.X = X; p.GY = GY; p.PY = PY; p.R = R;
+  } else if (z.kind === "PART_3D") {
+    // a real part in 3D: one strip of z.turn views going round it (KiCad's model, rendered by app/render/kicad3d.py);
+    // a nested <svg> shows one view at a time (its viewBox moved along the strip)
+    const [fw, fh] = z.frame, w = Math.min(z.width - 40, fw * 1.25), h = w * fh / fw;
+    p.view = sv("svg", {x: (z.width - w) / 2, y: 0, width: w, height: h, viewBox: `0 0 ${fw} ${fh}`}, s);
+    sv("image", {href: z.image, x: 0, y: 0, width: fw * z.turn, height: fh}, p.view);
+    p.fw = fw; p.fh = fh;
+    if (z.name) txt(s, z.width / 2, h + 44, z.name, "middle");
   } else if (z.kind === "SPECTRUM") {
     // a periodic signal and its harmonics (app/signals.py spectrum_data): on top the signal (grey) and the sum of the
     // harmonics in so far (accent), under it one bar per harmonic, its amplitude written; {"step": n} the first n
@@ -3171,6 +3183,12 @@ function seekSimple(e, t) {
       p.markT.textContent = `${siFr(f, "Hz")} : ${frenchNumber(G, 1)} dB${p.markP ? `, ${frenchNumber(P, 0)}°` : ""}`;
       p.mark.setAttribute("opacity", 1);
     } else p.mark.setAttribute("opacity", 0);
+  } else if (z.kind === "PART_3D") {
+    // {"turn": true} it turns round (5 views a second), {"view": k} it shows view k (30° each); else view 0
+    const turnAt = stateTime(e, "turn"), stop = lastState(e, t, "turn") === false, view = lastState(e, t, "view");
+    const k = turnAt !== null && !stop && t >= turnAt ? Math.floor((t - turnAt) * 5) % z.turn
+            : Number.isInteger(view) ? ((view % z.turn) + z.turn) % z.turn : 0;
+    p.view.setAttribute("viewBox", `${k * p.fw} 0 ${p.fw} ${p.fh}`);
   } else if (z.kind === "SPECTRUM") {
     const ks = p.bars.map((g, i) => ease(inTurn(e, "step", i), 0.5));
     p.bars.forEach((g, i) => g.setAttribute("opacity", ks[i]));

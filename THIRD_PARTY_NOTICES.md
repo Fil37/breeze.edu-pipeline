@@ -225,3 +225,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 - Source: https://github.com/basverdoes/ElectricalSymbolLibrary (`src/symbols/analog-iec/transducers`: piezo, loudspeaker)
 - Where: `app/assets/schematic/esl/` (as they are), turned and recoloured in `symbols.json`
 - License: CC0 1.0 Universal (public domain) for the symbols.
+
+## KiCad 3D models (pre-rendered parts)
+
+- Source: https://github.com/KiCad/kicad-packages3D (15 VRML models, the list in `app/render/kicad3d.py`, `PARTS`),
+  copied 2026-12-05 into `app/assets/kicad3d/models/` (renamed by part)
+- Rendered by `app/render/kicad3d.py` into `app/assets/kicad3d/<part>.png` (12 views around each part)
+- License: Creative Commons Attribution-ShareAlike 4.0 International with KiCad's design exception, text in
+  `app/assets/kicad3d/LICENSE.md`. A video that shows one (PART_3D) credits KiCad and is offered under CC BY-SA 4.0 (agent007).

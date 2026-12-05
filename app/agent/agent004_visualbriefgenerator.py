@@ -2337,6 +2337,8 @@ def focus_problem(brief):
         return None
     if brief.connections or any(entity.type.value in CIRCUIT_PARTS for entity in brief.entities):
         return "a circuit (wires, circuit parts) needs the \"circuit\" page"
+    if any(entity.type == ComponentType.VOLTMETER_PROBES for entity in brief.entities):
+        return "an instrument is drawn only in the \"circuit\" page's column"
     if len(brief.entities) > FOCUS_MAX:
         return f"{len(brief.entities)} entities, a focus shows at most {FOCUS_MAX}"
     return None
@@ -2397,7 +2399,12 @@ def needs_circuit(briefs):
 
 
 def layout_options(scene_id, eligible, locked):
-    return ["circuit"] if scene_id in locked else eligible[scene_id]
+    """A locked scene (needs_circuit) keeps "focus" where the script allows it: a focus is one panel as wide as
+    the screen, so a sentence or a wide drawing is not halved there (the German run of 2026-12-05 was all
+    "circuit": every scene had a SENTENCE); an instrument is refused by focus_problem."""
+    if scene_id in locked:
+        return ["circuit"] + (["focus"] if "focus" in eligible[scene_id] else [])
+    return eligible[scene_id]
 
 
 def layout_problems(order, templates, eligible, locked) -> list:

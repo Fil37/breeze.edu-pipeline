@@ -44,6 +44,15 @@ def myth(scene_id="1"):
                         {"at": 2.0, "action": "spawn", "target": "heat", "cue": "en réalité"}]}
 
 
+def sentence(scene_id):
+    return {"scene_id": scene_id, "text_overlay": {"title": "La phrase"}, "connections": [],
+            "entities": [{"id": "s", "type": "SENTENCE", "position": "CENTER", "initial_state": {
+                "words": [{"text": "Heute", "role": "other"}, {"text": "habe", "role": "verb"}, {"text": "ich", "role": "subject"},
+                          {"text": "keine", "role": "other"}, {"text": "Zeit", "role": "object"}, {"text": ".", "role": "punct"}],
+                "translation": "Aujourd'hui, je n'ai pas le temps."}}],
+            "actions": [{"at": 0.5, "action": "spawn", "target": "s", "cue": "heute"}]}
+
+
 def circuit(scene_id):
     return {"scene_id": scene_id, "text_overlay": {"title": "Le circuit"},
             "entities": [{"id": "bat", "type": "BATTERY", "position": "LEFT", "initial_state": {"label": "Pile"}},
@@ -75,6 +84,11 @@ def case_agent004():
         "position": [0, 0, 0], "initial_state": {"brackets": [[0, 0], [10000, 11]], "income": 30000}}], "actions": []})
     if agent004.icons_only(tax, "Sur 30 000 euros, le taux moyen est de 7 %"):
         problems.append("a TAX_BRACKETS scene called icons only")
+    words = {i: SceneVisualBrief.model_validate(sentence(i)) for i in ("1", "2", "3")}     # the German run of 2026-12-05
+    kept = agent004.force_layouts(list(words), {i: "circuit" for i in words}, agent004.fitting(agent004.layout_eligibility(
+        {i: "Heute habe ich keine Zeit." for i in words}), words), agent004.needs_circuit(words), words)[0]
+    if "focus" not in kept.values():
+        problems.append(f"sentences never in focus: {kept}")
     transitions = agent004.choose_transitions(order, templates, briefs)
     if len(set(transitions.values())) < 3 or transitions["1"] != "fade" or any(
             transitions[a] == transitions[b] for a, b in zip(order, order[1:])):
@@ -94,7 +108,8 @@ def data_for(brief, layout, transition=None):
 def case_pages():
     problems = []
     from test_reactive import open_pages
-    pages = {"myth": data_for(myth(), "myth_reveal"), "focus": data_for(formula("1", "\\Delta E = m c^2"), "focus")}
+    pages = {"myth": data_for(myth(), "myth_reveal"), "focus": data_for(formula("1", "\\Delta E = m c^2"), "focus"),
+             "sentence": data_for(sentence("1"), "focus")}
     for kind in ("push_left", "wipe", "zoom_through", "fade"):
         pages[kind] = data_for(formula("1"), "circuit", kind)
     found = open_pages(pages, """() => {
@@ -108,7 +123,7 @@ def case_pages():
     myth_page = found["myth"]
     if myth_page["titles"] != ["Idée reçue", "En réalité"] or not float(myth_page["dimB"]) < 0.5 or float(myth_page["litB"]) != 1:
         problems.append(f"myth_reveal: {myth_page}")
-    for name in ("myth", "focus"):
+    for name in ("myth", "focus", "sentence"):
         if found[name]["conflicts"]:
             problems.append(f"{name}: conflicts {found[name]['conflicts']}")
     for kind in ("push_left", "wipe", "zoom_through", "fade"):
@@ -121,7 +136,7 @@ def case_pages():
         browser = playwright.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": renderer.WIDTH, "height": renderer.HEIGHT})
-            for name, at in (("myth", 1.0), ("myth", 3.5), ("focus", 2.0), ("wipe", 0.35)):
+            for name, at in (("myth", 1.0), ("myth", 3.5), ("focus", 2.0), ("sentence", 2.0), ("wipe", 0.35)):
                 path = os.path.join(folder, name + ".html")
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(renderer.build_page(pages[name]))

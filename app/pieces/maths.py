@@ -219,12 +219,35 @@ def complex_draw(state, width, height):
     base.text(*P(0.72, -0.86), "|z| = 1", size=18, c="muted")
     side_x = box[2] + 50
 
+    placed = []                    # the tips' labels so far (x0, y0, x1, y1): never two over each other
+    arrows = []                    # the arrows so far, as points along them: no label over one
+
     def vector(layer, c, colour, name, label=True):
+        """The arrow to c and its label beside the tip: the first place, of eight around it, that covers no
+        earlier label nor the column of text on the right (the maths run of 2026-12-05: z = 1 and z·w = w
+        wrote "z·w" over "w", and over "arg z")."""
         layer.line(*P(0, 0), *P(c.real, c.imag), c=colour, w=5, arrow=True, draw=True)
         x, y = P(c.real, c.imag)
         layer.circle(x, y, 7, fill=colour, c="card", w=2)
-        if label:
-            layer.text(x + (14 if c.real >= 0 else -14), y - 14, f"{name} = {cfmt(c)}", size=24, c=colour, anchor="start" if c.real >= 0 else "end", bold=True)
+        (ox, oy) = P(0, 0)
+        arrows.extend((ox + (x - ox) * k / 40, oy + (y - oy) * k / 40) for k in range(41))
+        if not label:
+            return
+        text = label if isinstance(label, str) else f"{name} = {cfmt(c)}"
+        w, h = len(text) * 24 * 0.56, 26
+        candidates = []
+        for dy in (-14, 34, -48, 68):
+            for right in ((True, False) if c.real >= 0 else (False, True)):
+                x0 = x + 14 if right else x - 14 - w
+                candidates.append((x0, y + dy - h + 6, right))
+        def free(box):
+            x0, y0, x1, y1 = box
+            return x1 <= side_x - 12 and x0 >= 4 and y0 >= 4 and not any(
+                x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in placed) and not any(
+                x0 - 4 < px < x1 + 4 and y0 - 4 < py < y1 + 4 for px, py in arrows)
+        x0, top, right = next(((x0, top, r) for x0, top, r in candidates if free((x0, top, x0 + w, top + h))), candidates[0])
+        placed.append((x0, top, x0 + w, top + h))
+        layer.text(x0 + (0 if right else w), top + h - 6, text, size=24, c=colour, anchor="start" if right else "end", bold=True)
     first = D.layer()
     vector(first, z, BLUE, "z")
     first.path(_arc(P, (0, 0), reach * 0.18, 0, cmath.phase(z) % (2 * math.pi) or 1e-6), c=BLUE, w=3)
@@ -240,7 +263,7 @@ def complex_draw(state, width, height):
         turn = (a1 - a0) % (2 * math.pi) if cmath.phase(w) >= 0 else -((a0 - a1) % (2 * math.pi))
         arc = [P(abs(z) * 0.55 * math.cos(a0 + turn * i / 30), abs(z) * 0.55 * math.sin(a0 + turn * i / 30)) for i in range(31)]
         third.path(arc, c=PURPLE, w=3, dash=True, arrow=True, draw=False)
-        vector(third, r, PURPLE, "z·w")
+        vector(third, r, PURPLE, "z·w", label="z·w = w" if abs(r - w) < 1e-9 else True)
         third.text(side_x, 290, f"w = {cfmt(w)} : |w| = {fr(abs(w), 4)}, arg w = {fr(math.degrees(cmath.phase(w)), 4)}°", size=22, c=ORANGE, anchor="start")
         third.text(side_x, 336, f"z·w = {cfmt(r)}", size=28, c=PURPLE, anchor="start", bold=True)
         third.text(side_x, 376, "Multiplier : tourner de arg w,", size=22, c="text", anchor="start")

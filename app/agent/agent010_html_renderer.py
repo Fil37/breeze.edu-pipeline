@@ -1466,6 +1466,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
   #bg svg { position:absolute; left:0; top:0; overflow:visible; }
   #title { position:absolute; top:46px; width:100%; text-align:center; font-size:64px; font-weight:800; letter-spacing:-1px;
            color:var(--text); }
+  #title.clear-progress { padding:0 var(--progress-room); box-sizing:border-box; }
   #title.glow { text-shadow:0 0 28px color-mix(in srgb, var(--accent) 45%, transparent); }
   #title.display { font-family:"Space Grotesk", "Inter", "DejaVu Sans", sans-serif; font-weight:700; }
   #title .word { display:inline-block; white-space:pre; }
@@ -2582,8 +2583,19 @@ function buildLayers(ent, z, s, p) {
     p.layers.push(layer);
   });
 }
+// When layer i comes in: a set_state that jumps several steps at once ({"step": 1} then {"step": 6}, the physics
+// run of 2026-12-05) shows the layers between one after the other, LAYER_JUMP s apart, not all at once.
+const LAYER_JUMP = 0.45;
+function layerAt(e, i) {
+  const at = inTurn(e, "step", i);
+  if (!isFinite(at)) return at;
+  const given = e.states.filter(s => s.at >= 0 && s.state && Number.isInteger(s.state.step)).sort((a, b) => a.at - b.at);
+  const k = given.findIndex(s => s.state.step > i);
+  const from = k > 0 ? Math.max(given[k - 1].state.step, 0) : 0;     // the layers already in before that set_state
+  return at + Math.max(0, i - from) * LAYER_JUMP;
+}
 function seekLayers(e, t, z, p, ease) {
-  const ks = p.layers.map((L, i) => ease(inTurn(e, "step", i)));
+  const ks = p.layers.map((L, i) => ease(layerAt(e, i)));
   p.layers.forEach((L, i) => {
     const faded = Number.isInteger(L.fade_after) && ks[L.fade_after] !== undefined ? ks[L.fade_after] : 0;
     L.g.setAttribute("opacity", ks[i] * (1 - (L.hide ? 1 : 0.72) * faded));
@@ -2591,16 +2603,16 @@ function seekLayers(e, t, z, p, ease) {
   for (const d of p.draws) {
     if (d.len === undefined) d.len = d.node.getTotalLength ? d.node.getTotalLength() : 0;
     if (d.flow) { d.node.setAttribute("stroke-dashoffset", -((t * d.flow) % 26)); continue; }
-    const k = easeInOut(ease(inTurn(e, "step", d.layer), 0.9));
+    const k = easeInOut(ease(layerAt(e, d.layer), 0.9));
     d.node.setAttribute("stroke-dasharray", `${d.len} ${d.len}`);
     d.node.setAttribute("stroke-dashoffset", d.len * (1 - k));
   }
   for (const sl of p.slides) {
-    const k = easeInOut(ease(inTurn(e, "step", sl.layer), 0.9));
+    const k = easeInOut(ease(layerAt(e, sl.layer), 0.9));
     sl.node.setAttribute("transform", k < 1 ? `translate(${sl.from[0] * (1 - k)} ${sl.from[1] * (1 - k)})` : "");
   }
   for (const m of p.morphs) {          // from its first shape to its second, over 1.4 s once its layer is in
-    const k = easeInOut(ease(inTurn(e, "step", m.layer) + 0.3, 1.4));
+    const k = easeInOut(ease(layerAt(e, m.layer) + 0.3, 1.4));
     m.node.setAttribute("d", m.it.a.map((q, j) => `${j ? "L" : "M"}${(q[0] + (m.it.b[j][0] - q[0]) * k).toFixed(1)} ${(q[1] + (m.it.b[j][1] - q[1]) * k).toFixed(1)}`).join(" ") + (m.it.close ? " Z" : ""));
   }
   const bounce = (v, L) => { const m = ((v % (2 * L)) + 2 * L) % (2 * L); return m > L ? 2 * L - m : m; };
@@ -4417,6 +4429,11 @@ function oneLine(node, smallest) {
   const lines = () => node.getBoundingClientRect().height / (parseFloat(getComputedStyle(node).lineHeight) || size * 1.2);
   while (node.textContent.trim() && lines() > 1.5 && size > smallest) { size -= 2; node.style.fontSize = `${size}px`; }
 }
+// the progress, top right, keeps its room on both sides of the title (centred): a long title ran into « 02 / 05 »
+// (the maths run of 2026-12-05)
+if (D.progress && D.progress.total > 0) {        // a class: body.portrait's own padding still wins on a phone
+  TITLE.style.setProperty("--progress-room", `${40 + 32 * D.progress.total + 24}px`); TITLE.classList.add("clear-progress");
+}
 oneLine(TITLE, 40); oneLine(SUBTITLE, 22);
 // The plan: one row per chapter, PLAN_PAGE rows a page; the next page takes the place of the last one
 // when its first chapter is named (ten chapters no longer run over the titles).
@@ -4649,7 +4666,9 @@ function decimalsOf(v) { const s = String(v), i = s.indexOf("."); return i < 0 |
 for (const ev of D.events) {
   const e = E[ev.target];
   if (ev.action === "spawn" && e && e.spawn === null) e.spawn = ev.at;
-  if (ev.action === "fade_out" && e) e.out = ev.at;
+  // a fade_out before the thing's spawn meant "hidden until then" (the maths run of 2026-12-05: a plane faded out
+  // at 0 s and spawned at 11.7 s never came): only a fade_out after it takes the thing away
+  if (ev.action === "fade_out" && e && !D.events.some(s => s.action === "spawn" && s.target === ev.target && s.at > ev.at)) e.out = ev.at;
   if (ev.action === "set_state" && e) {
     const {values, ...rest} = ev.state && typeof ev.state === "object" ? ev.state : {};   // LOGIC_CIRCUIT's {"values": {"b": 1}} as {"b": 1}
     e.states.push({at: ev.at, state: values && typeof values === "object" && e.data.logic ? {...rest, ...values} : ev.state});
@@ -5037,6 +5056,19 @@ function shrink(e, k) {
   const inner = e.shape.firstElementChild, scale = (parseFloat(inner.style.scale) || 1) * k;
   inner.style.scale = String(scale);
   Object.assign(e.shape.style, {width: `${inner.offsetWidth * scale}px`, height: `${inner.offsetHeight * scale}px`});
+}
+// A formula wider than its card (a panel narrows the card, the maths run of 2026-12-05: « 30° + 20° = 5( »): the
+// formula's type shrinks until it fits, never cut.
+function fitFormulas() {
+  for (const e of Object.values(E)) {
+    if (e.data.type !== "TEX_FORMULA" || !e.shape) continue;
+    const k = e.shape.querySelector(".katex");
+    if (!k) continue;
+    const css = getComputedStyle(e.shape);
+    const room = e.shape.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const need = k.scrollWidth;
+    if (room > 0 && need > room + 1) k.style.fontSize = `${(1.21 * room / need).toFixed(3)}em`;
+  }
 }
 function shrinkToFit() {
   const boxed = Object.values(E).filter(e => e.box && !e.inSide && !e.data.annotation && !e.data.placed && !e.data.rides
@@ -6422,7 +6454,7 @@ function portraitLayout() {
   window.portraitScale = k;
 }
 document.fonts.ready.then(() => {
-  locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); portraitSide(); anchorVectors(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
+  locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
   window.layoutConflicts = [...layoutConflicts(), ...wireProblems(), ...cutTexts()];
   buildCamera();
   portraitLayout();
@@ -6637,6 +6669,30 @@ def once_zoomed(brief, zoomed_in):
     return zoomed_in
 
 
+REVEAL_SEEN = 1.8      # s a worked-out piece's last step stays on screen before the scene ends
+REVEAL_MAX = 1.6       # s of picture added for that, at most
+LAYER_JUMP_SEC = 0.45  # the page's LAYER_JUMP: the layers of a jump come one after the other
+
+
+def reveal_hold(brief, voice, planned, spoken):
+    """Seconds of picture to add after the voice so that a worked-out piece's last step is seen (the physics run
+    of 2026-12-05: the lens' rays came 1.2 s before the cut, the economics one's brackets 1.5 s): 0 when it comes
+    early enough."""
+    from app.pieces import DRAWN
+    drawn = {e.get("id") for e in brief.get("entities") or [] if e.get("type") in DRAWN}
+    if not drawn:
+        return 0.0
+    shown, last = {}, 0.0
+    for event in timeline(brief, voice + TAIL_PAUSE, planned, spoken):
+        state = event.get("state")
+        if event.get("action") == "set_state" and event.get("target") in drawn and isinstance(state, dict) \
+                and isinstance(state.get("step"), int):
+            before = shown.get(event["target"], 0)
+            last = max(last, event["at"] + LAYER_JUMP_SEC * max(0, state["step"] - before - 1))
+            shown[event["target"]] = max(before, state["step"])
+    return round(min(REVEAL_MAX, max(0.0, last + REVEAL_SEEN - (voice + TAIL_PAUSE))), 2)
+
+
 def plan_page_data(plan, spoken, voice, total, style):
     brief = {"entities": [], "actions": [], "connections": [], "text_overlay": {"title": PLAN_TITLE, "subtitle": PLAN_SUBTITLE}}
     data = page_data(brief, total, None, None, DEFAULT_LAYOUT, None, style, 0)
@@ -6711,6 +6767,12 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                          "entry": {"scene_id": scene["scene_id"], "title": scene_title(scene, number), "voice_sec": round(voice, 2),
                                    "voice_engine": engine["used"], "voice_fallback": engine["fallback"],
                                    "status": "ok", "error": None}})
+        for job in jobs:                   # a worked-out piece's last step seen before the cut
+            hold = reveal_hold(job["scene"].get("visual_brief") or {}, job["voice"],
+                               scene_field(job["source"], "duration_sec", "duration_seconds"), job["spoken"])
+            if hold:
+                job["total"] += hold
+                job["entry"]["reveal_hold_sec"] = hold
         plan = video_plan(script, storyboard)
         if plan:                           # the plan, after the hook
             audio_path = os.path.join(temp_dir, "plan.mp3")

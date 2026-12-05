@@ -932,6 +932,9 @@ STRICT RULES:
     crossed, titled "Idée reçue") and side B (x > 0) what is true (green, ticked, "En réalité"), lit
     when its first thing appears: spawn A first, B on the words that correct it. Only when the
     narration corrects a common belief; same rules as "comparison" (something on each side).
+    In a panel ("comparison", "myth_reveal") only small things: a formula, an icon, a badge, a FRACTION_BAR, a
+    GAUGE; never a worked-out piece (MARKET, TAX_BRACKETS, OPTICS, COMPLEX_PLANE...), a SENTENCE nor a wide
+    drawing: halved, its figures cannot be read. Show such a piece in the scene before or after.
   * "focus": ONE visual alone, large, in a spotlight: a detail looked at closely, a formula that
     matters, the result. No wires, no circuit part, at most 3 entities. Any scene may use it.
   Vary them as far as the script allows: at most {max_circuit} scenes "circuit"; at least one
@@ -2505,9 +2508,12 @@ def needs_circuit(briefs):
     wide as the screen (WIDE_DRAWINGS), halved in a comparison's panel."""
     # a SENTENCE too (the German run of 2026-11-16: two sentences in a comparison's panels came out too small to
     # read); not in WIDE_DRAWINGS, whose repeat check would refuse the one example sentence reused across scenes
+    # a worked-out piece (app/pieces) too: in a panel it is drawn at about 0.6, its figures at 14 px (the maths and
+    # economics runs of 2026-12-05: a COMPLEX_PLANE, a TAX_BRACKETS in a myth_reveal's panel)
+    from app.pieces import DRAWN
     return {scene_id for scene_id, brief in briefs.items()
             if any(entity.type in (ComponentType.VOLTMETER_PROBES, ComponentType.SENTENCE) or entity.type in WIDE_DRAWINGS
-                   for entity in brief.entities)}
+                   or entity.type.value in DRAWN for entity in brief.entities)}
 
 
 def layout_options(scene_id, eligible, locked):
@@ -2529,7 +2535,8 @@ def layout_problems(order, templates, eligible, locked) -> list:
             errors.append(f"scene {scene_id}: \"layout_template\" must be one of {list(LAYOUT_TEMPLATES)}, got {template!r}")
         elif template not in options[scene_id]:
             why = ("it has a VOLTMETER_PROBES (only \"circuit\" has the instrument column) or a drawing as wide as the "
-                   "screen (a WAVE, a BREADBOARD...: halved in a panel)" if scene_id in locked
+                   "screen (a WAVE, a BREADBOARD, a SENTENCE, a worked-out piece such as MARKET or COMPLEX_PLANE...: halved "
+                   "in a panel, unreadable)" if scene_id in locked
                    else "its narration makes no explicit analogy" if template == "analogy_fullscreen"
                    else "its narration corrects no common belief" if template == "myth_reveal"
                    else "its narration opposes no two notions")

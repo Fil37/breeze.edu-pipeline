@@ -70,6 +70,15 @@ app.jinja_env.filters["step"] = lambda status: STEPS.get(status, "not_run")
 # The interface in French (cookie "lang"): the English of the pages -> French. What the channels produce
 # (names, topics, titles, QA notes) is French already.
 FRENCH = {
+    # ERROR_PAGE (2026-12-06)
+    "Page not found": "Page introuvable", "Action not available here": "Action impossible ici",
+    "This address does not exist, or what it pointed to has been deleted.":
+        "Cette adresse n'existe pas, ou ce qu'elle désignait a été supprimé.",
+    "This address only answers a form sent from the application.":
+        "Cette adresse ne répond qu'à un formulaire envoyé depuis l'application.",
+    "Something went wrong": "Une erreur est survenue",
+    "The page could not be displayed. Try again in a moment.": "La page n'a pas pu s'afficher. Réessayez dans un instant.",
+    "Back to home": "Retour à l'accueil",
     "Dashboard": "Tableau de bord", "Standup": "Point du jour", "Theme": "Thème", "Light": "Clair", "Dark": "Sombre",
     "Follow the system": "Suivre le système", "read-only": "lecture seule", "channels": "chaînes",
     "videos ready": "vidéos prêtes", "active": "actives", "failed": "en échec", "agents": "agents",
@@ -205,6 +214,20 @@ def channel_logo(channel_id):
     inside = full.startswith(os.path.join(os.path.realpath(BASE_DIR), "app", "assets") + os.sep)
     return full if path and inside and full.endswith(".png") and os.path.isfile(full) else None
 
+
+# ERROR_PAGE (2026-12-06, UI audit): an unknown address showed the server's bare "Not Found" page (English,
+# unstyled, no way back). 404 / 405 / 500 now answer with the app's own page; the status code is kept.
+def error_page(exc):
+    code = getattr(exc, "code", None) or 500
+    if request.path.startswith("/static/"):
+        return exc
+    allowed = getattr(exc, "valid_methods", None) if code == 405 else None
+    headers = {"Allow": ", ".join(sorted(allowed))} if allowed else {}
+    return render_template("breeze_error.html", code=code, path=request.path), code, headers
+
+
+for _code in (404, 405, 500):
+    app.register_error_handler(_code, error_page)
 
 @app.context_processor
 def inject():

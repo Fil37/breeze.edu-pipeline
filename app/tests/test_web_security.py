@@ -58,4 +58,16 @@ for relative in ("app/web/app.py", "app/archive/web_v1/app.py"):
                     problems.append(f"{relative}:{node.lineno} debug=True")
 report("FLASK_DEBUG: never the Werkzeug debugger", problems)
 
+response = client.get("/page-qui-nexiste-pas")
+html = response.get_data(as_text=True)
+client.set_cookie("lang", "fr")
+french = client.get("/page-qui-nexiste-pas").get_data(as_text=True)
+client.delete_cookie("lang")
+report("ERROR_PAGE: unknown address answers 404 with the app's page and a way back home (2026-12-06 UI audit)",
+       [label for label, ok in (("status 404", response.status_code == 404),
+                                ("styled error card", 'class="error-card"' in html),
+                                ("link home", 'href="/"' in html), ("favicon", 'rel="icon"' in html),
+                                ("not the bare server page", "Not Found" not in html),
+                                ("French text", "Page introuvable" in french)) if not ok])
+
 sys.exit(1 if failed else 0)

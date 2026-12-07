@@ -12,6 +12,8 @@ The review of the microprocessor video (2026-12-07, the user's notes, checked on
   5. the plan page (the Riemann video of 2026-12-07, 11 chapters): 6 a page, the other pages hidden (display:flex
      beat the hidden attribute: every chapter showed at once, over the titles and under the subtitles), each
      chapter on one line; its rows measured by layoutConflicts; agent000 stops on it (agent004 cannot fix it).
+  6. two "focus" in a row between circuits: the second goes back to circuit (both were kept), and no change that
+     changes nothing is logged ("'focus' -> 'focus'", the Riemann run).
 Offline, except 2 and 5 (Chromium, as test_html_scene.py).
 
   .venv/bin/python app/tests/test_review_fixes.py
@@ -185,6 +187,18 @@ def case_plan_pages():
     return report("5. the plan: 6 chapters a page, one line each, measured; agent004 never asked to fix it", problems)
 
 
+def case_two_focus():
+    focus = lambda i: SceneVisualBrief.model_validate(brief(i, [{"id": "f", "type": "TEX_FORMULA",   # noqa: E731
+                                                                  "position": [0, 0, 0], "initial_state": {"latex": "x=1"}}]))
+    order = ["6", "7", "8", "9"]
+    templates, forced = agent004.force_layouts(order, {"6": "circuit", "7": "focus", "8": "focus", "9": "circuit"},
+                                               {i: ["circuit", "focus"] for i in order}, set(), {i: focus(i) for i in order})
+    problems = [f"two focus kept: {templates}"] if templates["7"] == templates["8"] == "focus" else []
+    problems += [f"a change that changes nothing: {f}" for f in forced if "'focus' -> 'focus'" in f]
+    return report("6. two focus in a row between circuits: the second back to circuit, no « focus -> focus »", problems)
+
+
 if __name__ == "__main__":
-    results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking(), case_plan_pages()]
+    results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking(), case_plan_pages(),
+               case_two_focus()]
     sys.exit(0 if all(results) else 1)

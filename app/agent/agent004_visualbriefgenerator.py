@@ -2734,8 +2734,8 @@ def force_layouts(order, proposed, eligible, locked, briefs):
     # "focus" asks nothing of the narration: a scene that repeats the one before goes to it when its brief fits
     # (the maths, physics, economics and German runs of 2026-12-05 had every scene on "circuit")
     for a, b in zip(order, order[1:]):
-        if templates[a] != templates[b]:
-            continue
+        if templates[a] != templates[b] or templates[a] == "focus":   # two focus: the rule below (it logged
+            continue                                                    # "'focus' -> 'focus'", Riemann 2026-12-07)
         for scene_id in (b, a):
             before = order[order.index(scene_id) - 1] if order.index(scene_id) else None
             if ("focus" in options[scene_id] and focus_problem(briefs.get(scene_id)) is None and scene_id in briefs
@@ -2753,6 +2753,8 @@ def force_layouts(order, proposed, eligible, locked, briefs):
                 put(b, "circuit", "two focus in a row")
             elif before != "circuit":
                 put(a, "circuit", "two focus in a row")
+            else:                       # circuits on both sides: two circuits in a row (asked, never forced) beat
+                put(b, "circuit", "two focus in a row")   # two focus (both were kept until 2026-12-07)
     return templates, forced
 
 

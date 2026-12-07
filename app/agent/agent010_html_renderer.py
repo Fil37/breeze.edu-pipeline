@@ -1429,6 +1429,53 @@ def katex_assets():
     return css, js
 
 
+# GSAP (user request 2026-12-07) for the entrances and the titles: the npm package, pinned and checked against its
+# published hash, kept in app/assets/gsap/ (in git, so a run never needs the network), inlined into each page. GSAP's
+# standard "no charge" licence covers commercial use (https://gsap.com/standard-license). Its timeline is paused and
+# moved by seek(t) like everything else: its eases are used, never its clock, so every frame stays exact. Without it,
+# the CSS keyframes as before.
+GSAP_VERSION = "3.15.1"
+GSAP_URL = f"https://registry.npmjs.org/gsap/-/gsap-{GSAP_VERSION}.tgz"
+GSAP_SHA512 = "63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg=="
+GSAP_DIR = os.path.join(BASE_DIR, "app", "assets", "gsap")
+GSAP_MAX_BYTES = 5_000_000
+
+
+def download_gsap():
+    """Fetch the GSAP tarball, check its sha512, keep dist/gsap.min.js. True on success; never raises."""
+    try:
+        with urllib.request.urlopen(GSAP_URL, timeout=30) as response:
+            data = response.read(GSAP_MAX_BYTES + 1)
+    except OSError:
+        return False
+    if len(data) > GSAP_MAX_BYTES or base64.b64encode(hashlib.sha512(data).digest()).decode() != GSAP_SHA512:
+        print(f"--- {AGENT}: GSAP download refused (size or hash mismatch)", file=sys.stderr)
+        return False
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        member = archive.getmember("package/dist/gsap.min.js")
+        os.makedirs(GSAP_DIR, exist_ok=True)
+        target = os.path.join(GSAP_DIR, "gsap.min.js")
+        with open(target + ".tmp", "wb") as f:
+            f.write(archive.extractfile(member).read())
+        os.replace(target + ".tmp", target)
+    return True
+
+
+@functools.lru_cache(maxsize=1)
+def gsap_js():
+    """GSAP's script for the pages, or "" if it is not available (the pages then animate with CSS keyframes)."""
+    path = os.path.join(GSAP_DIR, "gsap.min.js")
+    if not os.path.exists(path) and os.environ.get("BREEZE_OFFLINE") != "1":
+        download_gsap()
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        js = f.read()
+    if "</script" in js.lower() or f"GSAP {GSAP_VERSION}" not in js[:200]:
+        return ""
+    return js
+
+
 # The page. @@NAME@@ markers are filled in one pass by build_page (the scene's JSON with "</" escaped,
 # so it cannot close its tag). Every animation is driven by seek(t): CSS keyframes are paused and
 # scrubbed with a negative animation-delay, "transitions" are computed in seek, electrons sit at an
@@ -6163,12 +6210,15 @@ function seekCamera(t) {
 }
 window.seek = function (t) {
   const title = TITLE, subtitle = SUBTITLE;
-  const ti = easeInOut(progress(t, 0, 0.6));
-  if (TITLE_WORDS.length) TITLE_WORDS.forEach((w, i) => {      // word by word, sliding up
-    const k = easeInOut(progress(t, 0.08 * i, 0.5)); w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 24}px)`; });
-  else { title.style.opacity = ti; title.style.transform = `translateY(${(1 - ti) * -30}px)`; }
   const si = easeInOut(progress(t, 0.3, 0.6));
-  subtitle.style.opacity = si; subtitle.style.transform = `translateY(${(1 - si) * 20}px)`;
+  if (TL) TL.totalTime(Math.max(0, t), true);             // the entrances and the titles (buildTimeline)
+  else {
+    const ti = easeInOut(progress(t, 0, 0.6));
+    if (TITLE_WORDS.length) TITLE_WORDS.forEach((w, i) => {      // word by word, sliding up
+      const k = easeInOut(progress(t, 0.08 * i, 0.5)); w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 24}px)`; });
+    else { title.style.opacity = ti; title.style.transform = `translateY(${(1 - ti) * -30}px)`; }
+    subtitle.style.opacity = si; subtitle.style.transform = `translateY(${(1 - si) * 20}px)`;
+  }
   if (PROGRESS) PROGRESS.style.opacity = si;
   if (FADE) FADE.style.opacity = easeInOut(progress(t, D.ending.at, D.ending.length));
   if (SUBS) {
@@ -6485,11 +6535,34 @@ function portraitLayout() {
   holder.style.transform = `translate(${x}px, ${y}px) scale(${k}) translate(${-box.l}px, ${-box.t}px)`;
   window.portraitScale = k;
 }
+// ---- GSAP (2026-12-07, the user): each thing's entrance and the titles are tweens on one paused timeline, moved by
+// seek(t) (TL.totalTime(t)): GSAP's eases and staggers, never its clock. An entrance suits what comes in: a thing
+// pops up and settles, a badge slides in towards what it points at, a formula rises (it is also written from the
+// left), the title's words come one after the other. Without GSAP: the CSS keyframes and the eases of seek, as before.
+const TL = window.gsap ? gsap.timeline({paused: true, defaults: {ease: "power3.out"}}) : null;
+function entrance(e) {
+  if (e.ann) return [{autoAlpha: 0, x: e.ann.end[0] < e.ann.tail[0] ? 36 : -36}, {autoAlpha: 1, x: 0, duration: 0.6}];
+  if (e.data.type === "TEX_FORMULA") return [{autoAlpha: 0, y: 22}, {autoAlpha: 1, y: 0, duration: 0.7, ease: "power2.out"}];
+  return [{autoAlpha: 0, scale: 0.86, y: 18}, {autoAlpha: 1, scale: 1, y: 0, duration: 0.8, ease: "back.out(1.7)"}];
+}
+function buildTimeline() {
+  if (!TL) return;
+  for (const e of Object.values(E)) {
+    if (!e.pop || e.vector || typeof e.spawn !== "number") continue;
+    e.pop.style.animation = "none";                     // GSAP moves it now
+    const [from, to] = entrance(e);
+    TL.fromTo(e.pop, from, to, Math.max(0, e.spawn));
+  }
+  if (TITLE_WORDS.length) TL.fromTo(TITLE_WORDS, {autoAlpha: 0, y: 24}, {autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.08}, 0);
+  else TL.fromTo(TITLE, {autoAlpha: 0, y: -30}, {autoAlpha: 1, y: 0, duration: 0.6}, 0);
+  TL.fromTo(SUBTITLE, {autoAlpha: 0, y: 20}, {autoAlpha: 1, y: 0, duration: 0.6}, 0.3);
+}
 document.fonts.ready.then(() => {
   locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
   window.layoutConflicts = [...layoutConflicts(), ...wireProblems(), ...cutTexts()];
   buildCamera();
   portraitLayout();
+  buildTimeline();
   window.seek(0); hideCoveredTicks(); window.sceneReady = true;
 });
 </script></body></html>
@@ -6582,7 +6655,8 @@ def build_page(data):
     parts = {"WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
              "DATA": json.dumps(data, ensure_ascii=False).replace("</", "<\\/"),
              "KATEX": (f"<style>{katex[0]}</style><script>{katex[1]}</script>" if katex else "")
-                      + f"<style>{font_face_css(data.get('fonts') or [])}</style>"}
+                      + f"<style>{font_face_css(data.get('fonts') or [])}</style>"
+                      + (f"<script>{gsap_js()}</script>" if gsap_js() else "")}
     return re.sub(r"@@(WIDTH|HEIGHT|DATA|KATEX)@@", lambda m: parts[m.group(1)], select_page(data.get("layout")))
 
 

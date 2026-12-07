@@ -173,6 +173,12 @@ agent003 keeps the other scenes word for word, agent004 keeps their drawings (ea
 `narration_mark` of the words and length it was drawn for; the hook's film is kept too). An issue about no scene in
 particular redoes everything. Before, each revision redrew all scenes, and the Riemann run went from 12 blocking issues
 to 2, then 21.
+**GSAP** (user request 2026-12-07): the entrances (a thing pops up and settles, a badge slides in towards what it
+points at, a formula rises) and the titles (word by word) are GSAP tweens on one paused timeline that seek(t) moves:
+GSAP's eases, never its clock, so every frame stays exact. GSAP 3.15.1 is pinned and checked against its npm hash, kept
+in `app/assets/gsap/` and inlined in each page (no network); its standard "no charge" licence covers commercial use.
+Without it, the CSS keyframes as before. The official GSAP skills for coding agents (greensock/gsap-skills, MIT) are
+installed in `~/.claude/skills/`.
 **Voice reuse**: the ElevenLabs voice-overs are kept in `app/instance/voice_cache/` (same words, voice, speed and model:
 the same file, with its word timings), so a scene rendered again for its picture costs no new characters. edge-tts
 stand-ins are not kept; unused entries go after 30 days.

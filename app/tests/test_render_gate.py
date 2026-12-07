@@ -501,6 +501,31 @@ def case_voice_cache():
     return report("10. voice cache: same words and voice reused, edge-tts stand-ins not kept", problems, calls)
 
 
+def case_gsap():
+    """GSAP drives the entrances and the titles: pinned, inlined in the page (no network), its timeline moved by seek;
+    without it, the page keeps its CSS keyframes."""
+    problems = []
+    js = agent010.gsap_js()
+    brief = {"scene_id": "1", "text_overlay": {"title": "Titre"}, "connections": [],
+             "entities": [{"id": "lamp", "type": "LAMP", "position": [0, 0, 0], "initial_state": {}}],
+             "actions": [{"at": 0.5, "action": "spawn", "target": "lamp"}]}
+    page = agent010.build_page(agent010.page_data(brief, 4.0, 4))
+    if not js or f"GSAP {agent010.GSAP_VERSION}" not in page or "https://cdn" in page:
+        problems.append("GSAP is not inlined in the page")
+    for needed in ("TL.totalTime(Math.max(0, t), true)", "buildTimeline();", 'e.pop.style.animation = "none"'):
+        if needed not in page:
+            problems.append(f"missing in the page: {needed}")
+    saved = agent010.gsap_js
+    agent010.gsap_js = lambda: ""
+    try:
+        bare = agent010.build_page(agent010.page_data(brief, 4.0, 4))
+    finally:
+        agent010.gsap_js = saved
+    if "GSAP 3" in bare or "animation:popIn" not in bare:
+        problems.append("without GSAP the page does not fall back to its CSS keyframes")
+    return report("11. GSAP: inlined and pinned, moved by seek, CSS keyframes without it", problems, [f"{len(js)} bytes"])
+
+
 results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
-           case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache()]
+           case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap()]
 sys.exit(0 if all(results) else 1)

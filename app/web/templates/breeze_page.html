@@ -6,7 +6,7 @@
   <div class="page-head">
     <div>
       <p class="crumbs"><a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a> · {{ route.channel_id }}</p>
-      <p class="eyebrow">{{ _('theme') }} {{ theme.name }} · {{ _('audience') }} {{ route.target_age_band }} · <span lang="fr">{{ route.persona }}</span></p>
+      <p class="eyebrow">{{ _('theme') }} {{ video_theme.name }} · {{ _('audience') }} {{ route.target_age_band }} · <span lang="fr">{{ route.persona }}</span></p>
       <h1 lang="fr" class="who">{% if has_logo(route.channel_id) %}<img class="ch-logo lg" src="/logo/{{ route.channel_id | quote }}" alt="" width="52" height="52">{% endif %}{{ route.name }}</h1>
       <p class="chips"><span class="chip">{{ _('Platforms') }} <b>{{ route.publish_platforms | join(", ") }}</b></span>
         {% if not route.enabled %}<span class="chip">{{ _('channel disabled') }}</span>{% endif %}</p>
@@ -16,7 +16,18 @@
   <section class="panel" id="run">
     <div class="panel-title"><h2>{{ _('Start a run') }}</h2></div>
     {% if run_message == 'started' %}<p class="note">{{ _('The run started: it takes 10 to 15 minutes.') }}</p>{% endif %}
-    {% if busy and run_message != 'started' %}<p class="alert">{{ _('No run can start now:') }} {{ busy }}</p>{% endif %}
+    {% if run_message == 'cancelling' %}<p class="note">{{ _('Stopping the run…') }}</p>{% endif %}
+    {% if run_message == 'not-cancelled' %}<p class="alert">{{ _('The run could not be stopped:') }} {{ run_why or '' }}</p>{% endif %}
+    {% if live %}
+    <div class="live-run" data-progress="{{ url_for('run_progress_view', channel_id=route.channel_id) }}">
+      <p><span class="badge running">{{ _('In progress') }}</span> <span class="prose" data-live-text>{{ live_text }}</span></p>
+      <form method="post" action="{{ url_for('run_cancel') }}" data-once>
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="channel" value="{{ route.channel_id }}">
+        <button type="submit" class="danger">{{ icon('stop') }} {{ _('Cancel the run') }}</button>
+      </form>
+    </div>
+    {% elif busy and run_message not in ('started', 'cancelling') %}<p class="alert">{{ _('No run can start now:') }} {{ busy }}</p>{% endif %}
     <form method="post" action="{{ url_for('run_start') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="channel" value="{{ route.channel_id }}">
@@ -35,7 +46,7 @@
     <h3 class="mt-20">{{ _('Runs started from the site') }}</h3>
     <ul class="list">
       {% for r in web_runs %}
-      <li><span class="badge {{ 'running' if r.state == 'running' else ('succeeded' if r.state == 'succeeded' else 'failed') }}">{{ _(r.state) }}</span>
+      <li><span class="badge {{ 'running' if r.state == 'running' else ('succeeded' if r.state == 'succeeded' else ('cancelled' if r.state == 'cancelled' else 'failed')) }}">{{ _(r.state) }}</span>
         <span class="prose">{{ r.started_at }} · <span lang="fr">{{ r.topic or '—' }}</span>{% if r.story %} · {{ _('story') }}{% endif %}</span>
         <a class="small" href="{{ url_for('run_log', name=r.name) }}">{{ _('Log') }}</a></li>
       {% endfor %}

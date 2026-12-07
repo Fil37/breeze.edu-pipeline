@@ -31,3 +31,14 @@ document.querySelectorAll("form[data-once]").forEach(form => form.addEventListen
   }
   setTimeout(() => form.querySelectorAll("button").forEach(button => { button.disabled = true; }), 0);
 }));
+
+// A run in progress (its Cancel button, its time left): the line refreshed every 10 s from /runs/progress/<channel>;
+// the page reloads once the run is over (its video, its state).
+document.querySelectorAll("[data-progress]").forEach(box => {
+  const text = box.querySelector("[data-live-text]");
+  const tick = () => fetch(box.dataset.progress, {cache: "no-store"}).then(r => r.json()).then(live => {
+    if (!live.running) { window.location.reload(); return; }
+    if (text && live.text) text.textContent = live.text;
+  }).catch(() => {});
+  setInterval(tick, 10000);
+});

@@ -24,6 +24,12 @@ BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK = "#3B82F6", "#F59E0B", "#10B981", 
 PALETTE = (BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK)
 
 
+# The smallest text of a piece, in its own units. A piece shares its scene with a formula and the subtitles, so it is
+# drawn at 70 % or so: its 20 px axis ticks came out at 13 to 16 px in the chalk trial of 2026-12-07 (« textes trop
+# petits »); 24 stays above the 17 px a phone still reads (agent010 MIN_PIECE_TEXT) down to that scale.
+MIN_TEXT = 24
+
+
 @dataclass
 class Piece:
     size: tuple
@@ -107,8 +113,8 @@ class Layer:
         return self.add("rect", x=r(x), y=r(y), w=r(w), h=r(h), fill=fill, c=c, sw=sw, rx=rx, op=op)
 
     def text(self, x, y, s, size=26, c="text", anchor="middle", bold=False):
-        """A text; white text (on a coloured shape) has no halo around it."""
-        item = self.add("text", x=r(x), y=r(y), s=str(s), size=size, c=c, anchor=anchor, bold=bold)
+        """A text, never under MIN_TEXT; white text (on a coloured shape) has no halo around it."""
+        item = self.add("text", x=r(x), y=r(y), s=str(s), size=max(size, MIN_TEXT), c=c, anchor=anchor, bold=bold)
         if c == "#FFFFFF":
             item["halo"] = False
         return item

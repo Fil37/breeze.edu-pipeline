@@ -208,7 +208,11 @@ the titles one small line top left) and five number theory pieces worked out by 
 PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS, ZETA_ZEROS, ZETA_SUM). On a channel with this theme, agent004 is told to show
 the mathematics itself and a slide (cards, icons and formulas only) is sent back, and blocks in agent005
 (`slide_decks`). No channel has the theme yet: the math channel keeps `notebook` until the trial run is approved
-(`app/tests/test_drawn_style.py`).
+(`app/tests/test_drawn_style.py`). The picture is chosen with the words (`app/pieces/show.py`): agent002 plans
+beats of things to see, agent003 gives each scene a `show` (a piece with its values, a timeline or a formula, from a
+closed list) and is sent back once for a scene with nothing to show or the same picture again, agent004 draws that
+picture; a story puts its dates on a timeline in 2 scenes at most. A piece's text is never under 24
+(`app/tests/test_drawn_show.py`).
 
 **Review of 2026-12-07 (the microprocessor video)**: a card or a chain step that names a kind of content
 (« Code source lisible ») instead of showing a real one is sent back by agent004 and blocks in agent005

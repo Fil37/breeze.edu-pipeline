@@ -2073,10 +2073,21 @@ def battery_in_column(brief):
     return errors
 
 
+# A date is not a quantity to plot (the Riemann video of 2026-12-07: "En 1914, Hardy…", "le 20 novembre 2026"
+# sent ten story scenes back for a graph, every time kept despite).
+MONTHS = r"(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)"
+DATES = re.compile(rf"\b(?:1er|\d{{1,2}})\s+{MONTHS}(?:\s+\d{{3,4}})?\b|\b{MONTHS}\s+\d{{3,4}}\b|"
+                   r"\b(?:en|depuis|dès|vers|après|avant|jusqu.en|de|à|entre|et)\s+(?:l.an\s+)?(?:1[0-9]|20)\d{2}\b"
+                   r"(?!\s*(?:%|€|\$|[kMGTmµnp]?(?:V|A|W|Wh|Hz|Ω|o|F|J|N|m|s|g)\b|volts?|ampères?|watts?|euros?|dollars?|"
+                   r"mètres?|kilomètres?|kilos?|grammes?|litres?|personnes|habitants|degrés|fois|zéros|mots|pages))|"
+                   r"\b\d{3,4}\s*(?:av\.|apr\.)\s*J\.?-?C\b|\b(?:1[0-9]|20)\d{2}\b(?=\s*[,.;:)])|"
+                   r"\b[XVI]+e\s+siècle\b|\b\d{1,2}e\s+siècle\b|\bannées\s+\d{2,4}\b", re.IGNORECASE)
+
+
 def icons_only(brief, narration):
     """A scene whose narration gives numbers but which draws only icons and labels: they are named,
-    not shown."""
-    if not re.search(r"\d|%|pour ?cent", str(narration or "")) or not brief.entities:
+    not shown. Dates are not such numbers (DATES)."""
+    if not re.search(r"\d|%|pour ?cent", DATES.sub(" ", str(narration or ""))) or not brief.entities:
         return []
     if any(e.type in SHOWS_VALUES or e.type.value in CIRCUIT_PARTS for e in brief.entities):
         return []
@@ -2125,12 +2136,17 @@ def coherence_problems(brief, narration, duration=None) -> list:
                    for a in {a.get("target"): a for a in brief.actions if a.get("action") == "move"}.values()]
     points = anchored_points(brief, graphs)
     moving = {a.get("target") for a in brief.actions if a.get("action") in MOTIONS}
+    kinds = {e.id: e.type for e in brief.entities}
     for i, (a, graph, pa) in enumerate(points):    # things anchored on one graph: 60 px icons, discs, they must not stack
         for b, other, pb in points[i + 1:]:
             gap = math.dist(pa, pb)
             near = ANCHOR_GAP * graph_span(graphs.get(graph))
             if graph != other or gap >= near or (a in moving) != (b in moving):
                 continue                           # apart, or one leaves the other (a cannonball its cannon)
+            if a not in moving and kinds.get(a) == kinds.get(b) == ComponentType.BODY:   # two still points: drawn as dots
+                continue                           # at their true values (agent010), their overlap measured on the
+                                                   # page; never moved off their values
+                                                   # (the zeros of ζ, 2026-12-07: "put them 12 apart")
             ride = (f"; they travel together: do not space them out (two separate things), make {b} ride in {a}: "
                     f"\"anchor\": {{\"body\": \"{a}\"}}, drop {b}'s own moves (its vectors keep their direction, "
                     f"CENTER and TANGENT included)") if a in moving else ""
@@ -2444,6 +2460,73 @@ def merge_travellers(brief, data, where, fixes):
                          f"{math.dist(pa, pb):.2g} apart), its own moves dropped")
 
 
+# FILL_STILL (the runs of 2026-12-07: "nothing new on screen for more than 8 s" kept despite 27 times in 3 runs, the
+# LLM never fixing it in 3 attempts, and the render gate then spending its revisions on it). What the LLM leaves, the
+# program fills as a teacher points at the board: in each stretch still longer than STILL_FILL_SEC, the thing the
+# voice names then pulses on its name; if it names none, the last thing to have come on screen pulses.
+STILL_FILL_SEC = 6.5      # below quality.STILL_SEC (8): the render moves each action onto the spoken word
+
+
+def fill_still(data, narration, duration, where, fixes):
+    """Adds an "emphasize" pulse in each stretch of the brief (`data`, timed) with nothing new for more than
+    STILL_FILL_SEC: on the thing named in it (its label's words), else on the last thing shown before it; with
+    nothing on screen yet, the first thing to come is brought forward into the stretch."""
+    words, length = narration_words(narration), max(len(str(narration or "")), 1)
+    duration = float(duration or 0)
+    if not words or duration <= STILL_FILL_SEC or not data.get("entities"):
+        return
+    spawns = {}
+    for a in data["actions"]:
+        if a.get("action") == "spawn" and isinstance(a.get("at"), (int, float)):
+            spawns.setdefault(a.get("target"), float(a["at"]))
+    outs = {a.get("target"): float(a["at"]) for a in data["actions"]
+            if a.get("action") == "fade_out" and isinstance(a.get("at"), (int, float))}
+    shown = lambda e, t: spawns.get(e["id"], 0.0) <= t and outs.get(e["id"], duration + 1) > t   # noqa: E731
+    named = {e["id"]: {w for _, w in narration_words(" ".join(str((e.get("initial_state") or {}).get(k) or "")
+                                                               for k in ("label", "text", "title"))) if len(w) >= 4}
+             for e in data["entities"]}
+    for _ in range(12):
+        start, end = longest_still([float(a["at"]) for a in data["actions"] if isinstance(a.get("at"), (int, float))],
+                                   duration)
+        if end - start <= STILL_FILL_SEC:
+            return
+        aim = start + min((end - start) / 2, STILL_FILL_SEC - 1)
+        timed = [(i, duration * offset / length) for i, (offset, _) in enumerate(words)]
+        window = [(i, t) for i, t in timed if start + 1.5 <= t <= min(end - 1, start + STILL_FILL_SEC)]
+        if not window:
+            return
+        pick = None
+        for i, t in sorted(window, key=lambda it: abs(it[1] - aim)):
+            hit = [e for e in data["entities"] if words[i][1] in named[e["id"]] and shown(e, t)]
+            if hit:
+                pick = (i, t, hit[0])
+                break
+        if pick is None:
+            i, t = min(window, key=lambda it: abs(it[1] - aim))
+            visible = sorted((e for e in data["entities"] if shown(e, t) and e.get("type") != "ARROW_ANNOTATION"),
+                             key=lambda e: spawns.get(e["id"], 0.0))
+            if not visible:                    # nothing on screen yet (the title alone): the first thing comes sooner
+                first = min((a for a in data["actions"] if a.get("action") == "spawn"
+                             and isinstance(a.get("at"), (int, float)) and a["at"] >= end - 0.01),
+                            key=lambda a: a["at"], default=None)
+                if first is None:
+                    return
+                cue = " ".join(w for _, w in words[i:i + 3])
+                fixes.append(f"{where}: {first.get('target')} comes on « {cue} » ({first['at']:.1f} s with nothing "
+                             f"but the title before, was on « {first.get('cue')} »)")
+                first["at"], first["cue"] = round(t, 2), cue
+                spawns[first.get("target")] = round(t, 2)
+                data["actions"].sort(key=lambda a: a.get("at", 0))
+                continue
+            pick = (i, t, visible[-1])
+        i, t, entity = pick
+        cue = " ".join(w for _, w in words[i:i + 3])
+        data["actions"].append({"at": round(t, 2), "action": "emphasize", "target": entity["id"], "effect": "pulse",
+                                "cue": cue})
+        data["actions"].sort(key=lambda a: a.get("at", 0))
+        fixes.append(f"{where}: {entity['id']} pulses on « {cue} » ({end - start:.1f} s with nothing new)")
+
+
 def finished_brief(brief, narration, duration, fixes):
     """The brief as JSON, travellers merged, timed on the narration's words, with the flow rules and
     target first applied."""
@@ -2458,6 +2541,7 @@ def finished_brief(brief, narration, duration, fixes):
     sentence_verdicts(data, where, fixes)
     sentence_arrows(data, where, fixes)
     sentence_centered(data, where, fixes)
+    fill_still(data, narration, duration, where, fixes)
     return data
 
 
@@ -2893,6 +2977,14 @@ DRAWN_IN = (ComponentType.TEX_FORMULA, ComponentType.AXES_GRAPH)   # written or 
 STILL_MIN_SEC = 8
 
 
+# "Au cœur du sujet", "à l'intérieur de cette bande": an idea or a region, nothing the camera goes into (the Riemann
+# video of 2026-12-07: a zoom asked three times on "revenir au cœur du sujet").
+FIGURATIVE_INSIDE = re.compile(r"\s*(?:l['’]|la |le |les |du |des |de |d['’]|cette |ce |cet |ces |son |sa |ses |leur |notre )?"
+                               r"(?:sujet|problème|question|débat|affaire|histoire|récit|théorie|raisonnement|démonstration|"
+                               r"preuve|idée|conjecture|hypothèse|enjeu|mystère|recherche|mathématiques|calcul|méthode|"
+                               r"bande|intervalle|zone|région|ensemble|plan|domaine|disque|cercle|triangle|carré|courbe|"
+                               r"programme|chapitre|vidéo|cours|leçon|matière|économie|marché|crise|système politique)s?\b",
+                               re.IGNORECASE)
 INSIDE_WORDS = re.compile(r"à l['’]intérieur (?:d['’]|du |de la |des )|au cœur (?:d['’]|du |de la |des )|de plus près|"
                           r"regardons (?:dedans|à l['’]intérieur)|entrons dans|plongeons dans|zoom", re.IGNORECASE)
 ZOOM_SEC = 1.6            # agent010's zoom_in
@@ -3141,7 +3233,8 @@ def zoom_problems(order, briefs, narrations, durations):
         own = any(e.type == ComponentType.TUNNEL for e in brief.entities) or any(
             isinstance(a, dict) and isinstance(a.get("state"), dict) and "zoom" in a["state"] for a in brief.actions)
         zoom_in = [a for a in zooms if a["action"] == "zoom_in"]
-        words = INSIDE_WORDS.search(str(narrations.get(scene_id) or ""))
+        text = str(narrations.get(scene_id) or "")
+        words = next((m for m in INSIDE_WORDS.finditer(text) if not FIGURATIVE_INSIDE.match(text, m.end())), None)
         if words and not (zoomed_before or zoom_in or own):
             errors.append(f"scene {scene_id}: the narration goes inside something (\"{words.group(0).strip()}\"): the camera "
                           f"shows it: end the scene before with zoom_in on that thing (cued on its last words) and draw "

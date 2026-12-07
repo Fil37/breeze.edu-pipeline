@@ -156,7 +156,19 @@ def overall_status(statuses):
     return "healthy"
 
 
-def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None, story=False):
+def channel_errors(timings, statuses, analytics_error=None):
+    """{agent: its errors this channel run, "; "-joined, or None}. agent009 runs once for all channels, before them:
+    its error is the global call's (the incidents of 2026-12-07 said "failed, no message" for a YouTube Analytics 403,
+    looked for among the channel's own calls)."""
+    errors = {name: "; ".join(t["error"] for t in timings if t["agent"] == name and t["error"]) or None
+              for name in statuses}
+    if "agent009" in errors and not errors["agent009"]:
+        errors["agent009"] = analytics_error
+    return errors
+
+
+def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None, story=False,
+                analytics_error=None):
     channel_id = route["channel_id"]
     started_at, start = utc_now(), time.perf_counter()
     settings = dict(settings, youtube_quota_used_today=youtube_quota_used_today())
@@ -319,8 +331,7 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
     # Supervision (app/run_supervision.py, the studio kit's socle): incidents for the failures that are defects,
     # errors in events, each agent's health over time. Never stops the run: a failure here is only said.
     try:
-        errors = {name: "; ".join(t["error"] for t in timings if t["agent"] == name and t["error"]) or None
-                  for name in statuses}
+        errors = channel_errors(timings, statuses, analytics_error)
         opened = run_supervision.supervise(run_supervision.store(supervision_db()), run_id, channel_id, statuses, errors,
                                            run_rows, revisions)
         if opened:
@@ -482,7 +493,7 @@ def main(argv=None):
         if not route.get("enabled") and not args.channel:
             continue
         statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic,
-                                       args.story)
+                                       args.story, analytics.get("error"))
         overalls.append(overall)
         line = " ".join(f"{name[-3:]}:{status}" for name, status in statuses.items())
         print(f"  {route['channel_id']:<22} {overall:<12} {line}")

@@ -198,7 +198,62 @@ def case_two_focus():
     return report("6. two focus in a row between circuits: the second back to circuit, no « focus -> focus »", problems)
 
 
+def case_false_checks():
+    """The log audit of 2026-12-07: checks sending back what nobody can fix."""
+    problems = []
+    years = SceneVisualBrief.model_validate(brief("5", [{"id": "i", "type": "OBJECT", "position": [0, 0, 0],
+                                                         "initial_state": {"icon": "user", "label": "Hardy"}}]))
+    if agent004.icons_only(years, "En 1914, Hardy obtient un premier résultat. Le 20 novembre 2026, Alpöge annonce."):
+        problems.append("a date read as a number to plot")
+    if not agent004.icons_only(years, "Une tension de 230 volts, à 400 MHz."):
+        problems.append("real numbers no longer seen")
+    text = {"8": "Le récit peut maintenant revenir au cœur du sujet, à l'intérieur de cette bande.",
+            "9": "Regardons à l'intérieur de la puce."}
+    found = agent004.zoom_problems(["8", "9"], {"8": years, "9": years}, text, {"8": 10, "9": 10})
+    if any(p.startswith("scene 8:") for p in found) or not any(p.startswith("scene 9:") for p in found):
+        problems.append(f"figurative or real inside mixed up: {found}")
+    zeros = [{"id": "ax", "type": "AXES_GRAPH", "position": [0, 0, 0],
+              "initial_state": {"x_range": [-7, 1, 1], "y_range": [-1, 1, 1], "y_label": "Im"}}] + \
+            [{"id": f"z{k}", "type": "BODY", "position": [0, 0, 0],
+              "initial_state": {"label": str(x), "anchor": {"axes": "ax", "x": x, "y": 0}}} for k, x in enumerate((-2, -4, -6))]
+    zb = SceneVisualBrief.model_validate(brief("10", zeros))
+    if any("apart" in e for e in agent004.coherence_problems(zb, "Les zéros triviaux : moins deux, moins quatre.", 10)):
+        problems.append("still points at their true values sent back to be spaced out")
+    data = agent010.page_data(zb.model_dump(mode="json"), 6.0, 6)
+    radii = [e["body"]["radius"] for e in data["entities"] if e.get("body")]
+    if not radii or max(radii) > agent010.NUMBER_LINE_DOT * agent010.SCENE_PX_PER_UNIT + 0.01:
+        problems.append(f"still points on a graph not drawn as dots: {radii}")
+    return report("7. dates, figurative insides and still points on a graph are not sent back", problems)
+
+
+def case_fill_still():
+    problems = []
+    narration = ("Aujourd'hui, les calculs numériques et la preuve formelle donnent un cadre solide à toute la "
+                 "question. On sait vérifier des milliards de zéros, un par un, et la formule reste la même. "
+                 "La formule dit que la partie réelle vaut un demi pour chacun d'eux, sans exception connue.")
+    scene = brief("12", [{"id": "formula_right", "type": "TEX_FORMULA", "position": [0, 0, 0],
+                          "initial_state": {"latex": "\\Re(s) = 1/2", "label": "La formule"}}])
+    scene["actions"] = [{"at": 0, "action": "spawn", "target": "formula_right", "cue": "la formule dit"}]
+    data = agent004.finished_brief(SceneVisualBrief.model_validate(scene), narration, 26, fixes := [])
+    from app.render.quality import longest_still
+    start, end = longest_still([a["at"] for a in data["actions"]], 26)
+    if end - start > agent004.STILL_FILL_SEC + 0.01:
+        problems.append(f"still {end - start:.1f} s left ({start:.1f} to {end:.1f}): {fixes}")
+    if not any("comes on" in f for f in fixes) or not any("pulses on" in f for f in fixes):
+        problems.append(f"neither brought forward nor pulsed: {fixes}")
+    return report("8. what the LLM leaves still, the program fills (a pulse on what is named, the first thing sooner)",
+                  problems)
+
+
+def case_analytics_error():
+    from app.agent import agent000_breeze as agent000
+    errors = agent000.channel_errors([{"agent": "agent004", "error": "x"}], {"agent004": "critical", "agent009": "critical"},
+                                     "YouTube read failed: 403 Forbidden")
+    problems = [] if errors == {"agent004": "x", "agent009": "YouTube read failed: 403 Forbidden"} else [str(errors)]
+    return report("9. agent009's error reaches each channel's incident (no more « failed, no message »)", problems)
+
+
 if __name__ == "__main__":
     results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking(), case_plan_pages(),
-               case_two_focus()]
+               case_two_focus(), case_false_checks(), case_fill_still(), case_analytics_error()]
     sys.exit(0 if all(results) else 1)

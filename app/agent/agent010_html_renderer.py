@@ -1339,6 +1339,15 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
     style = style or dict(DEFAULT_STYLE)
     entities = [entity_data(e, by_id, style["tokens"].get("icon", "#0F172A"), style["tokens"].get("ink", "#334155"))
                 for e in brief["entities"]]
+    # A BODY set still on a point of a graph is a point (a zero of ζ, a prime): drawn as a dot, as on a number line,
+    # unless the brief gives its size. Drawn as 68 px discs, the zeros of the Riemann video (2026-12-07) were sent
+    # back to be spaced out, which their true values forbid.
+    moving = {a.get("target") for a in brief["actions"] if isinstance(a, dict) and a.get("action") in MOTIONS}
+    for data, entity in zip(entities, brief["entities"]):
+        body = data.get("body") or {}
+        if ("axes" in (body.get("anchor") or {}) and entity["id"] not in moving
+                and "size" not in (entity.get("initial_state") or {})):
+            body["radius"] = min(body["radius"], NUMBER_LINE_DOT * SCENE_PX_PER_UNIT)
     riders = {}                              # the vectors riding on one body: one colour each, their label too
     for data in entities:
         anchor = (data.get("vector") or {}).get("anchor") or {}
@@ -6406,6 +6415,7 @@ function layoutConflicts() {
   const items = Object.values(E).filter(e => e.box && !e.inSide && !e.placedForMotion).map(e => ({id: e.data.id, r: boxOf(e),
     shown: [e.spawn ?? 0, e.out ?? Infinity],
     origin: e.ann ? e.ann.tip : (e.anchorHost ? e.data.xy : null), rides: e.data.rides, badge: !!e.ann,
+    anchorPeer: !!(e.anchorHost && e.data.body),
     // a graph's drawn part: its axes and curves, without the empty margins around them (a badge may sit there)
     plot: e.data.axes ? (p => ({l: p.l + PAD / 2, t: p.t + PAD / 2, r: p.r - PAD / 2, b: p.b - PAD / 2}))(plotOf(e)) : null}));   // an anchored body or object sits in its graph on purpose
   for (const e of Object.values(E)) if (e.vector && e.vector.labelBox) items.push({id: `${e.data.id} (label)`, r: e.vector.labelBox, origin: e.data.xy});
@@ -6428,9 +6438,14 @@ function layoutConflicts() {
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j];
     const holds = (x, p) => p && p[0] >= x.r.l - 40 && p[0] <= x.r.r + 40 && p[1] >= x.r.t - 40 && p[1] <= x.r.b + 40;
-    if (holds(a, b.origin) || holds(b, a.origin)) {              // an arrow's label next to what it points at...
+    // an arrow's label next to what it points at (a badge, a vector's label, a thing in its graph)... but never two
+    // things anchored side by side: two zeros on one graph overlapping were excused (2026-12-07)
+    const hosted = (x, y) => holds(x, y.origin) && (y.badge || !!x.plot || y.id.endsWith(" (label)") || !y.anchorPeer);
+    if (a.anchorPeer && b.anchorPeer && Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) < 4)
+      continue;                                                 // one point named twice (0,999... and 1): on purpose
+    if (hosted(a, b) || hosted(b, a)) {
       // ...but never over that thing's name (the transistor video of 2026-12-05: a badge hid « T1 NPN »)
-      const [badge, host] = holds(a, b.origin) ? [b, a] : [a, b];
+      const [badge, host] = hosted(a, b) ? [b, a] : [a, b];
       const name = badge.badge && E[host.id] && E[host.id].box ? E[host.id].box.querySelector(".pop > .label") : null;
       if (name && name.offsetWidth && name.textContent.trim()) {
         const nr = rectIn(E[host.id], name);

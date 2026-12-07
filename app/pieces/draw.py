@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 COLORS = {"ink": "var(--ink)", "text": "var(--text)", "muted": "var(--muted)", "accent": "var(--accent)",
-          "card": "var(--card)", "border": "var(--border)"}
+          "card": "var(--card)", "border": "var(--border)", "bg": "var(--bg)",
+          "second": "var(--second, #F59E0B)"}   # the second colour of a theme (chalk: gold), else orange
 BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK = "#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"
 PALETTE = (BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK)
 

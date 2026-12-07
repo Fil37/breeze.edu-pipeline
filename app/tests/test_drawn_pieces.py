@@ -44,6 +44,11 @@ EXAMPLES = {
     "MATRIX": {"mode": "transform", "matrix": [[2, 1], [0, 1]], "vector": [1, 2]},
     "VECTOR_FIELD": {"field": "spiral", "start": [2.5, 0]},
     "SURFACE_3D": {"surface": "saddle"},
+    "PRIME_GRID": {"up_to": 100},
+    "PRIME_COUNT": {"up_to": 1000, "compare": ["gauss", "li"]},
+    "PRIME_BLOCKS": {"block": 1000, "count": 8},
+    "ZETA_ZEROS": {"count": 6, "trivial": True},
+    "ZETA_SUM": {"s": 2, "terms": 20},
     "DECLENSION": {"article": "definite", "nouns": {"m": "Hund", "f": "Katze", "n": "Haus", "pl": "Kinder"}, "highlight": [["akkusativ", "m"]]},
     "CONJUGATION": {"verb": "fahren"},
     "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "m", "plural": "Hunde", "translation": "le chien", "icon": "dog", "example": "Der Hund schläft."},
@@ -66,6 +71,10 @@ MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "objec
         "MATRIX_FLIP": ("MATRIX", {"mode": "transform", "matrix": [[0, 1], [1, 0]]}),
         "FIELD_SADDLE": ("VECTOR_FIELD", {"field": "saddle", "start": [0.12, 2.9]}),
         "SURFACE_WAVE": ("SURFACE_3D", {"surface": "wave"}),
+        "PRIME_GRID_200": ("PRIME_GRID", {"up_to": 200}),
+        "PRIME_COUNT_MILLION": ("PRIME_COUNT", {"up_to": 1000000, "compare": ["gauss"]}),
+        "ZETA_ZEROS_TEN": ("ZETA_ZEROS", {"count": 10}),
+        "ZETA_SUM_HARMONIC": ("ZETA_SUM", {"s": 1, "terms": 40}),
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
         "CONJUGATION_ARBEITEN": ("CONJUGATION", {"verb": "arbeiten"}),
         "CONJUGATION_PERFEKT": ("CONJUGATION", {"verb": "gehen", "tense": "perfekt", "auxiliary": "sein", "participle": "gegangen"})}
@@ -77,7 +86,9 @@ WRONG = {"MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"
          "INTERFERENCE": {"wavelength": 600, "slits": 0, "distance": 2}, "DOPPLER": {"frequency": 440, "speed": 330},
          "ATOM_SPECTRUM": {"transitions": [[3, 3]]}, "POLYGON": {"vertices": [[0, 0], [1, 1], [2, 2]]},
          "COMPLEX_PLANE": {"z": [0, 0]}, "MATRIX": {"mode": "product", "matrix": [[1, 2]], "other": [[1, 2]]},
-         "VECTOR_FIELD": {"field": "chaos"}, "SURFACE_3D": {"surface": "torus"}, "DECLENSION": {"article": "the"},
+         "VECTOR_FIELD": {"field": "chaos"}, "SURFACE_3D": {"surface": "torus"},
+         "PRIME_GRID": {"up_to": 5000}, "PRIME_COUNT": {"up_to": 1000, "compare": ["riemann"]},
+         "PRIME_BLOCKS": {"block": 1000000, "count": 8}, "ZETA_ZEROS": {"count": 40}, "ZETA_SUM": {"s": 0, "terms": 20}, "DECLENSION": {"article": "the"},
          "CONJUGATION": {"verb": "Spielen"}, "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "x"}]}}
 
 
@@ -139,7 +150,17 @@ def figures():
     return checks + [check for kind in EXAMPLES for check in EXTRA_FIGURES.get(kind, lambda d: [])(D[kind])]
 
 
-EXTRA_FIGURES = {}
+EXTRA_FIGURES = {
+    # counted by hand / from the published tables: 25 primes up to 100, π(1000) = 168, Li(1000) ≈ 176,56,
+    # the blocks of a thousand (168, 135, 127, 120, 119, 114, 117, 107), ζ(2) = π²/6, the first zero 14,134725
+    "PRIME_GRID": lambda d: [("primes up to 100", d["count"], 25), ("the last one", d["primes"][-1], 97)],
+    "PRIME_COUNT": lambda d: [("π(1000)", d["pi"], 168), ("1000 / ln 1000", d["gauss"], 1000 / math.log(1000)),
+                              ("Li(1000)", d["li"], 176.564)],
+    "PRIME_BLOCKS": lambda d: [("primes per thousand", d["counts"], [168, 135, 127, 120, 119, 114, 117, 107])],
+    "ZETA_ZEROS": lambda d: [("first zero", d["heights"][0], 14.134725), ("sixth zero", d["heights"][5], 37.586178)],
+    "ZETA_SUM": lambda d: [("ζ(2) = π²/6", d["limit"], math.pi ** 2 / 6),
+                           ("1 + 1/4 + ... + 1/400", d["partial"][-1], sum(1 / k ** 2 for k in range(1, 21)))],
+}
 
 
 def brief(kind, state):

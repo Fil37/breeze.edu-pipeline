@@ -95,8 +95,8 @@ AGENT = "agent010"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "html_render", "version": "1.2", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
-     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms)."},
+    {"skill_id": "html_render", "version": "1.3", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
+     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms); theme chalk (on trial, no channel yet): black, fine lines, one small chapter line, its own palette for curves and pieces, close points' labels beside them."},
     {"skill_id": "vertical_format", "version": "2.0",
      "objective": "Draw each video a second time for the phone (TikTok, 1080 x 1920), composed for the vertical",
      "summary": "The same scene page in portrait (portraitLayout): the drawing framed on what it occupies and "
@@ -1553,6 +1553,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .theme-chalk .card { box-shadow:none; border-width:1px; }
   .theme-chalk .card.formula { border:none; background:transparent; }
   .theme-chalk .label { background:transparent; }
+  .theme-chalk .focus-light { display:none; }          /* black, no spotlight */
   #subtitle { position:absolute; top:136px; width:100%; text-align:center; font-size:40px; color:var(--muted); }
   #subtitle.code { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:32px; letter-spacing:2px; color:var(--accent);
                    text-transform:uppercase; }
@@ -2621,6 +2622,14 @@ function arc(cx, cy, r, a0, a1) {               // an SVG pie slice from angle a
 // The drawn pieces (app/pieces/draw.py): layers of plain shapes worked out in Python. Layer i comes in on
 // {"step": i + 1} (else one every SIMPLE_STEP s from the pop); a path draws itself; an item with "from" slides in;
 // "fade_after": j dims the layer when layer j comes; particles bounce and rings grow without end.
+// The drawn pieces' default colours (app/pieces/draw.py PALETTE), turned into the theme's own palette (chalk): the
+// first (blue) becomes the accent, the second (orange) the second colour, and so on.
+const PIECE_DEFAULTS = ["#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"];
+const pieceColour = c => {
+  if (!Array.isArray(STYLE.palette) || typeof c !== "string") return c;
+  const i = PIECE_DEFAULTS.indexOf(c.toUpperCase());
+  return i >= 0 ? STYLE.palette[i % STYLE.palette.length] : c;
+};
 function buildLayers(ent, z, s, p) {
   const uid = `dp-${String(ent.id).replace(/[^\w-]/g, "_")}`, defs = sv("defs", {}, s), markers = {};
   const marker = color => {
@@ -2642,6 +2651,9 @@ function buildLayers(ent, z, s, p) {
     }
     for (const it of L.items) {
       let node = null;
+      if (it.c) it.c = pieceColour(it.c);
+      if (it.fill) it.fill = pieceColour(it.fill);
+      if (it.parts) it.parts = it.parts.map(([part, colour]) => [part, pieceColour(colour)]);
       const stroke = it.c ? {style: `stroke:${it.c}`, "stroke-width": it.w ?? 3, "stroke-linecap": "round", "stroke-linejoin": "round"} : {};
       if (it.k === "line" || it.k === "path") {
         node = it.k === "line" ? sv("line", {x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2, ...stroke}, g)

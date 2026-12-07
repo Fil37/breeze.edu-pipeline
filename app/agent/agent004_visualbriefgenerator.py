@@ -69,8 +69,8 @@ AGENT = "agent004"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "visual_storyboard", "version": "1.2", "objective": "Turn each scene into a visual brief the renderer can draw",
-     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus; a box naming a kind of content (« Code source lisible ») instead of a real one sent back."},
+    {"skill_id": "visual_storyboard", "version": "1.3", "objective": "Turn each scene into a visual brief the renderer can draw",
+     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus; a box naming a kind of content (« Code source lisible ») instead of a real one sent back; number theory drawn from the program's values (PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS, ZETA_ZEROS, ZETA_SUM); on a drawn channel (theme chalk) the mathematics on screen, a slide (cards and icons only) sent back."},
     {"skill_id": "german_sentences", "version": "1.0", "objective": "Show German word order happening on SENTENCE pieces",
      "summary": "Wrong orders marked, the said sentence shown whole, verdicts timed on the move."},
     {"skill_id": "generated_hook_film", "version": "1.0",
@@ -427,6 +427,47 @@ def meta_labels(order, briefs):
                               f"« Bonjour ! », real code « if bouton == 1: », the real bits « 01000010 », real numbers "
                               f"« 2, 3, 5, 7 »), its kind at most as a short title")
     return errors
+
+
+# The "drawn" channels (theme chalk, user request 2026-12-07 after a maths video drawn from real data: « remplacer
+# les cartes textuelles par des démonstrations mathématiques »): what a slide is made of. A scene of these only, with
+# at least one card or icon, presents the subject instead of showing it (the Riemann run of 2026-12-07, scene 5:
+# three cards « Hardy, 1914 », « Infinité de zéros », « Pas encore tous » and a formula).
+DECK_TYPES = frozenset(ComponentType(t) for t in (
+    "CARD_SCENE", "OBJECT", "ARROW_ANNOTATION", "TEX_FORMULA", "COINS", "BANK", "CART", "TRENDING_UP",
+    "TRENDING_DOWN", "SCALE", "WATER_TANK", "PIPE_VALVE"))
+DECK_MARKS = frozenset(ComponentType(t) for t in ("CARD_SCENE", "OBJECT"))
+DRAWN_NOTE = """
+
+DRAWN STYLE (this channel: fine lines on black, the user wants the mathematics itself on screen, never slides):
+- Every scene shows the mathematical object: a worked-out piece, a graph with its curve, points at their true values,
+  a number grid. The program works out every value: prime numbers with PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS; the
+  zeta function with ZETA_SUM, ZETA_ZEROS; any function with AXES_GRAPH and CURVE_PLOT. Never write a value yourself.
+- A date, a person, an event: a TIMELINE (the date on it) and ONE drawing of what was found (its curve, its formula,
+  its points), never cards about it.
+- CARD_SCENE and OBJECT icons only for what no piece can show, and never as the whole scene.
+- Minimal text: labels are numbers, symbols or a few words; never a sentence on screen (the voice says it)."""
+
+
+def slide_decks(order, briefs):
+    """A scene of cards, icons, formulas and notes only (DECK_TYPES), with a card or an icon: a slide. Only for the
+    drawn channels (DRAWN_NOTE); blocking for agent005 there too (visual_gate)."""
+    errors = []
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        kinds = {e.type for e in brief.entities} if brief is not None else set()
+        if kinds and kinds <= DECK_TYPES and kinds & DECK_MARKS:
+            errors.append(f"scene {scene_id} is a slide (only {', '.join(sorted(k.value for k in kinds))}): show the "
+                          f"mathematical object itself: a worked-out piece (PRIME_GRID, PRIME_COUNT, ZETA_ZEROS, "
+                          f"ZETA_SUM...) or a graph with its curve; for a date or a person, a TIMELINE and one drawing "
+                          f"of what was found; cards only beside them, for what no piece shows")
+    return errors
+
+
+def drawn_channel(channel_id):
+    """True for a channel whose theme draws (chalk): the slide rule and check apply to it."""
+    from app.agent.agent010_html_renderer import channel_style
+    return channel_style(channel_id).get("name") == "chalk"
 
 
 def card_problems(order, briefs):
@@ -865,7 +906,9 @@ STRICT RULES:
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
-    two variables: SURFACE_3D.
+    two variables: SURFACE_3D; prime numbers: PRIME_GRID (which numbers are prime, the sieve), PRIME_COUNT (how
+    many up to x, against Gauss's guess), PRIME_BLOCKS (they thin out); the zeta function: ZETA_SUM (its series
+    adding up), ZETA_ZEROS (its zeros on the critical line, at their true heights).
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
     plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
   Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part. Each one
@@ -3721,7 +3764,7 @@ def scenes_named(problems, order):
 
 
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
-                       banned=frozenset(), kept=None):
+                       banned=frozenset(), kept=None, drawn=False):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
     hidden = banned | ({"REAL_PART"} if channel_domain != "electronics" else frozenset())
     """Call the LLM until its answer is right. Two kinds of problems, both sent back for a retry
@@ -3742,6 +3785,8 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
     narrations = {s["scene_id"]: s["narration_text"] for s in scenes_for_prompt}
     order = [s["scene_id"] for s in scenes_for_prompt]
     eligible = layout_eligibility(narrations)
+    if drawn:                      # a drawn channel (chalk): the mathematics on screen, never slides
+        qa_section = DRAWN_NOTE + qa_section
     if banned:
         qa_section = (f"\n\nNOT WANTED on this channel (the user dislikes them, never use them): {', '.join(sorted(banned))}."
                       + qa_section)
@@ -3789,6 +3834,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += sentence_problems(order, briefs, narrations, channel_domain, pair)
         coherence += banned_problems(order, briefs, hidden)
         coherence += card_problems(order, briefs) + meta_labels(order, briefs)
+        coherence += slide_decks(order, briefs) if drawn else []
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get
@@ -3867,7 +3913,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS,
             (find_route(routes, channel_id) or {}).get("domain"),
             (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
-            banned_visuals(settings, channel_id), kept_briefs)
+            banned_visuals(settings, channel_id), kept_briefs, drawn_channel(channel_id))
     except RuntimeError as exc:
         return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
     order = [s["scene_id"] for s in scenes_for_prompt]

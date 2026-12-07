@@ -445,6 +445,12 @@ DRAWN STYLE (this channel: fine lines on black, the user wants the mathematics i
   zeta function with ZETA_SUM, ZETA_ZEROS; any function with AXES_GRAPH and CURVE_PLOT. Never write a value yourself.
 - A date, a person, an event: a TIMELINE (the date on it) and ONE drawing of what was found (its curve, its formula,
   its points), never cards about it.
+- A worked-out piece FILLS ITS SCENE: alone, with at most one short formula above it (no TIMELINE, no second piece,
+  no annotation beside it); the piece already writes its values: never a formula repeating them (the critical line
+  Re(s) = 1/2 beside ZETA_ZEROS, π²/6 beside ZETA_SUM).
+- Choose the piece from what the sentence is about: the primes themselves PRIME_GRID, how many there are PRIME_COUNT,
+  their thinning PRIME_BLOCKS, the zeros ZETA_ZEROS, the series ZETA_SUM; a date or a person: a TIMELINE with one
+  formula. Never the same piece in more than 3 scenes, never the same one twice in a row unchanged.
 - CARD_SCENE and OBJECT icons only for what no piece can show, and never as the whole scene.
 - Minimal text: labels are numbers, symbols or a few words; never a sentence on screen (the voice says it)."""
 
@@ -461,6 +467,54 @@ def slide_decks(order, briefs):
                           f"mathematical object itself: a worked-out piece (PRIME_GRID, PRIME_COUNT, ZETA_ZEROS, "
                           f"ZETA_SUM...) or a graph with its curve; for a date or a person, a TIMELINE and one drawing "
                           f"of what was found; cards only beside them, for what no piece shows")
+    return errors
+
+
+PIECE_SCENES_MAX = 3        # the same drawn piece in more scenes than this: the video says one thing (ZETA_ZEROS in 9 of 12)
+# what a piece already writes beside it: a formula saying it again is an echo (the chalk trial: Re(s) = 1/2 above
+# ZETA_ZEROS, which writes « la droite critique : Re(s) = 1/2 »)
+PIECE_SAYS = {"ZETA_ZEROS": re.compile(r"(?:\\Re|Re)\s*\(?s\)?\s*=\s*(?:\\frac\{1\}\{2\}|1/2|\\tfrac\{1\}\{2\}|0[.,]5)"),
+              "ZETA_SUM": re.compile(r"\\pi\s*\^\s*\{?2\}?\s*/\s*6|\\frac\{\\pi\s*\^\s*\{?2\}?\}\{6\}|\\sum"),
+              "PRIME_COUNT": re.compile(r"\\frac\{x\}\{\\ln\s*x\}|x\s*/\s*\\ln\s*x|\\pi\s*\(x\)")}
+
+
+def piece_problems(order, briefs):
+    """A drawn channel's pieces (the chalk trial of 2026-12-07): a piece sharing its scene with more than one short
+    formula (shrunk until unreadable), a formula repeating what the piece writes, and the same piece too often."""
+    from app.pieces import DRAWN
+    errors, used = [], {}
+    previous = None
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        if brief is None:
+            continue
+        pieces = [e for e in brief.entities if e.type.value in DRAWN]
+        if not pieces:
+            previous = None
+            continue
+        others = [e for e in brief.entities if e not in pieces]
+        formulas = [e for e in others if e.type == ComponentType.TEX_FORMULA]
+        if len(pieces) > 1 or len(others) > 1 or (others and not formulas):
+            errors.append(f"scene {scene_id}: {pieces[0].id} shares the scene with "
+                          f"{', '.join(e.id for e in pieces[1:] + others)}: a worked-out piece fills its scene, alone "
+                          f"with at most one short formula above it (it is shrunk until its values cannot be read)")
+        for piece in pieces:
+            says = PIECE_SAYS.get(piece.type.value)
+            for f in formulas:
+                if says and says.search(str(f.initial_state.get("latex") or "")):
+                    errors.append(f"scene {scene_id}: {f.id} repeats what {piece.id} already writes beside it: "
+                                  f"remove it, or show something the piece does not")
+            used.setdefault(piece.type.value, []).append(scene_id)
+        mark = [(p.type.value, json.dumps(p.initial_state, sort_keys=True)) for p in pieces]
+        if mark == previous:
+            errors.append(f"scene {scene_id}: the same {pieces[0].type.value} as the scene before, unchanged: show "
+                          f"what this sentence adds (another piece, other values, a step further)")
+        previous = mark
+    for kind, scenes in used.items():
+        if len(scenes) > PIECE_SCENES_MAX:
+            errors.append(f"scenes {', '.join(scenes)}: {kind} in {len(scenes)} scenes (at most {PIECE_SCENES_MAX}): the "
+                          f"video says one thing over and over; pick each scene's piece from its sentence (the primes: "
+                          f"PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS; the series: ZETA_SUM; a date: a TIMELINE)")
     return errors
 
 
@@ -3834,7 +3888,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += sentence_problems(order, briefs, narrations, channel_domain, pair)
         coherence += banned_problems(order, briefs, hidden)
         coherence += card_problems(order, briefs) + meta_labels(order, briefs)
-        coherence += slide_decks(order, briefs) if drawn else []
+        coherence += (slide_decks(order, briefs) + piece_problems(order, briefs)) if drawn else []
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get

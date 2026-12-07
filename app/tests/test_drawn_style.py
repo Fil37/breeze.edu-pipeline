@@ -5,6 +5,9 @@ cartes textuelles par des démonstrations mathématiques »):
      agent005's visual_gate, on a drawn channel only (theme chalk); the Riemann run's scene 5 (three cards « Hardy,
      1914 » and a formula) is one; with ZETA_ZEROS or a TIMELINE beside it, or a formula alone, it is not.
   2. no channel draws yet: the math channel keeps its theme (notebook) until the trial is approved.
+  4. the pieces of a drawn channel (the chalk trial of 2026-12-07): a piece shares its scene with one short formula
+     at most, a formula never repeats what the piece writes, the same piece in 3 scenes at most and never twice in a
+     row unchanged; on the page, a piece shrunk below 17 px of text is a layout conflict
   3. the chalk page: one small chapter line (the titles' room 100 px), black with no spotlight, the pieces' default
      colours turned into the theme's palette, six close zeros of ζ labelled without a conflict.
 Offline, except 3 (Chromium, as test_html_scene.py).
@@ -126,6 +129,71 @@ def case_chalk_page():
     return report("3. the chalk page: chapter line, black, its palette, close points labelled", problems)
 
 
+def scene(scene_id, entities):
+    return SceneVisualBrief.model_validate({
+        "scene_id": scene_id, "text_overlay": {"title": "t"}, "connections": [], "entities": entities,
+        "actions": [{"at": 0.5 + i, "action": "spawn", "target": e["id"], "cue": "x"} for i, e in enumerate(entities)]})
+
+
+ZEROS = lambda n: {"id": "z", "type": "ZETA_ZEROS", "position": [0, 0, 0], "initial_state": {"count": n}}   # noqa: E731
+FORMULA = lambda latex, i="f": {"id": i, "type": "TEX_FORMULA", "position": "TOP", "initial_state": {"latex": latex}}   # noqa: E731
+TIMELINE = {"id": "tl", "type": "TIMELINE", "position": "BOTTOM",
+            "initial_state": {"events": [{"date": "1859", "label": "Riemann"}, {"date": "1914", "label": "Hardy"}]}}
+
+
+def case_pieces():
+    problems = []
+    clean = {"1": scene("1", [ZEROS(3), FORMULA("\\zeta(s) = 0")]),
+             "2": scene("2", [{"id": "p", "type": "PRIME_COUNT", "position": [0, 0, 0], "initial_state": {"up_to": 1000}}]),
+             "3": scene("3", [ZEROS(6)]), "4": scene("4", [TIMELINE, FORMULA("N = 23")])}
+    if agent004.piece_problems(list(clean), clean):
+        problems.append(f"a clean video sent back: {agent004.piece_problems(list(clean), clean)}")
+    crowded = {"1": scene("1", [ZEROS(5), TIMELINE, FORMULA("a"), FORMULA("b", "g")])}
+    echo = {"1": scene("1", [ZEROS(5), FORMULA("\\Re(s)=\\frac{1}{2}")])}
+    same = {"1": scene("1", [ZEROS(5)]), "2": scene("2", [ZEROS(5)])}
+    often = {str(i): scene(str(i), [ZEROS(i)]) for i in range(1, 6)}
+    for name, briefs, want in (("crowded", crowded, "fills its scene"), ("echo", echo, "repeats what"),
+                               ("twice in a row", same, "unchanged"), ("5 times", often, "in 5 scenes")):
+        found = agent004.piece_problems(list(briefs), briefs)
+        if not any(want in f for f in found):
+            problems.append(f"{name}: not sent back ({found})")
+    return report("4. a drawn piece alone with one formula, no echo, not over and over", problems)
+
+
+def case_small_texts():
+    from playwright.sync_api import sync_playwright
+    import tempfile
+    from app.layout_solver import solve_layout
+    chalk = {"name": "chalk", **agent010.THEMES["chalk"]}
+    crowded = {"scene_id": "1", "text_overlay": {"title": "t"}, "connections": [],
+               "entities": [dict(ZEROS(5), position="LEFT"), dict(TIMELINE, position="RIGHT"),
+                            dict(FORMULA("\\zeta(s) = 0"), position="TOP_RIGHT"),
+                            dict(FORMULA("N = 10^{13}", "g"), position="BOTTOM_RIGHT")],
+               "actions": [{"at": 0.3 + i / 2, "action": "spawn", "target": t, "cue": "x"} for i, t in enumerate(("z", "tl", "f", "g"))]}
+    alone = {"scene_id": "2", "text_overlay": {"title": "t"}, "connections": [], "entities": [ZEROS(5)],
+             "actions": [{"at": 0.3, "action": "spawn", "target": "z", "cue": "x"}]}
+    problems, found = [], {}
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": agent010.WIDTH, "height": agent010.HEIGHT})
+            for name, brief, layout in (("crowded", crowded, "circuit"), ("alone", alone, "focus")):
+                solve_layout(brief, [], layout)
+                path = os.path.join(folder, name + ".html")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(agent010.build_page(agent010.page_data(brief, 12, None, layout=layout, style=chalk)))
+                agent010.open_scene(page, path)
+                page.evaluate("window.seek(11)")
+                found[name] = [c for c in page.evaluate("window.layoutConflicts || []") if "too small" in c]
+        finally:
+            browser.close()
+    if not found["crowded"]:
+        problems.append("a piece shrunk beside a timeline and two formulas not flagged")
+    if found["alone"]:
+        problems.append(f"a piece alone flagged: {found['alone']}")
+    return report("4b. on the page, a drawn piece whose texts fall under 17 px is a conflict", problems)
+
+
 if __name__ == "__main__":
-    results = [case_slides(), case_no_channel_yet(), case_chalk_page()]
+    results = [case_slides(), case_no_channel_yet(), case_chalk_page(), case_pieces(), case_small_texts()]
     sys.exit(0 if all(results) else 1)

@@ -6474,8 +6474,21 @@ function cutTexts() {
       if (d.scrollWidth > d.clientWidth + 1 || d.scrollHeight > d.clientHeight + 1)
         found.push(`${e.data.id} cuts the text "${d.textContent.slice(0, 40)}": shorter cells (a few words each)`); });
   }
+  // A drawn piece shrunk until its texts cannot be read (the chalk trial of 2026-12-07: ZETA_ZEROS beside a timeline
+  // and two formulas, its values at 8 px): on the drawn channels (flat theme), where the piece is the scene.
+  if (STYLE.flat) for (const e of Object.values(E)) {
+    if (!e.box || !e.data.simpleParts || !e.data.simpleParts.layers) continue;
+    let smallest = Infinity;
+    e.box.querySelectorAll("svg text").forEach(node => {
+      const size = parseFloat(node.style.fontSize) || 0, ctm = node.getScreenCTM();
+      if (size && ctm && node.textContent.trim()) smallest = Math.min(smallest, size * Math.hypot(ctm.a, ctm.b));
+    });
+    if (smallest < MIN_PIECE_TEXT)
+      found.push(`${e.data.id}'s texts are too small (${Math.round(smallest)} px): give the piece the scene alone, at most one short formula with it`);
+  }
   return found;
 }
+const MIN_PIECE_TEXT = 17;          // px on the 1920 x 1080 frame: the smallest text of a drawn piece still read on a phone
 function layoutConflicts() {
   const found = [], header = below(TITLE_ROOM);
   const items = Object.values(E).filter(e => e.box && !e.inSide && !e.placedForMotion).map(e => ({id: e.data.id, r: boxOf(e),

@@ -203,6 +203,13 @@ its screen shows the value when it is said, the two probes on one component are 
 (collecteur)"), and a badge over a component's name is a conflict even when it points at that component.
 Check: `python app/tests/test_render_gate.py`.
 
+**Cancel and time left (2026-12-07)**: agent000 writes `app/instance/<channel>/progress.json` (the agent at work,
+the time spent in each); the channel page shows the step, the time elapsed and about how long is left (per agent, the
+median of its time over the channel's last 10 runs, minus what this run spent in it), refreshed every 10 s, and a
+**Cancel the run** button: SIGTERM to the run's process group (Chromium and ffmpeg with it), only after checking that
+the recorded pid is still agent000; the run closes as `cancelled` (`app/run_progress.py`, `app/tests/test_run_cancel.py`).
+A run started from a terminal keeps Ctrl-C and is not cancelled from the site.
+
 **Review of 2026-12-07 (the microprocessor video)**: a card or a chain step that names a kind of content
 (« Code source lisible ») instead of showing a real one is sent back by agent004 and blocks in agent005
 (`meta_labels`, INSTANCE_NOT_LABEL); a badge's arrow under another thing is a layout conflict; the voice says every

@@ -495,3 +495,7 @@ input[type=file]::file-selector-button:hover { color: var(--accent); border-colo
   .form-foot:has(> button.lg[type=submit]) > :not(button) { margin-top: 14px; }
   .form-foot > button.lg[type=submit] { position: sticky; bottom: 12px; z-index: 5; width: 100%; margin-top: 14px; box-shadow: var(--shadow-lift); }
 }
+
+/* A run in progress: its line (step, time elapsed and left) and its Cancel button, side by side */
+.live-run { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+.live-run p { margin: 0; }

@@ -222,7 +222,9 @@ def channel_page(channel_id):
         row["data"] = json.loads(row["data"])
     return {
         "route": route,
-        "theme": channel_theme(channel_id),
+        # not "theme": the page gets these keys beside the context's light/dark "theme", which it replaced (the
+        # channel pages were never dark, 2026-12-07)
+        "video_theme": channel_theme(channel_id),
         "latest": latest(channel_id),
         "agents": agents,
         "runs": runs,

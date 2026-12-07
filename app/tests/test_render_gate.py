@@ -79,13 +79,13 @@ def case_visual_gate():
     still["scene_id"] = "5"
     for e in still["entities"]:
         e["position"] = [e["position"][0] / 3, 0, 0]
-    found = agent005.visual_gate({"4": across, "5": still}, {"4": "comparison", "5": "circuit"}, {"4": 3.0, "5": 20.0})
+    found = agent005.visual_gate({"4": across, "5": still}, {"4": "comparison", "5": "circuit"})
     problems = []
     if not any(f.startswith("scene 4:") for f in found):
         problems.append("the circuit across the two panels is not found")
-    if not any(f.startswith("scene 5:") and "nothing new" in f for f in found):
-        problems.append("the scene with nothing new for 19 s is not found")
-    return report("2. agent005's visual gate: circuit across the panels, still scene", problems, found)
+    if any(f.startswith("scene 5:") for f in found):     # still time: only an estimate before the render, never blocking
+        problems.append("a still scene blocks before the render")
+    return report("2. agent005's visual gate: circuit across the panels, never an estimate", problems, found)
 
 
 def case_render_problems():
@@ -372,6 +372,135 @@ def case_german():
     return report("7. the German channel: Lingolia, DWDS and Wiktionnaire, facts from them", problems, notes)
 
 
+def case_still_and_clock():
+    """agent004 measures the still time as the render gate does and says where; a faster clock drawn slower; after
+    the render, the real action times and the words said meanwhile."""
+    from app.agent import agent004_visualbriefgenerator as agent004
+    from app.models.visual_brief_schema import SceneVisualBrief
+    problems, notes = [], []
+    narration = ("L'horloge cadence le travail du processeur. " * 6 + "Une instruction peut demander plusieurs cycles.").strip()
+    brief = SceneVisualBrief.model_validate({
+        "scene_id": "5", "text_overlay": {"title": "Horloge"},
+        "entities": [{"id": "timing_5", "type": "TIMING_DIAGRAM", "position": [0, 0, 0],
+                      "initial_state": {"steps": 12, "signals": [{"name": "CLK400", "clock": 2}, {"name": "CLK1G", "clock": 4}]}}],
+        "connections": [],
+        "actions": [{"at": 0.5, "action": "spawn", "target": "timing_5", "cue": "L'horloge"}]})
+    gaps = agent004.still_gaps(["5"], {"5": brief}, {}, {"5": 20.0}, {"5": narration})
+    notes += gaps
+    if len(gaps) != 1 or "from 0.0 s to 20.0 s" not in gaps[0] or "« " not in gaps[0] or "instruction" not in gaps[0]:
+        problems.append(f"the still stretch is not found with its words: {gaps}")
+    if agent004.still_gaps(["5"], {"5": brief}, {"5": {"footage": {"query": "x"}}}, {"5": 20.0}, {"5": narration}):
+        problems.append("a hook over a film is called still")
+    clocks = agent004.clock_periods(["5"], {"5": brief})
+    notes += clocks
+    if len(clocks) != 1 or "CLK1G is the faster clock" not in clocks[0]:
+        problems.append(f"the 400 MHz clock drawn faster than the 1 GHz one is not found: {clocks}")
+    if agent004.clock_frequencies([{"name": "CLK 400 MHz", "clock": 4}, {"name": "CLK 1 GHz", "clock": 2}]) \
+            != {"CLK 400 MHz": 4e8, "CLK 1 GHz": 1e9}:
+        problems.append("frequencies with their units are misread")
+    right = brief.model_dump(mode="json")
+    right["entities"][0]["initial_state"]["signals"] = [{"name": "CLK400", "clock": 4}, {"name": "CLK1G", "clock": 2}]
+    if agent004.clock_periods(["5"], {"5": SceneVisualBrief.model_validate(right)}):
+        problems.append("a right diagram is called wrong")
+    # after the render: the real times (action_times) win over the brief's, and the words come from the voice
+    entry = {"scene_id": "5", "duration_sec": 20.0, "action_times": [0.2, 4.0, 8.0, 12.0, 16.0]}
+    if quality.scene_metrics({"actions": [{"at": 0.5}]}, entry)["still_sec"] != 4.0:
+        problems.append("the still time is not measured on the real action times")
+    spoken = [(0.0, "L'horloge"), (5.0, "cadence"), (9.0, "le travail")]
+    if quality.words_between(spoken, 4.0, 9.5) != "cadence le travail":
+        problems.append(f"words between: {quality.words_between(spoken, 4.0, 9.5)!r}")
+    manifest = {"scenes": [{"scene_id": "3", "still_words": "la droite critique"}],
+                "visual_quality": {"still": ["3"], "scenes": [{"scene_id": "3", "still_sec": 9.0, "still_from": 2.0,
+                                                               "still_to": 11.0}]}}
+    found = quality.render_problems(manifest)
+    if len(found) != 1 or "from 2.0 s to 11.0 s" not in found[0] or "la droite critique" not in found[0]:
+        problems.append(f"the render gate does not say where: {found}")
+    if quality.scene_metrics({"actions": []}, {"scene_id": "1", "duration_sec": 20.0, "footage": {"x": 1}})["still_sec"]:
+        problems.append("a hook over a film is called still after the render")
+    return report("8. still time measured alike before and after the render, with its words; clocks", problems, notes)
+
+
+def case_targeted_revision():
+    """A revision redoes only the scenes the QA named: agent003 keeps the others' words, agent004 their drawings."""
+    from app.agent import agent004_visualbriefgenerator as agent004
+    from app import qa_feedback
+    from app.agent import agent003_scriptwriter as agent003
+    problems, notes = [], []
+    env = qa_feedback.QA_FEEDBACK_ENV
+    saved = os.environ.get(env)
+    try:
+        os.environ[env] = json.dumps({"blocking_issues": [{"scene_id": "2", "text": "x"}], "revision": 1})
+        if qa_feedback.targeted_scenes() != {"2"}:
+            problems.append(f"targeted: {qa_feedback.targeted_scenes()}")
+        old = {"scenes": [{"scene_id": "1", "narration_text": "Un."}, {"scene_id": "2", "narration_text": "Deux."}]}
+        new = [{"scene_id": "1", "narration_text": "Un autre."}, {"scene_id": "2", "narration_text": "Deux, mieux."}]
+        merged, kept = agent003.kept_words(new, old)
+        if kept != ["1"] or merged[0]["narration_text"] != "Un." or merged[1]["narration_text"] != "Deux, mieux.":
+            problems.append(f"agent003 kept {kept}: {merged}")
+        if agent003.kept_words(new[:1], old)[1]:
+            problems.append("agent003 merged scripts with different scenes")
+        brief = {"scene_id": "1", "text_overlay": {"title": "t"},
+                 "entities": [{"id": "lamp", "type": "LAMP", "position": [0, 0, 0], "initial_state": {}}],
+                 "connections": [],
+                 "actions": [{"at": 0.5, "action": "spawn", "target": "lamp"}]}
+        scenes = [{"scene_id": "1", "narration_text": "Un.", "duration_sec": 5.0},
+                  {"scene_id": "2", "narration_text": "Deux, mieux.", "duration_sec": 6.0}]
+        previous = {"scenes": [{"scene_id": "1", "visual_brief": brief, "layout_template": "focus",
+                                "narration_mark": agent004.narration_mark("Un.", 5.0)},
+                               {"scene_id": "2", "visual_brief": dict(brief, scene_id="2"), "layout_template": "circuit",
+                                "narration_mark": agent004.narration_mark("Deux.", 6.0)}]}
+        kept = agent004.kept_scenes(previous, scenes)
+        notes.append(f"kept {sorted(kept)}")
+        if sorted(kept) != ["1"]:
+            problems.append(f"agent004 kept {sorted(kept)}")
+        changed = [dict(scenes[0], narration_text="Un autre."), scenes[1]]
+        if agent004.kept_scenes(previous, changed):
+            problems.append("agent004 kept a scene whose words changed")
+        os.environ[env] = json.dumps({"blocking_issues": [{"scene_id": None, "text": "the whole video"}], "revision": 1})
+        if agent004.kept_scenes(previous, scenes) or agent003.kept_words(new, old)[1]:
+            problems.append("an issue about no scene did not redo everything")
+    finally:
+        if saved is None:
+            os.environ.pop(env, None)
+        else:
+            os.environ[env] = saved
+    return report("9. targeted revision: only the named scenes are redone", problems, notes)
+
+
+def case_voice_cache():
+    """A voice-over made with the same words and voice is reused: no second ElevenLabs call, no second cost."""
+    from app import tts_manager
+    problems, calls = [], []
+
+    def fake(text, mp3_path, spoken=None, engine=None, *rest):
+        calls.append(text)
+        with open(mp3_path, "wb") as f:
+            f.write(b"mp3")
+        spoken[:] = [(0.0, "Bonjour"), (0.5, "à tous")]
+        engine.update(used="edge-tts" if "secours" in text else "elevenlabs", fallback=None)
+        return 1.0
+    saved = tts_manager.generate_voice, tts_manager.media_duration
+    tts_manager.generate_voice, tts_manager.media_duration = fake, lambda path: 1.0
+    try:
+        with tempfile.TemporaryDirectory() as root:
+            cache = os.path.join(root, "voice_cache")
+            for _ in range(2):
+                spoken, engine = [], {}
+                tts_manager.cached_voice("Bonjour à tous.", os.path.join(root, "a.mp3"), spoken, engine, "v1", cache_dir=cache)
+            if calls != ["Bonjour à tous."] or spoken != [(0.0, "Bonjour"), (0.5, "à tous")] or not engine.get("reused"):
+                problems.append(f"not reused: calls {calls}, spoken {spoken}, engine {engine}")
+            tts_manager.cached_voice("Bonjour à tous.", os.path.join(root, "b.mp3"), [], {}, "v2", cache_dir=cache)
+            if len(calls) != 2:
+                problems.append("another voice reused the first one's voice-over")
+            for _ in range(2):
+                tts_manager.cached_voice("Voix de secours.", os.path.join(root, "c.mp3"), [], {}, "v1", cache_dir=cache)
+            if len(calls) != 4:
+                problems.append("an edge-tts stand-in was kept instead of the paid voice")
+    finally:
+        tts_manager.generate_voice, tts_manager.media_duration = saved
+    return report("10. voice cache: same words and voice reused, edge-tts stand-ins not kept", problems, calls)
+
+
 results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
-           case_research(), case_german()]
+           case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache()]
 sys.exit(0 if all(results) else 1)

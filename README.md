@@ -156,12 +156,27 @@ transition variety), shown under the QA's scores. `manifest.json` records the co
 each file's `sha256` (P0.2). Check: `python app/tests/test_visual_quality.py`.
 
 **Visual gate** (skill `visual_gate` of agent005, active once approved; setting `visual_gate`; 2026-12-07, after the
-transistor video of 2026-12-05 was delivered with a score of 45 and 8 conflicts): before the render, what the layout
-still has in conflict, a comparison or focus page that does not fit (a circuit across both panels) and a scene with
-nothing new for more than 8 s are blocking issues (`kind: layout`) and send the storyboard back to agent004. After
-the render, the conflicts agent010 measured on the real page and the still scenes (`quality.render_problems`) do
-the same, then the QA and the render run again, within `max_revisions`. Still there after them: agent010 is
-`critical` ("visual gate: ...") and nothing is delivered. Fixed the same day, without a skill: a transistor is shown
+transistor video of 2026-12-05 was delivered with a score of 45 and 8 conflicts): before the render, only a fact of
+the storyboard blocks: a comparison or focus page that does not fit (a circuit across both panels). What can only be
+estimated before the render (the solver's overlaps, boxes guessed from sizes; the time with nothing new, guessed from
+the letters before the voice exists) is noted, never blocking: the microprocessor and Riemann runs of 2026-12-07 were
+rejected three times on such guesses, which the real page contradicted, and nothing was rendered. After the render,
+the conflicts agent010 measured on the real page and the scenes with nothing new for more than 8 s on the real voice
+(`action_times`, the moments things really happen) send the named scenes back to agent004, with where the gap is and
+the words said meanwhile; then the QA and the render run again, within `max_revisions`. Still there after them:
+agent010 is `critical` ("visual gate: ...") and nothing is delivered.
+agent004 checks, in its own attempts, the same 8 s rule as the gate (`still_gaps`, saying between which words), and a
+TIMING_DIAGRAM whose faster clock is drawn with the longer period (`clock_periods`: the microprocessor run drew
+"CLK400" faster than "CLK1G").
+**Targeted revisions**: a revision redoes only the scenes the blocking issues name (`qa_feedback.targeted_scenes`):
+agent003 keeps the other scenes word for word, agent004 keeps their drawings (each storyboard scene carries the
+`narration_mark` of the words and length it was drawn for; the hook's film is kept too). An issue about no scene in
+particular redoes everything. Before, each revision redrew all scenes, and the Riemann run went from 12 blocking issues
+to 2, then 21.
+**Voice reuse**: the ElevenLabs voice-overs are kept in `app/instance/voice_cache/` (same words, voice, speed and model:
+the same file, with its word timings), so a scene rendered again for its picture costs no new characters. edge-tts
+stand-ins are not kept; unused entries go after 30 days.
+Fixed the same day, without a skill: a transistor is shown
 conducting only when its collector current flows (agent005), a voltmeter starts measuring 1.6 s before its words so
 its screen shows the value when it is said, the two probes on one component are named by their pin ("T1 NPN
 (collecteur)"), and a badge over a component's name is a conflict even when it points at that component.

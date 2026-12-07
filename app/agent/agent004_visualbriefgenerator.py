@@ -38,6 +38,7 @@ HEALTH: not_healthy if the answer only validated after a retry, a battery's circ
 """
 
 import copy
+import hashlib
 import json
 import math
 import os
@@ -53,13 +54,14 @@ from app.agent import channel_dir, find_route, finish, llm_call, load_json, pars
 from app import costs, provenance
 from app.linear_system import linear_equations
 from app.language_examples import QUESTION_WORDS, SUBORDINATORS, foreign_quotes, order_problem, tokens
-from app.qa_feedback import QA_FEEDBACK_ENV, feedback_section   # noqa: F401  (the variable's name, for tests)
+from app.qa_feedback import QA_FEEDBACK_ENV, feedback_section, targeted_scenes   # noqa: F401  (the variable's name, for tests)
 from app.curve_math import curve_at, domain
 from app.layout_solver import annotation_targets, target_first_timing
 from app.render import fluent3d
 from app.render import footage as film
 from app.render.footage import clean_query, query_problem
 from app.render.layout_check import measured_conflicts
+from app.render.quality import STILL_SEC, longest_still, still_message, words_between
 from app.models.visual_brief_schema import (COMPONENT_PORTS, LANE_ICONS, LOGIC_GATES, POPULATION_DOTS, POPULATION_GROUPS, RACE_DISTANCE_UNITS, RACE_SPEED_UNITS, SAFE_MATH_FUNCTIONS, SVG_TYPES, ComponentType, SceneVisualBrief,
                                         DEFAULT_OBJECT_ICON, OBJECT_ICON_NAMES, OBJECT_ICONS, emphasis_problem, find_cue, measure_problem, measured_axis, move_problem, narration_words, scene_point)
 
@@ -3112,6 +3114,73 @@ def still_scenes(order, briefs, layouts, durations):
     return errors
 
 
+def still_gaps(order, briefs, layouts, durations, narrations):
+    """Scenes with more than quality.STILL_SEC with nothing new on screen, measured as the render gate measures them
+    (quality.longest_still) on the times the cues will get (time_to_cues): before the voice exists, from where the
+    words fall in the narration. The message says where: the moments and the words said meanwhile, since the LLM
+    places its actions on words, never on seconds (the Riemann run of 2026-12-07: the QA's "nothing new for 10.9 s"
+    came back 3 times without saying where, and was never corrected; this agent did not check the gap at all). A
+    hook over a film moves on its own."""
+    errors = []
+    for scene_id in order:
+        brief, duration = briefs.get(scene_id), float(durations.get(scene_id) or 0)
+        if brief is None or duration <= STILL_SEC:
+            continue
+        if scene_id == order[0] and (layouts.get(scene_id) or {}).get("footage"):
+            continue
+        data, narration = brief.model_dump(mode="json"), str(narrations.get(scene_id) or "")
+        time_to_cues(data, narration, duration)
+        start, end = longest_still([float(a["at"]) for a in data.get("actions") or []
+                                    if isinstance(a.get("at"), (int, float))], duration)
+        if end - start > STILL_SEC:
+            length = max(len(narration), 1)
+            spoken = [(duration * m.start() / length, m.group()) for m in re.finditer(r"\S+", narration)]
+            errors.append(still_message(scene_id, start, end, words_between(spoken, start, end)))
+    return errors
+
+
+FREQUENCY = re.compile(r"(\d+(?:[.,]\d+)?)\s*([kmg])?(hz)?", re.IGNORECASE)
+PREFIX = {"": 1, "k": 1e3, "m": 1e6, "g": 1e9}
+
+
+def clock_frequencies(signals):
+    """{name: Hz} of the clock signals of a TIMING_DIAGRAM whose name gives a frequency ("CLK 400 MHz", "CLK1G").
+    A bare number ("CLK400") beside a prefixed one ("CLK1G") is read in MHz, the unit of a processor's clock."""
+    found = {}
+    for signal in signals:
+        if not isinstance(signal, dict) or "clock" not in signal:
+            continue
+        match = FREQUENCY.search(str(signal.get("name") or ""))
+        if match:
+            found[str(signal["name"])] = (float(match.group(1).replace(",", ".")), (match.group(2) or "").lower(),
+                                          bool(match.group(3)))
+    prefixed = any(prefix for _, prefix, _ in found.values())
+    return {name: value * PREFIX[prefix or ("m" if prefixed and not hz else "")]
+            for name, (value, prefix, hz) in found.items()}
+
+
+def clock_periods(order, briefs):
+    """A faster clock drawn with a longer period (a TIMING_DIAGRAM's "clock" is the period in steps). The
+    microprocessor run of 2026-12-07: CLK400 with a period of 2 steps and CLK1G with 4, the 400 MHz clock drawn
+    faster than the 1 GHz one; the QA caught it three times, and nothing here told the LLM how to put it right."""
+    errors = []
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        for entity in (brief.model_dump(mode="json")["entities"] if brief else []):
+            if entity.get("type") != "TIMING_DIAGRAM":
+                continue
+            signals = (entity.get("initial_state") or {}).get("signals") or []
+            periods = {str(s["name"]): s["clock"] for s in signals if isinstance(s, dict) and "clock" in s}
+            hertz = sorted(clock_frequencies(signals).items(), key=lambda kv: kv[1])
+            for (slow, f_slow), (fast, f_fast) in zip(hertz, hertz[1:]):
+                if f_fast > f_slow and periods[fast] >= periods[slow]:
+                    errors.append(f"scene {scene_id}: {entity['id']}: {fast} is the faster clock but its period is "
+                                  f"{periods[fast]} steps, against {periods[slow]} for {slow} (\"clock\" is the "
+                                  f"period in steps: the faster the clock, the fewer steps): give {fast} the shorter "
+                                  f"period, in the ratio of their frequencies as far as the steps allow")
+    return errors
+
+
 def scene_footage(scene_id, order, layout):
     """The storyboard scene's "footage" field: the hook's, when its query is valid."""
     wanted = (layout or {}).get("footage")
@@ -3453,8 +3522,36 @@ def story_section(script):
     return STORY_NOTE.format(events=json.dumps(events, ensure_ascii=False))
 
 
+def narration_mark(narration, duration):
+    """What a storyboard scene was drawn for: its words and its length (time_to_cues times its actions on both)."""
+    return hashlib.sha1(json.dumps([str(narration or ""), duration], ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def kept_scenes(previous, scenes_for_prompt):
+    """A revision redoes only what the QA named (user request 2026-12-07: the Riemann run went from 12 blocking issues
+    to 2, then 21, each revision drawing all ten scenes again). Kept: the previous storyboard's scenes the QA did not
+    name, drawn for the same words and length (agent003 may have rewritten others) and still valid.
+    Returns {scene_id: previous storyboard scene}; {} to redo everything."""
+    targets = targeted_scenes()
+    scenes = {str(s.get("scene_id")): s for s in (previous or {}).get("scenes") or [] if isinstance(s, dict)}
+    if targets is None or not scenes:
+        return {}
+    kept = {}
+    for scene in scenes_for_prompt:
+        old = scenes.get(scene["scene_id"])
+        if scene["scene_id"] in targets or not old \
+                or old.get("narration_mark") != narration_mark(scene["narration_text"], scene["duration_sec"]):
+            continue
+        try:
+            SceneVisualBrief.model_validate(old["visual_brief"])
+        except (ValidationError, KeyError, TypeError):
+            continue
+        kept[scene["scene_id"]] = old
+    return kept if len(kept) < len(scenes_for_prompt) else {}
+
+
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
-                       banned=frozenset()):
+                       banned=frozenset(), kept=None):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
     hidden = banned | ({"REAL_PART"} if channel_domain != "electronics" else frozenset())
     """Call the LLM until its answer is right. Two kinds of problems, both sent back for a retry
@@ -3467,16 +3564,26 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         kept if no better one comes.
     Returns ({scene_id: brief}, {scene_id: layout fields}, attempts, coherence problems left, layout
     problems left), from the usable answer with the fewest advisory problems. Raises RuntimeError
-    if llm_call fails (no point retrying a quota or network error) or if no answer is usable."""
+    if llm_call fails (no point retrying a quota or network error) or if no answer is usable.
+    `kept` ({scene_id: (brief, layout fields)}, a targeted revision, see kept_scenes): those scenes are not asked
+    for; the answer's scenes are checked together with them, as one video."""
+    kept = kept or {}
     durations = {s["scene_id"]: s["duration_sec"] for s in scenes_for_prompt}
     narrations = {s["scene_id"]: s["narration_text"] for s in scenes_for_prompt}
     order = [s["scene_id"] for s in scenes_for_prompt]
+    asked = [s for s in scenes_for_prompt if s["scene_id"] not in kept]
+    asked_durations = {s["scene_id"]: s["duration_sec"] for s in asked}
+    if kept:
+        qa_section += (f"\n\nTARGETED REVISION: only scene(s) {', '.join(s['scene_id'] for s in asked)} are redone; "
+                       f"scene(s) {', '.join(sorted(kept, key=order.index))} are kept as they are (their templates: "
+                       + ", ".join(f"{i}: {kept[i][1].get('layout_template')}" for i in sorted(kept, key=order.index))
+                       + "). Answer with the redone scenes only, in the same JSON format.")
     eligible = layout_eligibility(narrations)
     prompt = PROMPT.format(object_icons="; ".join(f"{theme}: {', '.join(n for n in names if n not in banned)}" for theme, names in OBJECT_ICONS.items()), maths=", np.".join(SAFE_MATH_FUNCTIONS), components=components_text(hidden), card_rule=CARD_RULE, positions=", ".join(SEMANTIC_POSITIONS),
                            max_entities=MAX_ENTITIES, max_schematic=MAX_SCHEMATIC, max_formulas=MAX_FORMULAS, max_over_footage=MAX_OVER_FOOTAGE, max_circuit=circuit_cap(len(order)),
                            layout_eligibility="\n".join(f"  scene {i}: {', '.join(eligible[i])}" for i in order),
                            actions=", ".join(ACTIONS), schema=json.dumps(SceneVisualBrief.model_json_schema()),
-                           scenes=json.dumps(scenes_for_prompt, ensure_ascii=False))
+                           scenes=json.dumps(asked, ensure_ascii=False))
     if banned:
         qa_section = (f"\n\nNOT WANTED on this channel (the user dislikes them, never use them): {', '.join(sorted(banned))}."
                       + qa_section)
@@ -3485,15 +3592,19 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
     for attempt in range(1, MAX_ATTEMPTS + 1):
         text = llm_call(prompt + (RETRY_NOTE.format(errors=errors) if errors else ""))
         try:
-            briefs, layouts = parse_storyboard(text, durations, narrations)
+            briefs, layouts = parse_storyboard(text, asked_durations, narrations)
         except ValueError as exc:  # bad JSON, schema errors, topology errors
             errors = str(exc)[:MAX_ERROR_CHARS]
             continue
+        if kept:                   # the redone scenes, then the kept ones: checked as one video
+            briefs = {i: (kept[i][0] if i in kept else briefs[i]) for i in order}
+            layouts = {i: (kept[i][1] if i in kept else layouts.get(i) or {}) for i in order}
         coherence = [e for brief in briefs.values()
                      for e in coherence_problems(brief, narrations.get(brief.scene_id, ""), durations.get(brief.scene_id))]
         proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
         layout = layout_problems(order, proposed, fitting(eligible, briefs), needs_circuit(briefs)) + empty_panels(briefs, proposed)
         coherence += footage_problems(order, briefs, layouts, footage_expected) + still_scenes(order, briefs, layouts, durations)
+        coherence += still_gaps(order, briefs, layouts, durations, narrations) + clock_periods(order, briefs)
         coherence += zoom_problems(order, briefs, narrations, durations) + repeated_drawings(order, briefs)
         coherence += formulas_said(order, briefs, narrations, channel_domain)
         coherence += sentences_moved(order, briefs, narrations, channel_domain)
@@ -3554,13 +3665,22 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             print(f"--- {AGENT}: layout not measured ({type(exc).__name__}: {str(exc)[:120]})", file=sys.stderr, flush=True)
             return []
 
+    previous = load_json(output_path) if qa_feedback else None
+    kept = kept_scenes(previous, scenes_for_prompt)
+    if kept:
+        print(f"--- {AGENT}: targeted revision: scene(s) {', '.join(s['scene_id'] for s in scenes_for_prompt if s['scene_id'] not in kept)} "
+              f"redone, {', '.join(s['scene_id'] for s in scenes_for_prompt if s['scene_id'] in kept)} kept",
+              file=sys.stderr, flush=True)
+    kept_briefs = {i: (SceneVisualBrief.model_validate(old["visual_brief"]),
+                       {"layout_template": old.get("layout_template"), "panel_titles": old.get("panel_titles"),
+                        "footage": old.get("footage")}) for i, old in kept.items()}
     try:
         briefs, layouts, attempts, coherence_left, layout_left = ask_for_storyboard(
             scenes_for_prompt, qa_section, None if renderer == "skip" else measure,
             (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS,
             (find_route(routes, channel_id) or {}).get("domain"),
             (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
-            banned_visuals(settings, channel_id))
+            banned_visuals(settings, channel_id), kept_briefs)
     except RuntimeError as exc:
         return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
     order = [s["scene_id"] for s in scenes_for_prompt]
@@ -3568,10 +3688,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
     eligible = fitting(eligible, briefs)
     templates, forced = force_layouts(order, proposed, eligible, needs_circuit(briefs), briefs)
+    templates.update({i: old.get("layout_template") for i, old in kept.items()})     # a kept scene stays as it was
     layout_report = {"allowed": {i: eligible[i] for i in order}, "proposed": proposed, "final": templates,
                      "forced": forced, "problems_left": layout_problems(order, templates, eligible, needs_circuit(briefs))}
     log_layouts(layout_report, layout_left)
-    footage_report = {} if renderer == "skip" else checked_footage(
+    footage_report = {"kept": True} if order and order[0] in kept else {} if renderer == "skip" else checked_footage(
         order, layouts, {s["scene_id"]: s["narration_text"] or "" for s in scenes_for_prompt})
     for problem in coherence_left:
         print(f"--- {AGENT}: kept despite (narration coherence, after {MAX_ATTEMPTS} attempts): {problem}",
@@ -3581,6 +3702,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     # One storyboard scene per script scene, in script order.
     storyboard, sync_fixes = {"scenes": []}, []
     for scene in script["scenes"]:
+        if str(scene["scene_id"]) in kept:          # targeted revision: as it was drawn (and corrected by the QA)
+            storyboard["scenes"].append(kept[str(scene["scene_id"])])
+            continue
         storyboard["scenes"].append({
             "scene_id": scene["scene_id"],
             "renderer": renderer,
@@ -3592,6 +3716,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             "aspect_ratio": "16:9",  # YouTube landscape; the only platform enabled at launch
             "transition_in": transitions[str(scene["scene_id"])],
             "transition_out": "cut",
+            "narration_mark": narration_mark(scene_field(scene, "narration_text", "narration"),
+                                             scene_field(scene, "duration_sec", "duration_seconds")),
         })
     ask_the_question(storyboard, script.get("question"))
     if script.get("episode") and storyboard["scenes"]:     # the hook says the level (the programme, A1 to B2)

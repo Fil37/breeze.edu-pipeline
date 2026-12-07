@@ -62,7 +62,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 
 from app.agent import channel_dir, finish, load_json, run_standalone, save_json, utc_now
 from app import provenance
-from app.render.quality import visual_quality
+from app.render.quality import longest_still, visual_quality, words_between
 from app.render import schematic_symbols
 from app import signals
 from app.render import kicad3d
@@ -70,7 +70,9 @@ from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
-from app.tts_manager import generate_voice, normalize_text_for_tts, voice_report   # the voice: ElevenLabs, else edge-tts
+from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, voice_report   # the voice: ElevenLabs, else edge-tts
+# the ElevenLabs voice-overs already made, reused when a scene is rendered again with the same words (2026-12-07)
+VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance", "voice_cache")
 from app.render import fluent3d, fritzing
 from app.render.asset_resolver import BASE_DIR, AssetResolver
 from app.render import footage as film
@@ -6789,8 +6791,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             audio_path = os.path.join(temp_dir, name + ".mp3")
             spoken = []                    # when each word is said: the actions' cues are timed on it
             engine = {}
-            voice = generate_voice(narration, audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                   foreign_voice(sound, storyboard), (sound or {}).get("edge"))
+            voice = cached_voice(narration, audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
+                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE)
             jobs.append({"name": name, "scene": scene, "source": source, "audio": audio_path, "voice": voice, "spoken": spoken,
                          "subtitles": subtitle_cues(narration, spoken, voice, plain_math),
                          "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, name + "_visual.mp4"),
@@ -6807,8 +6809,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
         if plan:                           # the plan, after the hook
             audio_path = os.path.join(temp_dir, "plan.mp3")
             spoken, engine = [], {}
-            voice = generate_voice(plan["narration"], audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                   foreign_voice(sound, storyboard), (sound or {}).get("edge"))
+            voice = cached_voice(plan["narration"], audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
+                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE)
             jobs.insert(PLAN_AFTER, {"name": "plan", "plan": plan, "audio": audio_path, "voice": voice, "spoken": spoken,
                                      "subtitles": subtitle_cues(plan["narration"], spoken, voice, plain_math),
                                      "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, "plan_visual.mp4"),
@@ -6881,6 +6883,12 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     data = page_data(job["scene"]["visual_brief"], job["total"],
                                      scene_field(job["source"], "duration_sec", "duration_seconds"), job["spoken"],
                                      layout, job["scene"].get("panel_titles"), style, number)
+                    # when things really happen on screen, on the spoken words: the gate's "nothing new" is measured on it
+                    job["entry"]["action_times"] = sorted(round(float(ev["at"]), 2) for ev in timeline(
+                        job["scene"]["visual_brief"], job["total"], scene_field(job["source"], "duration_sec", "duration_seconds"),
+                        job["spoken"]) if is_number(ev.get("at")))
+                    still = longest_still(job["entry"]["action_times"], job["total"])
+                    job["entry"]["still_words"] = words_between(job["spoken"], *still)
                     data["transition"] = job["scene"].get("transition_in")     # agent004's: the scene's entrance
                     data["arrive"], arrive = arrive, any(isinstance(a, dict) and a.get("action") == "zoom_in"
                                                          for a in job["scene"]["visual_brief"].get("actions") or [])

@@ -23,8 +23,11 @@ Each channel may have its own voice: "voice_by_channel" in app/schemas/settings.
 
 import asyncio
 import base64
+import hashlib
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -373,6 +376,65 @@ def edge_voice(text, mp3_path, words=None, voice=None, rate=None):
             print(f"--- tts: edge-tts attempt {attempt} failed ({type(exc).__name__}), retrying in {wait}s",
                   file=sys.stderr, flush=True)
             time.sleep(wait)
+
+
+VOICE_CACHE_DAYS = 30     # a cached voice-over unused this long is removed when another one is written
+
+
+def voice_key(text, voice_id, speed, foreign, edge):
+    """What makes two voice-overs the same: the text and everything the voice is made with."""
+    model = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_DEFAULT_MODEL
+    voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
+    made_with = {"text": text, "voice": voice, "speed": speed, "foreign": foreign, "edge": edge, "model": model,
+                 "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT}
+    return hashlib.sha256(json.dumps(made_with, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
+
+
+def cached_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=None, foreign=None, edge=None,
+                 cache_dir=None):
+    """generate_voice, but a voice-over already made with the same text and voice is reused (copied from
+    cache_dir, with its word timings): a scene re-rendered because only its picture changed costs no new
+    ElevenLabs characters (user request 2026-12-07). Only the ElevenLabs voice-overs are kept: an edge-tts
+    stand-in (ElevenLabs down) is made again next time, so the paid voice comes back. No cache_dir: plain
+    generate_voice (the tests)."""
+    if not cache_dir:
+        return generate_voice(text, mp3_path, spoken, engine, voice_id, speed, foreign, edge)
+    key = voice_key(text, voice_id, speed, foreign, edge)
+    audio, meta = os.path.join(cache_dir, key + ".mp3"), os.path.join(cache_dir, key + ".json")
+    if os.path.exists(audio) and os.path.exists(meta):
+        try:
+            words = [tuple(w) for w in json.load(open(meta, encoding="utf-8"))["words"]]
+            shutil.copyfile(audio, mp3_path)
+            os.utime(audio)                                   # still in use: not pruned
+            if spoken is not None:
+                spoken[:] = words
+            if engine is not None:
+                engine.update(used="elevenlabs", fallback=None, reused=True)
+            return media_duration(mp3_path)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass                                              # unreadable entry: made again below
+    said = [] if spoken is None else spoken
+    made = {} if engine is None else engine
+    duration = generate_voice(text, mp3_path, said, made, voice_id, speed, foreign, edge)
+    if made.get("used") == "elevenlabs" and edge is None:
+        os.makedirs(cache_dir, exist_ok=True)
+        prune_voices(cache_dir)
+        shutil.copyfile(mp3_path, audio)
+        with open(meta, "w", encoding="utf-8") as f:
+            json.dump({"words": [list(w) for w in said], "chars": len(text)}, f, ensure_ascii=False)
+    return duration
+
+
+def prune_voices(cache_dir, days=VOICE_CACHE_DAYS):
+    """Remove the cached voice-overs not used for `days` days."""
+    limit = time.time() - days * 86400
+    for name in os.listdir(cache_dir):
+        path = os.path.join(cache_dir, name)
+        try:
+            if os.path.getmtime(path) < limit:
+                os.remove(path)
+        except OSError:
+            pass
 
 
 def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=None, foreign=None, edge=None):

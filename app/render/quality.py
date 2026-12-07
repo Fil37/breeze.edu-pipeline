@@ -17,16 +17,41 @@ STILL_SEC = 8.0         # seconds with nothing new on screen: the viewer's atten
 PENALTIES = {"conflict": 4, "overloaded": 5, "still": 4, "no_action": 6, "one_template": 10, "one_transition": 3}
 
 
+def longest_still(times, duration):
+    """(start, end) of the longest stretch of a scene with nothing new on screen, from the moments things happen."""
+    marks = [0.0] + sorted(t for t in times if 0 <= t <= duration) + [duration]
+    return max(zip(marks, marks[1:]), key=lambda span: span[1] - span[0], default=(0.0, duration))
+
+
+def words_between(spoken, start, end):
+    """What the voice says from start to end: spoken = [(seconds, words)], as generate_voice gives it."""
+    return " ".join(str(text).strip() for at, text in spoken or [] if start <= float(at) < end).strip()
+
+
+def still_message(scene_id, start, end, words):
+    """The problem sent back to agent004, with where it is: the moments and the words said meanwhile (it places its
+    actions on words, never on seconds; the runs of 2026-12-07 were rejected 3 times for "nothing new for 10.9 s"
+    without saying where, and never corrected)."""
+    if len(words or "") > 300:
+        words = words[:300].rsplit(" ", 1)[0] + " …"
+    said = f", while the voice says « {words} »" if words else ""
+    return (f"scene {scene_id}: nothing new on screen from {start:.1f} s to {end:.1f} s ({end - start:.1f} s, more than "
+            f"{STILL_SEC:g} s){said}: give that part its own actions, each cued on the words that say it")
+
+
 def scene_metrics(brief, entry):
     """The metrics of one scene, from its visual brief and agent010's entry."""
     duration = float(entry.get("duration_sec") or entry.get("voice_sec") or 0)
-    times = sorted(float(a.get("at", 0)) for a in brief.get("actions") or [] if isinstance(a, dict))
-    marks = [0.0] + [t for t in times if 0 <= t <= duration] + [duration]
-    still = max((b - a for a, b in zip(marks, marks[1:])), default=duration)
+    # agent010's "action_times": when things really happen, on the spoken words; before the render (no voice yet)
+    # only the brief's planned times exist, an estimate the gate does not block on (2026-12-07)
+    times = sorted(float(t) for t in entry["action_times"]) if entry.get("action_times") is not None else \
+        sorted(float(a.get("at", 0)) for a in brief.get("actions") or [] if isinstance(a, dict))
+    start, end = (0.0, 0.0) if entry.get("footage") else longest_still(times, duration)   # a film moves on its own
+    still = end - start
     return {"scene_id": str(entry.get("scene_id") or brief.get("scene_id")), "template": entry.get("layout_template"),
             "entities": len(brief.get("entities") or []), "actions": len(times),
             "conflicts": len(entry.get("layout_conflicts") or []), "duration_sec": round(duration, 2),
-            "still_sec": round(still, 2)}
+            "still_sec": round(still, 2), "still_from": round(start, 2), "still_to": round(end, 2)}
 
 
 def visual_quality(storyboard, scenes):
@@ -71,8 +96,9 @@ def render_problems(manifest):
         for conflict in entry.get("layout_conflicts") or []:
             found.append(f"scene {entry.get('scene_id')}: {conflict} (measured on the rendered page)")
     quality = (manifest or {}).get("visual_quality") or {}
+    words = {str(e.get("scene_id")): e.get("still_words") for e in (manifest or {}).get("scenes") or []}
     for row in quality.get("scenes") or []:
         if row.get("scene_id") in (quality.get("still") or []):
-            found.append(f"scene {row['scene_id']}: nothing new on screen for {row['still_sec']:.1f} s in the video "
-                         f"(more than {STILL_SEC:g} s)")
+            found.append(still_message(row["scene_id"], row.get("still_from", 0.0),
+                                       row.get("still_to", row["still_sec"]), words.get(str(row["scene_id"]))))
     return found

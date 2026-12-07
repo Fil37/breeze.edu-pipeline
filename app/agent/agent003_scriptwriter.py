@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
 from app import provenance
-from app.qa_feedback import feedback_section
+from app.qa_feedback import feedback_section, targeted_scenes
 
 AGENT = "agent003"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -480,6 +480,18 @@ def copy_edit(answer, domain, acts, outline):
     return edited, f"copy-edit: {changed} scene(s) rewritten"
 
 
+def kept_words(scenes, previous):
+    """A revision rewrites only the scenes the QA named (qa_feedback.targeted_scenes): the others keep their previous
+    words and length, so agent004 keeps their drawings. Only when the new script has the same scenes as the previous
+    one (same ids, same order); otherwise the new script is taken whole. Returns (scenes, ids kept)."""
+    targets = targeted_scenes()
+    old = [s for s in (previous or {}).get("scenes") or [] if isinstance(s, dict)]
+    if targets is None or [str(s.get("scene_id")) for s in old] != [str(s.get("scene_id")) for s in scenes]:
+        return scenes, []
+    merged = [o if str(o.get("scene_id")) not in targets else n for n, o in zip(scenes, old)]
+    return merged, [str(o.get("scene_id")) for o in old if str(o.get("scene_id")) not in targets]
+
+
 def run(channel_id: str, settings: dict, routes: list) -> dict:
     folder = channel_dir(channel_id)
     output_path = os.path.join(folder, "script.json")
@@ -533,6 +545,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     scenes = answer.get("scenes", [])
     if not scenes:
         return finish(channel_id, AGENT, "script", "critical", output_path, error="scenes[] is empty")
+    scenes, kept = kept_words(scenes, load_json(output_path) if qa_feedback else None)
+    if kept:
+        print(f"--- {AGENT}: targeted revision: scene(s) {', '.join(kept)} kept word for word", file=sys.stderr, flush=True)
 
     # Totals are computed here, never trusted from the LLM.
     script = {

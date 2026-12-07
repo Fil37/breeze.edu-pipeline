@@ -44,3 +44,20 @@ def feedback_section(agent, rejected, extra=""):
         lines.append(f"Rejection notes: {notes[:MAX_NOTES_CHARS]}")
     lines += [f"- scene {issue.get('scene_id') or '?'}: {str(issue.get('text') or '')[:500]}" for issue in issues]
     return "\n".join(lines), {"revision": revision, "blocking_issues": len(issues), "rejection_notes": bool(notes)}
+
+
+def targeted_scenes():
+    """The scenes the QA's blocking issues name (LBREEZE_QA_FEEDBACK), or None when a revision must redo every scene:
+    no feedback, or an issue about no scene in particular. A revision redoes only those (user request 2026-12-07: the
+    Riemann run went from 12 blocking issues to 2, then 21, each revision redoing the whole script and all ten
+    scenes); agent003 keeps the other scenes' words, agent004 their drawings."""
+    try:
+        feedback = json.loads(os.environ.get(QA_FEEDBACK_ENV) or "null")
+    except ValueError:
+        return None
+    if not isinstance(feedback, dict):
+        return None
+    issues = [i for i in feedback.get("blocking_issues") or [] if isinstance(i, dict)]
+    if not issues or any(not i.get("scene_id") for i in issues):
+        return None
+    return {str(i["scene_id"]) for i in issues}

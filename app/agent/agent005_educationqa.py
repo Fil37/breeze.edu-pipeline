@@ -21,10 +21,14 @@ NOTES:  Pedagogical and scientific QA judge, in two layers, applied in this orde
              bands, title zone and box collisions, on boxes estimated in 1920 x 1080 pixels. What
              it cannot resolve is listed in qa.json under "layout_conflicts".
           4. Visual gate (skill visual_gate, once approved; 2026-12-07, the user after the transistor video of 2026-12-05: overlaps, a circuit across
-             both panels of a comparison, empty screens, meters contradicting the voice): what the layout still has
-             in conflict, a comparison or focus page that does not fit its template (agent004's empty_panels), and a
-             scene with nothing new on screen for more than quality.STILL_SEC are BLOCKING issues (kind "layout"):
-             in strict mode the storyboard goes back to agent004 with them, instead of being rendered anyway.
+             both panels of a comparison, empty screens, meters contradicting the voice): a comparison or focus page
+             that does not fit its template (agent004's empty_panels, a fact of the storyboard) is a BLOCKING issue
+             (kind "layout"): in strict mode the storyboard goes back to agent004 with it. What is only ESTIMATED here
+             is never blocking: the solver's "layout_conflicts" (boxes guessed from sizes) and the time with nothing
+             new on screen (no voice yet: times guessed from the letters). The runs of 2026-12-07 (microprocessors,
+             Riemann) were rejected 3 times on such guesses, which agent004's measure of the real page contradicted,
+             and nothing was rendered. Both are judged after the render, on the real page and the real voice
+             (agent000's render gate, quality.render_problems).
              Two more circuit rules: a transistor conducts exactly while its collector current flows (its mode
              set with that current, never before), and a voltmeter's measure starts MEASURE_LEAD_SEC before the
              words it goes with, so its screen shows the value when the voice says it.
@@ -54,7 +58,6 @@ from app.agent import (channel_dir, finish, find_route, llm_call, load_json, par
                        skill_active)
 from app import provenance
 from app.layout_solver import solve_layout
-from app.render.quality import STILL_SEC, scene_metrics
 from app.models.visual_brief_schema import (COMPONENT_PORTS, ComponentType, SceneVisualBrief, direction_problem, measure_problem,
                                         emphasis_problem, move_problem)
 
@@ -66,10 +69,11 @@ SKILLS = [
      "summary": "Pass, or reject to agent003/agent004 with blocking issues; domain rules per channel."},
     {"skill_id": "visual_gate", "version": "1.0",
      "objective": "Send back to agent004 a storyboard, or a rendered video, that still shows visual defects",
-     "summary": "Blocking issues (kind layout): layout conflicts left by the solver, a comparison or focus page that "
-                "does not fit (a circuit across both panels), a scene with nothing new for more than 8 s; after the "
-                "render, the conflicts agent010 measured on the page (agent000). Still there after max_revisions: "
-                "nothing delivered. Setting visual_gate. Seen in qa.json issues and the run's revisions."},
+     "summary": "Blocking issues (kind layout): before the render, a comparison or focus page that does not fit (a "
+                "circuit across both panels); after the render (agent000), what agent010 measured on the real page "
+                "(overlaps, frame edges) and a scene with nothing new for more than 8 s on the real voice. Estimates "
+                "never block. Still there after max_revisions: nothing delivered. Setting visual_gate. Seen in qa.json "
+                "issues and the run's revisions."},
 ]
 PASS_SCORE = 7             # a score at this level passes, with a warning; below it fails
 SWITCH_LEAD_SEC = 0.6      # an inserted "close the switch" comes this long before the flow
@@ -627,9 +631,10 @@ def fix_circuits(brief, corrections):
     brief["actions"].sort(key=lambda a: a.get("at", 0))
 
 
-def visual_gate(briefs, templates, durations):
-    """The blocking visual problems of the corrected storyboard (see the module's docstring, 4.): a template
-    that does not fit (agent004's empty_panels) and scenes with nothing new for more than STILL_SEC."""
+def visual_gate(briefs, templates):
+    """The blocking visual problems of the corrected storyboard (see the module's docstring, 4.): a comparison or
+    focus page that does not fit its template (agent004's empty_panels). Only facts of the storyboard: what can only
+    be estimated before the render (overlaps, still time) is judged after it, on the real page and voice."""
     from app.agent.agent004_visualbriefgenerator import empty_panels
     from app.models.visual_brief_schema import SceneVisualBrief as Brief
     valid = {}
@@ -638,16 +643,7 @@ def visual_gate(briefs, templates, durations):
             valid[scene_id] = Brief.model_validate(brief)
         except ValueError:                     # the schema check of run() reports it
             pass
-    found = list(empty_panels(valid, templates))
-    for scene_id, brief in briefs.items():
-        seconds = durations.get(scene_id)
-        if not seconds:
-            continue
-        still = scene_metrics(brief, {"scene_id": scene_id, "duration_sec": seconds})["still_sec"]
-        if still > STILL_SEC:
-            found.append(f"scene {scene_id}: nothing new on screen for {still:.1f} s (more than {STILL_SEC:g} s): "
-                         f"show each step as the voice says it")
-    return found
+    return list(empty_panels(valid, templates))
 
 
 # ---------------------------------------------------------------- issue severity (observation mode)
@@ -775,9 +771,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         layout_conflicts += solve_layout(brief, corrections, templates.get(scene_id, "circuit"))
     issues = issue_severities(answer.get("issues"), applied, corrections[from_patches:], briefs)
     if settings.get("visual_gate", True) and skill_active(VISUAL_GATE_SKILL):
-        durations = {str(sc.get("scene_id")): float(sc.get("duration_sec") or sc.get("duration_seconds") or 0)
-                     for sc in script.get("scenes") or []}
-        for text in layout_conflicts + visual_gate(briefs, templates, durations):
+        for text in visual_gate(briefs, templates):
             found = SCENE_IN_TEXT.search(text)
             issues.append({"scene_id": found.group(1) if found else None, "text": f"layout: {text}", "kind": "layout",
                            "severity": "blocking", "fixed_by": []})

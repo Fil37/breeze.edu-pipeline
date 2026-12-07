@@ -34,6 +34,7 @@ import os
 import re
 import sys
 import tempfile
+import inspect
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
 sys.path.insert(0, ROOT)
@@ -280,7 +281,16 @@ def case_backup():
         problems.append(f"files: {names}")
     if oct(os.stat(first["path"]).st_mode)[-3:] != "600":
         problems.append("the backup is not private")
-    return report("10. the daily backup: verified, once a day, beside a test base, settings kept, never .env", problems)
+    with tempfile.TemporaryDirectory() as folder:          # a trial copy (git worktree) never backs up into the home
+        os.makedirs(os.path.join(folder, "main", ".git"))
+        os.makedirs(os.path.join(folder, "copy"))
+        with open(os.path.join(folder, "copy", ".git"), "w") as f:
+            f.write("gitdir: /elsewhere\n")
+        if rs.is_worktree(os.path.join(folder, "main")) or not rs.is_worktree(os.path.join(folder, "copy")):
+            problems.append("a worktree not told from the project")
+    if "not is_worktree()" not in inspect.getsource(rs.daily_backup):
+        problems.append("daily_backup does not keep a worktree's base out of ~/breeze_backups")
+    return report("10. the daily backup: verified, once a day, beside a test base or a trial copy, settings kept, never .env", problems)
 
 
 def case_guard_and_orchestrator():

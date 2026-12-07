@@ -205,12 +205,19 @@ def startup_checks(supervision, settings, env=None, which=None):
 BACKUP_DIR = os.path.expanduser("~/breeze_backups")
 
 
+def is_worktree(base=BASE_DIR):
+    """A linked git worktree (its .git is a file): a trial copy of the project, whose base is not the real one (the
+    chalk trial of 2026-12-08 copied its 3-run base and its trial settings into ~/breeze_backups as the day's backup,
+    which then kept the real base from being backed up that day)."""
+    return os.path.isfile(os.path.join(base, ".git"))
+
+
 def daily_backup(supervision, folder=None):
     """app/instance/breeze.db copied once a day to ~/breeze_backups (verified, private files), with app/schemas/settings.json;
     never .env. One extra file only: the socle names them <name>_<day><suffix>, so two .json files would overwrite
     each other (said to the kit, not changed here)."""
     if folder is None:      # the real base to ~/breeze_backups; a test's base next to itself, never in the home
-        real = os.path.realpath(supervision.db_path) == os.path.realpath(DB_PATH)
+        real = os.path.realpath(supervision.db_path) == os.path.realpath(DB_PATH) and not is_worktree()
         folder = BACKUP_DIR if real else os.path.join(os.path.dirname(supervision.db_path), "backups")
     extra = [os.path.join(BASE_DIR, "app", "schemas", "settings.json")]
     return supervision.backup_database(folder, "breeze", extra_files=[p for p in extra if os.path.isfile(p)])

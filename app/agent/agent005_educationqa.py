@@ -67,7 +67,7 @@ AGENT = "agent005"
 SKILLS = [
     {"skill_id": "education_qa", "version": "1.0", "objective": "Review accuracy, simplicity and clarity of the video",
      "summary": "Pass, or reject to agent003/agent004 with blocking issues; domain rules per channel."},
-    {"skill_id": "visual_gate", "version": "1.0",
+    {"skill_id": "visual_gate", "version": "1.1",
      "objective": "Send back to agent004 a storyboard, or a rendered video, that still shows visual defects",
      "summary": "Blocking issues (kind layout): before the render, a comparison or focus page that does not fit (a "
                 "circuit across both panels); after the render (agent000), what agent010 measured on the real page "

@@ -95,8 +95,8 @@ AGENT = "agent010"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "html_render", "version": "1.0", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
-     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS."},
+    {"skill_id": "html_render", "version": "1.1", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
+     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache)."},
     {"skill_id": "vertical_format", "version": "2.0",
      "objective": "Draw each video a second time for the phone (TikTok, 1080 x 1920), composed for the vertical",
      "summary": "The same scene page in portrait (portraitLayout): the drawing framed on what it occupies and "
@@ -6688,6 +6688,56 @@ def render_html_visual(page, html_path, duration, visual_path):
     return conflicts
 
 
+@functools.lru_cache(maxsize=1)
+def renderer_mark():
+    """What else sets a scene's frames besides its page: this module's code (the frame loop, the page's script) and
+    the frame size and rate. Any change to them and no rendered scene is reused."""
+    with open(os.path.abspath(__file__), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16] + f"|{FPS}|{WIDTH}x{HEIGHT}|{JPEG_QUALITY}|{VIDEO_CODEC}"
+
+
+def cached_visual(page, html_path, duration, visual_path, cache_dir=None, extra="", used=None):
+    """render_html_visual, reusing the frames of a page already rendered (user request 2026-12-07: after the render
+    gate redid 3 scenes of 6, the whole video was drawn again, 13 minutes for 3 unchanged scenes). A page fixes every
+    frame (seek(t) is the only clock), so the key is the page's own text, the duration, `extra` (what the page loads
+    from outside: the film clip behind it) and renderer_mark(). Returns (layout conflicts, reused). Without
+    cache_dir (the tests), always rendered. `used` collects the keys this render needs (the rest is pruned)."""
+    if not cache_dir:
+        return render_html_visual(page, html_path, duration, visual_path), False
+    with open(html_path, "rb") as f:
+        key = hashlib.sha256(f.read() + f"|{duration:.4f}|{extra}|{renderer_mark()}".encode()).hexdigest()[:32]
+    if used is not None:
+        used.add(key)
+    clip, meta = os.path.join(cache_dir, key + ".mp4"), os.path.join(cache_dir, key + ".json")
+    if os.path.isfile(clip) and os.path.isfile(meta):
+        try:
+            with open(meta, encoding="utf-8") as f:
+                conflicts = json.load(f)["layout_conflicts"]
+            shutil.copyfile(clip, visual_path)
+            return conflicts, True
+        except (OSError, ValueError, KeyError):
+            pass                            # a broken entry: rendered again, and rewritten
+    conflicts = render_html_visual(page, html_path, duration, visual_path)
+    os.makedirs(cache_dir, exist_ok=True)
+    shutil.copyfile(visual_path, clip + ".part")
+    os.replace(clip + ".part", clip)
+    with open(meta, "w", encoding="utf-8") as f:
+        json.dump({"layout_conflicts": conflicts, "duration": duration}, f)
+    return conflicts, False
+
+
+def prune_visuals(cache_dir, used):
+    """Only the scenes of the last render are kept: the next revision reuses those it did not change."""
+    if not cache_dir or not os.path.isdir(cache_dir):
+        return
+    for name in os.listdir(cache_dir):
+        if name.split(".")[0] not in used:
+            try:
+                os.remove(os.path.join(cache_dir, name))
+            except OSError:
+                pass
+
+
 # The plan, announced right after the hook (scene 1) so the viewer knows where the video goes: a scene
 # of its own. agent003 writes it in script.json ("plan"): a spoken narration, as a teacher announces
 # the lesson, and for each later scene what it will show, with the words ("cue") that announce it;
@@ -6838,7 +6888,7 @@ PORTRAIT = {"width": 1080, "height": 1920}
 
 
 def render_video(storyboard, script, video_path, folder, warnings, style=None, burn_subtitles=True, sound=None,
-                 portrait_path=None):
+                 portrait_path=None, cache_dir=None):
     """1. every voice-over, 2. every picture in one browser session, 3. join and concatenate, and the
     subtitles in folder/subtitles.srt (burnt into the picture too, unless burn_subtitles is False).
     `sound` {"channel", "music", "effects", "voice_id"}: the music bed and sound effects mixed under the
@@ -6846,8 +6896,10 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
     voice (None: the default).
     portrait_path: also the vertical (TikTok) video, each scene drawn a second time in 1080 x 1920 by the same
     page (PORTRAIT, portraitLayout in the page), with the same voice, music and timing. Its failure never costs
-    the horizontal video: a warning, and no vertical file."""
+    the horizontal video: a warning, and no vertical file.
+    cache_dir: the scenes whose page did not change since the last render are not drawn again (cached_visual)."""
     from playwright.sync_api import sync_playwright
+    used = set()
 
     temp_dir = os.path.join(folder, "temp_html")
     shutil.rmtree(temp_dir, ignore_errors=True)
@@ -6926,7 +6978,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     with open(tall_path, "w", encoding="utf-8") as f:
                         f.write(build_page({**data, "portrait": PORTRAIT}))
                     job["visual_portrait"] = os.path.join(temp_dir, job["name"] + "_portrait_visual.mp4")
-                    render_html_visual(tall, tall_path, job["total"], job["visual_portrait"])
+                    cached_visual(tall, tall_path, job["total"], job["visual_portrait"], cache_dir,
+                                  json.dumps(job["entry"].get("footage"), sort_keys=True), used)
                 except Exception as exc:                 # noqa: BLE001 - the horizontal video goes on
                     portrait_ok = False
                     warnings.append(f"vertical version not made: {job['name']}: {exc}"[:300])
@@ -6944,7 +6997,9 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                         with open(html_path, "w", encoding="utf-8") as f:
                             f.write(build_page(data))
                         job["sounds"] = [(item["at"], "pop") for item in data["plan"]]
-                        job["entry"]["layout_conflicts"] = render_html_visual(page, html_path, job["total"], job["visual"])
+                        job["entry"]["layout_conflicts"], reused = cached_visual(page, html_path, job["total"], job["visual"],
+                                                                                 cache_dir, "", used)
+                        job["entry"]["reused_visual"] = reused
                         draw_portrait(job, data)
                         arrive = False
                         continue
@@ -6979,7 +7034,9 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                         f.write(build_page(data))
                     job["sounds"] = [(ev["at"], SCENE_SOUNDS[ev.get("action")]) for ev in data.get("events", [])
                                      if ev.get("action") in SCENE_SOUNDS and is_number(ev.get("at"))]
-                    conflicts = render_html_visual(page, html_path, job["total"], job["visual"])
+                    conflicts, reused = cached_visual(page, html_path, job["total"], job["visual"], cache_dir,
+                                                      json.dumps(job["entry"].get("footage"), sort_keys=True), used)
+                    job["entry"]["reused_visual"] = reused
                     draw_portrait(job, data)
                     job["entry"]["layout_conflicts"] = conflicts
                     if conflicts:
@@ -7027,6 +7084,11 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
         with open(os.path.join(folder, "subtitles.srt"), "w", encoding="utf-8") as f:   # the whole video's lines
             f.write(srt([{**cue, "at": cue["at"] + job["entry"]["start_sec"], "end": cue["end"] + job["entry"]["start_sec"]}
                          for job in jobs for cue in job["subtitles"]]))
+        prune_visuals(cache_dir, used)
+        reused = [j["name"] for j in jobs if j["entry"].get("reused_visual")]
+        if reused:
+            print(f"--- {AGENT}: {len(reused)} of {len(jobs)} scene(s) unchanged, their frames reused: {', '.join(reused)}",
+                  file=sys.stderr, flush=True)
         return scenes
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -7071,7 +7133,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                 os.remove(vertical_path)                 # never last run's vertical video beside today's
             scenes = render_video(storyboard, script, video_path, folder, warnings, channel_style(channel_id),
                                   settings.get("burn_subtitles", True), sound,
-                                  vertical_path if (settings.get("vertical") or {}).get("enabled") else None)
+                                  vertical_path if (settings.get("vertical") or {}).get("enabled") else None,
+                                  os.path.join(folder, "render_cache"))
             duration = round(media_duration(video_path), 2)
             renderer_used = "html_playwright"
     except ImportError:

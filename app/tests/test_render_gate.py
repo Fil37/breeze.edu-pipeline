@@ -13,6 +13,11 @@ que Wikipedia ?"). Offline: the web, the LLM and the agents are stubbed; app/ins
      papers, your files, robots.txt, the library; a fact kept only when its quote is in the page it cites
   7. the German channel: Lingolia's grammar page chosen by its keywords, DWDS and the French Wiktionary for the
      German words of a vocabulary episode (no DWDS entry: skipped), agent001 asks for the facts from them
+  8 to 11. still time and clocks, targeted revisions, the voice cache, GSAP
+  12. agent003: a QA revision aimed at some scenes asks the model for those scenes only
+  13. agent004: a retry redraws only the scenes its problems name
+  14. agent010: an unchanged scene page keeps its frames from the last render
+  15. Crossref tells a published paper from a deposit; Wikidata gives a story its people and their dates
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_render_gate.py
@@ -526,6 +531,182 @@ def case_gsap():
     return report("11. GSAP: inlined and pinned, moved by seek, CSS keyframes without it", problems, [f"{len(js)} bytes"])
 
 
+def case_targeted_script():
+    """agent003 asks the model for the named scenes only, the whole script as context; an answer missing one: None."""
+    from app.agent import agent003_scriptwriter as agent003
+    problems, prompts = [], []
+    previous = {"scenes": [{"scene_id": 1, "narration_text": "Un.", "duration_sec": 5.0, "key_visual_moment": "a"},
+                           {"scene_id": 9, "narration_text": "Aucune preuve en français.", "duration_sec": 6.0,
+                            "key_visual_moment": "b"}],
+                "plan": {"narration": "Le plan.", "parts": []}, "question": "Pourquoi ?"}
+    answers = [json.dumps({"scenes": [{"scene_id": 9, "narration_text": "Aucune preuve en langage naturel.",
+                                       "duration_sec": 7}]}),
+               json.dumps({"scenes": [{"scene_id": 1, "narration_text": "Autre."}]})]
+    saved = agent003.llm_call
+    agent003.llm_call = lambda prompt: (prompts.append(prompt), answers.pop(0))[1]
+    try:
+        done = agent003.targeted_script(previous, {"9"}, "\nQA: say langage naturel", 3.1)
+        missing = agent003.targeted_script(previous, {"9"}, "", 3.1)
+        unknown = agent003.targeted_script(previous, {"12"}, "", 3.1)
+    finally:
+        agent003.llm_call = saved
+    if not done or done["scenes"][0] != previous["scenes"][0] or \
+            done["scenes"][1]["narration_text"] != "Aucune preuve en langage naturel." or done["scenes"][1]["duration_sec"] != 7.0:
+        problems.append(f"targeted script: {done}")
+    if done and (done["plan"] != previous["plan"] or done["question"] != "Pourquoi ?"):
+        problems.append("the plan or the question was lost")
+    if not prompts or "scene(s) 9 only" not in prompts[0] or "langage naturel" not in prompts[0] or "Aucune preuve en français" not in prompts[0]:
+        problems.append("the prompt does not name the scene, the QA's words and the whole script")
+    if missing is not None or unknown is not None or len(prompts) != 2:
+        problems.append(f"an answer missing the scene, or an unknown scene, was used: {missing}, {unknown}")
+    return report("12. agent003: a revision aimed at one scene asks for that scene only", problems)
+
+
+def case_targeted_attempts():
+    """agent004's retries redraw only the scenes the problems name, the others kept from the best answer."""
+    from app.agent import agent004_visualbriefgenerator as agent004
+    from app.models.visual_brief_schema import SceneVisualBrief
+    problems, asked = [], []
+    scenes = [{"scene_id": i, "narration_text": "La lampe s'allume quand le courant passe dans le circuit fermé.",
+               "duration_sec": 5.0, "key_visual_moment": "x"} for i in ("1", "2", "3")]
+
+    def brief(i, title):
+        return SceneVisualBrief.model_validate({
+            "scene_id": i, "text_overlay": {"title": title}, "connections": [],
+            "entities": [{"id": f"lamp_{i}", "type": "LAMP", "position": [0, 0, 0], "initial_state": {}}],
+            "actions": [{"at": 0.5, "action": "spawn", "target": f"lamp_{i}", "cue": "La lampe"}]})
+
+    def parse(text, durations, narrations):
+        asked.append(sorted(durations))
+        n = len(asked)
+        return {i: brief(i, f"try {n}") for i in durations}, {i: {"layout_template": "circuit"} for i in durations}
+
+    def measure(order, briefs, templates, titles, durations):    # scene 2 is wrong on the first answer only
+        return ["scene 2: measured on the page: lamp_2 overlaps the title"] if briefs["2"].text_overlay.title == "try 1" else []
+    saved = agent004.llm_call, agent004.parse_storyboard
+    agent004.llm_call, agent004.parse_storyboard = (lambda prompt: "{}"), parse
+    try:
+        named = agent004.scenes_named(["scene 4: x", "scenes 2 and 3 repeat"], ["2", "3", "4"])
+        briefs, layouts, attempts, coherence, layout = agent004.ask_for_storyboard(scenes, measure=measure)
+    finally:
+        agent004.llm_call, agent004.parse_storyboard = saved
+    if named != {"2", "3", "4"} or agent004.scenes_named(["the video is long"], ["1"]) is not None:
+        problems.append(f"scenes named: {named}")
+    if asked[:1] != [["1", "2", "3"]]:
+        problems.append(f"first attempt: {asked}")
+    elif len(asked) > 1 and asked[1] != ["2"]:
+        problems.append(f"the retry redrew {asked[1]}, not scene 2 alone")
+    elif len(asked) > 1 and (briefs["1"].text_overlay.title != "try 1" or briefs["2"].text_overlay.title != "try 2"):
+        problems.append("the kept scenes are not the first answer's")
+    return report("13. agent004: a retry redraws only the scenes with a problem", problems,
+                  [f"asked {asked}, attempts {attempts}, left {coherence + layout}"])
+
+
+def case_frame_reuse():
+    """agent010 draws again only the scenes whose page changed; the others' frames come from the last render."""
+    problems, drawn = [], []
+
+    def fake(page, html_path, duration, visual_path):
+        drawn.append(os.path.basename(html_path))
+        with open(visual_path, "wb") as f:
+            f.write(b"frames of " + open(html_path, "rb").read())
+        return ["conflict"] if "b" in html_path else []
+    saved = agent010.render_html_visual
+    agent010.render_html_visual = fake
+    try:
+        with tempfile.TemporaryDirectory() as root:
+            cache = os.path.join(root, "render_cache")
+            pages = {}
+            for name, text in (("a.html", "page A"), ("b.html", "page B")):
+                pages[name] = os.path.join(root, name)
+                open(pages[name], "w").write(text)
+            used = set()
+            first = [agent010.cached_visual(None, pages[n], 4.0, os.path.join(root, n + ".mp4"), cache, "", used) for n in pages]
+            open(pages["b.html"], "w").write("page B, redrawn")
+            used2 = set()
+            second = [agent010.cached_visual(None, pages[n], 4.0, os.path.join(root, n + "2.mp4"), cache, "", used2) for n in pages]
+            agent010.prune_visuals(cache, used2)
+            left = len(os.listdir(cache))
+            if open(os.path.join(root, "a.html2.mp4"), "rb").read() != b"frames of page A":
+                problems.append("the reused frames are not the first render's")
+            longer = agent010.cached_visual(None, pages["a.html"], 5.0, os.path.join(root, "a3.mp4"), cache, "", set())
+            plain = agent010.cached_visual(None, pages["a.html"], 4.0, os.path.join(root, "a4.mp4"))
+    finally:
+        agent010.render_html_visual = saved
+    if [r for _, r in first] != [False, False] or [r for _, r in second] != [True, False]:
+        problems.append(f"reuse: first {first}, second {second}")
+    if first[1][0] != ["conflict"]:
+        problems.append("the page's conflicts were not kept")
+    if drawn != ["a.html", "b.html", "b.html", "a.html", "a.html"] or longer[1] or plain[1]:
+        problems.append(f"drawn: {drawn}")
+    if left != 4:
+        problems.append(f"{left} files left in the cache, 4 expected (the 2 scenes of the last render)")
+    return report("14. frames reused for an unchanged page, drawn again when the page or its length changes", problems, drawn)
+
+
+def case_crossref_wikidata():
+    """Crossref tells a published paper from a deposit; Wikidata gives a story its people and their dates. Offline."""
+    import requests
+    problems, asked = [], []
+
+    def get(url, params=None):
+        asked.append(url)
+        if "api.crossref.org/works/10.5281" in url:
+            response = requests.Response()
+            response.status_code = 404
+            raise requests.HTTPError("404", response=response)
+        if "api.crossref.org/works/10.1007" in url:
+            return FakeResponse({"message": {"type": "journal-article", "container-title": ["Mathematische Annalen"],
+                                             "published": {"date-parts": [[1994, 9]]}}})
+        if "api.crossref.org/works/10.48550" in url:
+            return FakeResponse({"message": {"type": "posted-content", "published": {"date-parts": [[2026]]}}})
+        if "wikidata.org" in url and params.get("titles"):
+            return FakeResponse({"entities": {"Q205966": {
+                "labels": {"fr": {"value": "hypothèse de Riemann"}},
+                "claims": {"P138": [{"mainsnak": {"datavalue": {"value": {"id": "Q42299"}}}}],
+                           "P575": [{"mainsnak": {"datavalue": {"value": {"time": "+1859-00-00T00:00:00Z", "precision": 9}}}}]}}}})
+        if "wikidata.org" in url and params.get("ids") == "Q42299":
+            return FakeResponse({"entities": {"Q42299": {
+                "labels": {"fr": {"value": "Bernhard Riemann"}},
+                "claims": {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q5"}}}}],
+                           "P569": [{"mainsnak": {"datavalue": {"value": {"time": "+1826-09-17T00:00:00Z", "precision": 11}}}}],
+                           "P570": [{"mainsnak": {"datavalue": {"value": {"time": "+1866-07-20T00:00:00Z", "precision": 11}}}}]}}}})
+        raise AssertionError(f"unexpected URL {url}")
+    saved = web_research._get
+    web_research._get = get
+    try:
+        pages = [{"kind": "paper", "url": "https://doi.org/10.5281/zenodo.123", "title": "x", "text": "y"},
+                 {"kind": "paper", "url": "https://doi.org/10.1007/BF01450494", "title": "x", "text": "y"},
+                 {"kind": "paper", "url": "https://openalex.org/W1", "title": "x", "text": "y"}]
+        web_research.stamp_publications(pages, [])
+        status = [p.get("publication", {}).get("status") for p in pages]
+        if status != ["deposit", "published", None]:
+            problems.append(f"Crossref status: {status}")
+        text = web_research.dossier_text({"pages": pages})
+        if "a deposit on Zenodo, not a published paper" not in text or "published in Mathematische Annalen, 1994" not in text:
+            problems.append("the dossier does not say what each paper is")
+        sources = [{"url": "https://arxiv.org/abs/10.48550/arXiv.2611.00001"}, {"url": "https://doi.org/10.1007/BF01450494"}]
+        web_research.verify_sources(sources, {"pages": pages}, checker=lambda url: True)
+        if sources[0].get("publication", {}).get("status") != "preprint" or sources[1]["publication"]["status"] != "published":
+            problems.append(f"cited sources: {sources}")
+        dossier = {"pages": [], "queries": []}
+        web_research.wikidata_page("Hypothèse de Riemann", dossier, [])
+        page = (dossier["pages"] or [{}])[0]
+        for needed in ("date de découverte ou d'invention : 1859",
+                       "nommé d'après : Bernhard Riemann (Q42299), né le 17 septembre 1826, mort le 20 juillet 1866"):
+            if needed not in page.get("text", ""):
+                problems.append(f"Wikidata page misses « {needed} »: {page}")
+        if page.get("url") != "https://www.wikidata.org/wiki/Q205966" or page.get("kind") != "wikidata":
+            problems.append(f"Wikidata page: {page}")
+        if web_research.wikidata_date({"time": "+1859-03-01T00:00:00Z", "precision": 11}) != "1er mars 1859":
+            problems.append("first of the month")
+    finally:
+        web_research._get = saved
+    return report("15. Crossref: published, preprint or deposit; Wikidata: the story's people and dates", problems,
+                  [page.get("text", "")])
+
+
 results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
-           case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap()]
+           case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap(),
+           case_targeted_script(), case_targeted_attempts(), case_frame_reuse(), case_crossref_wikidata()]
 sys.exit(0 if all(results) else 1)

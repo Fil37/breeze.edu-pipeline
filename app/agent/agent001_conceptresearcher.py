@@ -63,6 +63,18 @@ SKILLS = [
      "summary": "From research_planner (QUOTE_FOUND, NUMBER_IN_QUOTE): each fact carries its quote, 25 characters or "
                 "more, found in its page, with every figure of the fact in it; the others go to unsourced_facts "
                 "and are never said. Seen in research.json live_research.facts_kept / facts_dropped."},
+    {"skill_id": "publication_status", "version": "1.0",
+     "objective": "Tell a published paper from a preprint or a deposit (Crossref)",
+     "summary": "app/web_research.py: each paper of the dossier and each cited source with a DOI is checked on Crossref "
+                "(public API, no key): published in a journal, proceedings or book; a preprint; or a deposit (Zenodo, "
+                "arXiv: not registered by a publisher). The dossier tells the LLM never to present a preprint or a "
+                "deposit as an established result. Seen in research.json live_research.pages[].publication and "
+                "sources[].publication."},
+    {"skill_id": "story_dates", "version": "1.0",
+     "objective": "Give a story its people and dates from Wikidata",
+     "summary": "Story mode only: the Wikidata item of the first French article read, with its dates (discovery, "
+                "creation, publication), the people it is named after or was discovered, made or written by, and "
+                "their birth and death dates, as a dossier page (kind wikidata) the facts can quote."},
 ]
 EMPTY_ANALYTICS = {"top_topics": [], "saturated_topics": [], "by_channel": {}}
 TOPIC_ENV = "LBREEZE_TOPIC"      # an imposed topic (set by --topic), for reproducible runs
@@ -334,7 +346,8 @@ def stamp_sources(research, dossier):
         {"title": s.get("title", ""), "url": s["url"], "accessed": today}
         for s in research.get("sources", []) if isinstance(s, dict) and str(s.get("url", "")).startswith(("http://", "https://"))
     ]
-    web_research.verify_sources(research["sources"], dossier)
+    web_research.verify_sources(research["sources"], dossier,
+                                publisher=web_research.publication if skill_active("publication_status") else None)
     research["live_research"] = {**web_research.summary(dossier, research["sources"]),
                                  "facts_kept": kept, "facts_dropped": dropped}
     return kept, dropped
@@ -359,6 +372,7 @@ def ground(research, topic, story, gather=None, ask=None, domain=None, config=No
     terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:2]
     query = terms[0] if terms else (topic or str(research.get("concept") or ""))
     wider = skill_active("wider_sources")
+    config = {**(config or {}), "crossref": skill_active("publication_status"), "wikidata": skill_active("story_dates")}
     dossier = gather(query, story=story, domain=domain, config=config, extras=wider)
     if len(terms) > 1 and not dossier.get("error"):
         extra = gather(terms[1], story=story, max_pages=2, domain=domain, config=config, extras=False)

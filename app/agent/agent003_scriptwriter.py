@@ -10,6 +10,8 @@ NOTES:  Narration only, aiming at 90-180 s (story mode, outline "format": "story
         Redone after a QA reject (reject_to agent003), it gets the QA's feedback in LBREEZE_QA_FEEDBACK
         (app/qa_feedback.py) as a "Corrections demandées par le QA" section of its prompt, with what the
         animation can show: never reads qa.json itself.
+        When every blocking issue names a scene, only those scenes are asked again (TARGETED_PROMPT, the whole
+        previous script given as context) and the others are kept word for word; otherwise the whole script.
         An acronym ("BIT", "PIB") is said in full the first time it is spoken (hook, plan, then the
         scenes), in the same sentence or scene: a narration using one before is sent back once.
         The narrator speaks about WORDS_PER_SEC words a second: scenes with fewer than MIN_WORDS words in
@@ -36,8 +38,8 @@ AGENT = "agent003"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "narration_script", "version": "1.0", "objective": "Write the spoken narration, scene by scene",
-     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German."},
+    {"skill_id": "narration_script", "version": "1.1", "objective": "Write the spoken narration, scene by scene",
+     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German; a QA revision aimed at some scenes rewrites only those."},
 ]
 MIN_SCENE_WORDS = 15      # below this a scene's audio is too short for its animations
 WORDS_PER_SEC = 3.1       # the narrator's pace (ElevenLabs at speed 1.12: 3.0 to 3.3 measured on the run of 2026-11-02)
@@ -480,6 +482,52 @@ def copy_edit(answer, domain, acts, outline):
     return edited, f"copy-edit: {changed} scene(s) rewritten"
 
 
+TARGETED_PROMPT = """You revise the narration of a short animated educational video. Here is its whole script (JSON):
+{script}
+
+The QA asked for corrections on scene(s) {ids} only. Rewrite ONLY those scenes:
+- fix exactly what the QA asked, nothing else;
+- keep each scene's role in the video, the facts and the words the other scenes rely on, and the language;
+- keep about the same length; the narrator speaks about {pace} words per second: set duration_sec accordingly;
+- never change, return or renumber the other scenes.
+{rules}
+Answer with JSON only:
+{{"scenes": [{{"scene_id": ..., "narration_text": "...", "duration_sec": 15, "key_visual_moment": "..."}}]}}"""
+
+
+def targeted_script(previous, targets, rules, pace):
+    """A revision the QA aimed at some scenes asks the model for those scenes only (user request 2026-12-07: the
+    Riemann revision for one word of scene 9 rewrote all 14 scenes, renumbered them, and agent004 redrew all 14).
+    Returns the previous script with the rewritten scenes, or None (the full rewrite is then asked) when there is
+    no previous script, a target is not one of its scenes, or the answer misses a target."""
+    old = [s for s in (previous or {}).get("scenes") or [] if isinstance(s, dict)]
+    ids = [str(s.get("scene_id")) for s in old]
+    if not old or not targets or not set(targets) <= set(ids):
+        return None
+    wanted = [i for i in ids if i in targets]
+    script = {"scenes": old, "plan": (previous.get("plan") or {}).get("narration") if isinstance(previous.get("plan"), dict) else None}
+    answer = parse_llm_json(llm_call(TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
+                                                            pace=pace, rules=rules)))
+    new = {str(s.get("scene_id")): s for s in (answer or {}).get("scenes") or []
+           if isinstance(s, dict) and isinstance(s.get("narration_text"), str) and s["narration_text"].strip()}
+    if not set(wanted) <= set(new):
+        return None
+    scenes = []
+    for scene in old:
+        sid = str(scene.get("scene_id"))
+        if sid in targets:
+            done = dict(scene, narration_text=new[sid]["narration_text"].strip())
+            try:
+                done["duration_sec"] = float(new[sid].get("duration_sec") or 0) or len(done["narration_text"].split()) / pace
+            except (TypeError, ValueError):
+                done["duration_sec"] = len(done["narration_text"].split()) / pace
+            if isinstance(new[sid].get("key_visual_moment"), str) and new[sid]["key_visual_moment"].strip():
+                done["key_visual_moment"] = new[sid]["key_visual_moment"].strip()
+            scene = done
+        scenes.append(scene)
+    return {"scenes": scenes, "plan": previous.get("plan"), "question": previous.get("question")}
+
+
 def kept_words(scenes, previous):
     """A revision rewrites only the scenes the QA named (qa_feedback.targeted_scenes): the others keep their previous
     words and length, so agent004 keeps their drawings. Only when the new script has the same scenes as the previous
@@ -511,6 +559,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             factor = pace / WORDS_PER_SEC
             least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
+        rules = qa_section + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
+        answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace) if qa_feedback else None
+        if answer:
+            print(f"--- {AGENT}: targeted revision: only scene(s) {', '.join(sorted(targeted_scenes()))} asked again",
+                  file=sys.stderr, flush=True)
         prompt = (PROMPT.replace("(90 to 180 seconds total)", "(3 to 5 minutes: a story, then an explanation)") if story
                   else PROMPT).format(outline=outline, pace=pace, least=least, most=most).replace(
             "\nAnswer with JSON only", qa_section + {"project": PROJECT_RULES, "problem": PROBLEM_RULES, "course": COURSE_RULES}.get(outline.get("format"), "")
@@ -520,13 +573,14 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             + episode_rules(outline)
             + (STORY_RULES.format(least=least, most=most) if story else "")
             + "\nAnswer with JSON only", 1)
-        answer = parse_llm_json(llm_call(prompt))
+        targeted = bool(answer)
+        answer = answer or parse_llm_json(llm_call(prompt))
         acronyms, words = script_problems(answer, domain, outline.get("acts"), outline)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
         capped = capped or story               # a story stays under about 5 minutes
         too_long = capped and words > most
-        if acronyms or words < least or too_long:   # once more, told what: a viewer never lost on a word, nor rushed
+        if not targeted and (acronyms or words < least or too_long):   # once more, told what: a viewer never lost on a word, nor rushed
             notes = acronyms + ([SHORT_NOTE.format(words=words, pace=pace, least=least)] if words < least else []) \
                 + ([LONG_NOTE.format(words=words, most=most)] if too_long else [])
             print(f"--- {AGENT}: asked again: {notes}", file=sys.stderr, flush=True)

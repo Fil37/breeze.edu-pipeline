@@ -69,8 +69,8 @@ AGENT = "agent004"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "visual_storyboard", "version": "1.0", "objective": "Turn each scene into a visual brief the renderer can draw",
-     "summary": "Checked for coherence with the narration and measured on the page before the render."},
+    {"skill_id": "visual_storyboard", "version": "1.1", "objective": "Turn each scene into a visual brief the renderer can draw",
+     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem."},
     {"skill_id": "german_sentences", "version": "1.0", "objective": "Show German word order happening on SENTENCE pieces",
      "summary": "Wrong orders marked, the said sentence shown whole, verdicts timed on the move."},
     {"skill_id": "generated_hook_film", "version": "1.0",
@@ -3550,6 +3550,19 @@ def kept_scenes(previous, scenes_for_prompt):
     return kept if len(kept) < len(scenes_for_prompt) else {}
 
 
+def scenes_named(problems, order):
+    """The scenes a list of problems names ("scene 4: …", "scenes 3 and 4 …"), or None when one problem names none
+    of them: the next attempt then redraws every scene."""
+    named = set()
+    for problem in problems:
+        found = {i for i in re.findall(r"\bscenes?\s+((?:[\w]+(?:\s*(?:,|and|et)\s*)?)+)", problem)
+                 for i in re.split(r"\s*(?:,|and|et)\s*", i) if i in order}
+        if not found:
+            return None
+        named |= found
+    return named
+
+
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
                        banned=frozenset(), kept=None):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
@@ -3571,23 +3584,31 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
     durations = {s["scene_id"]: s["duration_sec"] for s in scenes_for_prompt}
     narrations = {s["scene_id"]: s["narration_text"] for s in scenes_for_prompt}
     order = [s["scene_id"] for s in scenes_for_prompt]
-    asked = [s for s in scenes_for_prompt if s["scene_id"] not in kept]
-    asked_durations = {s["scene_id"]: s["duration_sec"] for s in asked}
-    if kept:
-        qa_section += (f"\n\nTARGETED REVISION: only scene(s) {', '.join(s['scene_id'] for s in asked)} are redone; "
-                       f"scene(s) {', '.join(sorted(kept, key=order.index))} are kept as they are (their templates: "
-                       + ", ".join(f"{i}: {kept[i][1].get('layout_template')}" for i in sorted(kept, key=order.index))
-                       + "). Answer with the redone scenes only, in the same JSON format.")
     eligible = layout_eligibility(narrations)
-    prompt = PROMPT.format(object_icons="; ".join(f"{theme}: {', '.join(n for n in names if n not in banned)}" for theme, names in OBJECT_ICONS.items()), maths=", np.".join(SAFE_MATH_FUNCTIONS), components=components_text(hidden), card_rule=CARD_RULE, positions=", ".join(SEMANTIC_POSITIONS),
-                           max_entities=MAX_ENTITIES, max_schematic=MAX_SCHEMATIC, max_formulas=MAX_FORMULAS, max_over_footage=MAX_OVER_FOOTAGE, max_circuit=circuit_cap(len(order)),
-                           layout_eligibility="\n".join(f"  scene {i}: {', '.join(eligible[i])}" for i in order),
-                           actions=", ".join(ACTIONS), schema=json.dumps(SceneVisualBrief.model_json_schema()),
-                           scenes=json.dumps(asked, ensure_ascii=False))
     if banned:
         qa_section = (f"\n\nNOT WANTED on this channel (the user dislikes them, never use them): {', '.join(sorted(banned))}."
                       + qa_section)
-    prompt = prompt.replace("\n\nAnswer with JSON only", qa_section + "\n\nAnswer with JSON only", 1)
+
+    def asking(frozen):
+        """The prompt for the scenes not in `frozen` ({scene_id: (brief, layout fields)}): those of the QA's targeted
+        revision, then those an earlier attempt drew without any problem."""
+        asked = [s for s in scenes_for_prompt if s["scene_id"] not in frozen]
+        note = ""
+        if frozen:
+            note = (f"\n\nTARGETED REVISION: only scene(s) {', '.join(s['scene_id'] for s in asked)} are redone; "
+                    f"scene(s) {', '.join(sorted(frozen, key=order.index))} are kept as they are (their templates: "
+                    + ", ".join(f"{i}: {frozen[i][1].get('layout_template')}" for i in sorted(frozen, key=order.index))
+                    + "). Answer with the redone scenes only, in the same JSON format.")
+        prompt = PROMPT.format(object_icons="; ".join(f"{theme}: {', '.join(n for n in names if n not in banned)}" for theme, names in OBJECT_ICONS.items()), maths=", np.".join(SAFE_MATH_FUNCTIONS), components=components_text(hidden), card_rule=CARD_RULE, positions=", ".join(SEMANTIC_POSITIONS),
+                               max_entities=MAX_ENTITIES, max_schematic=MAX_SCHEMATIC, max_formulas=MAX_FORMULAS, max_over_footage=MAX_OVER_FOOTAGE, max_circuit=circuit_cap(len(order)),
+                               layout_eligibility="\n".join(f"  scene {i}: {', '.join(eligible[i])}" for i in order),
+                               actions=", ".join(ACTIONS), schema=json.dumps(SceneVisualBrief.model_json_schema()),
+                               scenes=json.dumps(asked, ensure_ascii=False))
+        return {s["scene_id"]: s["duration_sec"] for s in asked}, \
+            prompt.replace("\n\nAnswer with JSON only", qa_section + note + "\n\nAnswer with JSON only", 1)
+
+    frozen = dict(kept)
+    asked_durations, prompt = asking(frozen)
     errors, best = "", None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         text = llm_call(prompt + (RETRY_NOTE.format(errors=errors) if errors else ""))
@@ -3596,9 +3617,9 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         except ValueError as exc:  # bad JSON, schema errors, topology errors
             errors = str(exc)[:MAX_ERROR_CHARS]
             continue
-        if kept:                   # the redone scenes, then the kept ones: checked as one video
-            briefs = {i: (kept[i][0] if i in kept else briefs[i]) for i in order}
-            layouts = {i: (kept[i][1] if i in kept else layouts.get(i) or {}) for i in order}
+        if frozen:                 # the redone scenes, then the kept ones: checked as one video
+            briefs = {i: (frozen[i][0] if i in frozen else briefs[i]) for i in order}
+            layouts = {i: (frozen[i][1] if i in frozen else layouts.get(i) or {}) for i in order}
         coherence = [e for brief in briefs.values()
                      for e in coherence_problems(brief, narrations.get(brief.scene_id, ""), durations.get(brief.scene_id))]
         proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
@@ -3622,6 +3643,15 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         if not coherence and not layout:
             return best
         errors = "\n".join(coherence + layout)[:MAX_ERROR_CHARS]
+        # the next attempt redraws only the scenes the problems name, from the best answer so far (user request
+        # 2026-12-07: three full attempts of 14 scenes for problems on 2 of them); a problem naming no scene: all
+        named = scenes_named(best[3] + best[4], order)
+        if named is not None:
+            if not named - set(kept):      # only scenes the QA's revision keeps: nothing an attempt can redraw
+                return best
+            frozen = {i: (best[0][i], best[1].get(i) or {}) for i in order if i not in named or i in kept}
+            asked_durations, prompt = asking(frozen)
+            errors = "\n".join(best[3] + best[4])[:MAX_ERROR_CHARS]
     if best:
         return best[:2] + (MAX_ATTEMPTS,) + best[3:]     # attempts: every call was made
     raise RuntimeError(f"no valid storyboard after {MAX_ATTEMPTS} attempts; last errors: {errors[:500]}")

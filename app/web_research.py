@@ -18,7 +18,11 @@ Before 2026-12-05 agent001 only asked the LLM for "facts" and "sources": both ca
                       datasheets), robots.txt respected;
                     - the German channel: gather_episode(episode), Lingolia's grammar pages and the DWDS and
                       French Wiktionary entries of the episode's German words;
-                    - for the sciences, the abstracts of papers on OpenAlex and HAL (public APIs, no key).
+                    - for the sciences, the abstracts of papers on OpenAlex and HAL (public APIs, no key), each
+                      paper with a DOI checked on Crossref: published (journal, proceedings, book), preprint, or a
+                      deposit (Zenodo, arXiv: not a published paper), said in the dossier and in research.json;
+                    - in story mode, the Wikidata item of the first French article: its dates, who it is named
+                      after or was discovered by, and their lifetimes, as a page the facts can quote.
                     A page or file read is kept in app/instance/research_library/ and reused for "library_days".
   2. the LLM writes research.json from that dossier only (agent001 puts it in its prompt), each fact with the exact
      sentence it comes from ("quote").
@@ -397,6 +401,137 @@ def paper_pages(topic, dossier, notes):
             dossier["pages"].append(page)
 
 
+# Crossref (2026-12-07, the user picked it from public-apis): is a DOI a published paper or only a deposit? The Riemann
+# dossier of 2026-12-07 had a Zenodo deposit read like any paper. Crossref registers what publishers publish; Zenodo,
+# arXiv and other repositories register their DOIs with DataCite, so Crossref answers 404 for them.
+PUBLISHED_TYPES = {"journal-article", "proceedings-article", "book-chapter", "book", "monograph", "edited-book",
+                   "reference-entry", "book-part", "report"}
+DEPOSIT_PREFIXES = {"10.5281": "Zenodo", "10.48550": "arXiv", "10.6084": "figshare", "10.17605": "OSF",
+                    "10.31219": "OSF Preprints", "10.1101": "bioRxiv / medRxiv", "10.20944": "Preprints.org"}
+DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.IGNORECASE)
+
+
+def doi_of(url):
+    match = DOI.search(unquote(str(url or "")))
+    return match.group(1).rstrip(".,;)") if match else None
+
+
+def publication(doi):
+    """What Crossref says of a DOI: {"doi", "status": "published" | "preprint" | "deposit" | "unknown", "venue",
+    "year", "type"}. "published": a journal, proceedings or book (a publisher's; peer review is the usual rule there,
+    not a proof); "preprint": posted before review; "deposit": a repository (Zenodo, arXiv...: not in Crossref)."""
+    out = {"doi": doi, "status": "unknown", "venue": None, "year": None, "type": None}
+    prefix = doi.split("/", 1)[0]
+    try:
+        work = _get(f"https://api.crossref.org/works/{url_quote(doi, safe='/')}").json().get("message") or {}
+    except Exception as exc:
+        if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+            out["status"] = "deposit"
+            out["venue"] = DEPOSIT_PREFIXES.get(prefix, "a repository (not registered by a publisher)")
+        return out
+    out["type"] = work.get("type")
+    out["venue"] = ((work.get("container-title") or []) + [work.get("publisher")])[0]
+    parts = ((work.get("published") or work.get("issued") or {}).get("date-parts") or [[None]])[0]
+    out["year"] = parts[0] if parts else None
+    out["status"] = ("published" if out["type"] in PUBLISHED_TYPES else "preprint" if out["type"] == "posted-content"
+                     else "deposit" if prefix in DEPOSIT_PREFIXES else "unknown")
+    return out
+
+
+def publication_note(pub):
+    """How the dossier and research.json say it, for the LLM and for the user."""
+    if not pub:
+        return ""
+    return {"published": f"published in {pub['venue']}" + (f", {pub['year']}" if pub.get("year") else ""),
+            "preprint": "a preprint, not yet published: never present it as an established result",
+            "deposit": f"a deposit on {pub['venue']}, not a published paper: never present it as an established result",
+            }.get(pub["status"], "publication not confirmed by Crossref")
+
+
+def stamp_publications(pages, notes):
+    """Each paper of the dossier with a DOI gets its Crossref status (one call per DOI)."""
+    for page in pages:
+        doi = doi_of(page.get("url")) if page.get("kind") == "paper" else None
+        if doi:
+            page["publication"] = publication(doi)
+            if page["publication"]["status"] == "unknown":
+                notes.append(f"Crossref: {doi} not confirmed")
+
+
+# Wikidata (2026-12-07): in story mode, who the subject is named after, who discovered or made it, and their dates,
+# as a page of the dossier the facts can quote (the dates of a story checked, not remembered).
+PEOPLE_PROPS = {"P61": "découvert ou inventé par", "P138": "nommé d'après", "P170": "créé par", "P50": "écrit par"}
+DATE_PROPS = {"P575": "date de découverte ou d'invention", "P571": "date de création", "P577": "date de publication"}
+MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
+          "décembre")
+MAX_PEOPLE = 5
+
+
+def wikidata_date(value):
+    """A Wikidata time in French at its precision: "17 septembre 1826", "septembre 1826", "1859", or None."""
+    match = re.match(r"([+-])(\d+)-(\d\d)-(\d\d)", str((value or {}).get("time") or ""))
+    if not match:
+        return None
+    sign, year, month, day = match.groups()
+    year = str(int(year)) + (" av. J.-C." if sign == "-" else "")
+    precision = (value or {}).get("precision", 9)
+    if precision >= 11 and int(day):
+        return f"{1 if int(day) == 1 else int(day)}{'er' if int(day) == 1 else ''} {MONTHS[int(month) - 1]} {year}"
+    if precision == 10 and int(month):
+        return f"{MONTHS[int(month) - 1]} {year}"
+    return year if precision >= 9 else None
+
+
+def claim_values(claims, prop):
+    return [c.get("mainsnak", {}).get("datavalue", {}).get("value") for c in claims.get(prop) or []
+            if c.get("mainsnak", {}).get("datavalue")]
+
+
+def wikidata_entities(**params):
+    data = _get("https://www.wikidata.org/w/api.php", {"action": "wbgetentities", "props": "labels|claims",
+                                                       "languages": "fr|en", "format": "json", **params}).json()
+    return {q: e for q, e in (data.get("entities") or {}).items() if "missing" not in e}
+
+
+def label(entity):
+    labels = entity.get("labels") or {}
+    return (labels.get("fr") or labels.get("en") or {}).get("value")
+
+
+def wikidata_page(title, dossier, notes):
+    """The Wikidata item of the French article `title`: its dates, the people it is tied to and their lifetimes,
+    as one page of the dossier (kind "wikidata"). Nothing when the item says none of that."""
+    try:
+        found = wikidata_entities(sites="frwiki", titles=title)
+        dossier["queries"].append(f"wikidata:{title}")
+        if not found:
+            return
+        qid, item = next(iter(found.items()))
+        claims = item.get("claims") or {}
+        lines = [f"{label(item) or title} ({qid})"]
+        lines += [f"{name} : {wikidata_date(v)}" for prop, name in DATE_PROPS.items()
+                  for v in claim_values(claims, prop)[:1] if wikidata_date(v)]
+        tied = [(name, v["id"]) for prop, name in PEOPLE_PROPS.items() for v in claim_values(claims, prop)
+                if isinstance(v, dict) and v.get("id")][:MAX_PEOPLE]
+        people = wikidata_entities(ids="|".join(dict.fromkeys(q for _, q in tied))) if tied else {}
+        for name, q in tied:
+            person = people.get(q) or {}
+            pc = person.get("claims") or {}
+            human = any(isinstance(v, dict) and v.get("id") == "Q5" for v in claim_values(pc, "P31"))
+            born = next((wikidata_date(v) for v in claim_values(pc, "P569")), None)
+            died = next((wikidata_date(v) for v in claim_values(pc, "P570")), None)
+            made = next((wikidata_date(v) for v in claim_values(pc, "P571")), None)
+            life = (", ".join(x for x in (f"né le {born}" if born and " " in born else f"né en {born}" if born else "",
+                                          f"mort le {died}" if died and " " in died else f"mort en {died}" if died else "")
+                              if x) if human else (f"fondé en {made}" if made else ""))
+            lines.append(f"{name} : {label(person) or q} ({q})" + (f", {life}" if life else ""))
+        if len(lines) > 1:
+            dossier["pages"].append({"title": f"Wikidata : {label(item) or title}", "url": f"https://www.wikidata.org/wiki/{qid}",
+                                     "lang": "fr", "kind": "wikidata", "text": ".\n".join(lines) + "."})
+    except Exception as exc:
+        notes.append(f"Wikidata: {type(exc).__name__}")
+
+
 def user_pages(topic, domain, dossier, notes):
     """Your files (app/assets/sources/ and app/assets/sources/<domain>/) that share a word with the topic."""
     wanted = set(words_of(topic))
@@ -439,13 +574,19 @@ def gather(topic, story=False, max_pages=MAX_PAGES, domain=None, config=None, ex
         seed_pages(topic, domain, config, dossier, dossier["notes"])
         if domain in ACADEMIC_DOMAINS and config.get("papers", True):
             paper_pages(topic, dossier, dossier["notes"])
+            if config.get("crossref", True):
+                stamp_publications(dossier["pages"], dossier["notes"])
+        first = next((p["title"] for p in dossier["pages"] if p["kind"] == "wikipedia" and p["lang"] == "fr"), None)
+        if story and first and config.get("wikidata", True):
+            wikidata_page(first, dossier, dossier["notes"])
     return dossier
 
 
 def dossier_text(dossier):
     """The dossier as the LLM reads it."""
-    return "\n\n".join(f"### SOURCE {i} [{p.get('kind', 'wikipedia')}]: {p['title']} ({p['url']})\n{p['text']}"
-                       for i, p in enumerate(dossier.get("pages", []), 1))
+    return "\n\n".join(f"### SOURCE {i} [{p.get('kind', 'wikipedia')}]: {p['title']} ({p['url']})"
+                       + (f"\n(Crossref: {publication_note(p['publication'])})" if p.get("publication") else "")
+                       + f"\n{p['text']}" for i, p in enumerate(dossier.get("pages", []), 1))
 
 
 def same_url(a, b):
@@ -511,21 +652,29 @@ def check_url(url):
         return False
 
 
-def verify_sources(sources, dossier, checker=None):
-    """Every source stamped "verified" (opened now) and "fetched_live" (read in the dossier)."""
+def verify_sources(sources, dossier, checker=None, publisher=publication):
+    """Every source stamped "verified" (opened now) and "fetched_live" (read in the dossier); one with a DOI also
+    "publication" (Crossref: published, preprint or deposit). `publisher` None: no Crossref call."""
     checker = checker or check_url
     live = {p["url"].rstrip("/") for p in dossier.get("pages", [])}
     for s in sources:
         url = str(s.get("url", "")).rstrip("/")
         s["fetched_live"] = url in live
         s["verified"] = True if s["fetched_live"] else checker(s["url"])
+        doi = doi_of(s.get("url"))
+        if doi:                            # a cited DOI: published, preprint or deposit (Crossref)
+            page = next((p for p in dossier.get("pages", []) if p.get("publication", {}).get("doi") == doi), None)
+            s["publication"] = page["publication"] if page else (publisher(doi) if publisher else None)
+            if s["publication"] is None:
+                s.pop("publication")
     return sources
 
 
 def summary(dossier, sources):
     """What research.json keeps of the live research (no article text: the URLs are enough to check)."""
     return {"queried_at": dossier.get("queried_at"), "queries": dossier.get("queries", []),
-            "pages": [{"title": p["title"], "url": p["url"], "kind": p.get("kind", "wikipedia"), "chars": len(p["text"])}
+            "pages": [{"title": p["title"], "url": p["url"], "kind": p.get("kind", "wikipedia"), "chars": len(p["text"]),
+                       **({"publication": p["publication"]} if p.get("publication") else {})}
                       for p in dossier.get("pages", [])],
             **({"notes": dossier["notes"]} if dossier.get("notes") else {}),
             "verified": sum(1 for s in sources if s.get("verified")),

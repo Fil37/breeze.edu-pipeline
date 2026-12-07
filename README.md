@@ -137,6 +137,14 @@ research_planner:
 - `quote_check`: each fact carries the sentence it comes from; it is kept only if that quote (25 characters or
   more) is in the page it cites and every figure of the fact is in the quote. The others go to `unsourced_facts`
   with the reason and the script never says them. `live_research` counts `facts_kept` and `facts_dropped`.
+- `publication_status` (Crossref, public API, no key): each paper of the dossier and each cited source with a DOI is
+  said to be published (journal, proceedings, book), a preprint, or a deposit (Zenodo, arXiv: their DOIs are not
+  registered by a publisher). The dossier tells the LLM never to present a preprint or a deposit as an established
+  result; `live_research.pages[].publication` and `sources[].publication` keep it. The Riemann dossier of 2026-12-07
+  had a Zenodo deposit read like any paper.
+- `story_dates` (Wikidata, story mode): the item of the first French article read, with its dates and the people it
+  is named after or was discovered, made or written by, and their lifetimes, as one more page of the dossier
+  (`kind: wikidata`) the facts can quote ("nommé d'après : Bernhard Riemann (Q42299), né le 17 septembre 1826, …").
 The German channel (`gather_episode`, same skill `wider_sources`): an episode of the programme gets its facts
 from Lingolia's grammar lessons in French (`research.seeds.language`, 39 pages checked on 2026-12-07: they answer,
 robots.txt allows them, their text is readable; the 2 best for the topic) and, for a vocabulary episode, the DWDS
@@ -172,7 +180,14 @@ TIMING_DIAGRAM whose faster clock is drawn with the longer period (`clock_period
 agent003 keeps the other scenes word for word, agent004 keeps their drawings (each storyboard scene carries the
 `narration_mark` of the words and length it was drawn for; the hook's film is kept too). An issue about no scene in
 particular redoes everything. Before, each revision redrew all scenes, and the Riemann run went from 12 blocking issues
-to 2, then 21.
+to 2, then 21. agent003 asks the model for the named scenes only (`TARGETED_PROMPT`, the whole previous script given as
+context): rewriting all of it and merging after was not enough, the 2026-12-07 Riemann revision for one word of scene 9
+came back renumbered and agent004 redrew its 14 scenes. agent004's own retries also redraw only the scenes their
+problems name (`scenes_named`), the others kept from its best answer so far.
+**Frame reuse**: agent010 keeps each scene's frames in `app/instance/<channel>/render_cache/`, keyed on the scene's page
+(its text holds everything drawn), its length, the film behind it and the renderer's own code; a render after a
+revision draws again only the scenes whose page changed (the microprocessor run of 2026-12-07 drew its 6 scenes twice
+for 3 changed: 13 minutes). Only the last render's scenes are kept.
 **GSAP** (user request 2026-12-07): the entrances (a thing pops up and settles, a badge slides in towards what it
 points at, a formula rises) and the titles (word by word) are GSAP tweens on one paused timeline that seek(t) moves:
 GSAP's eases, never its clock, so every frame stays exact. GSAP 3.15.1 is pinned and checked against its npm hash, kept

@@ -183,7 +183,7 @@ def case_wiring():
     args = agent000.parse_args(["--channel", "breeze_(math)", "--story"])
     if not args.story or agent000.parse_args([]).story:
         problems.append("--story not parsed")
-    if "STORY_ENV" not in inspect.getsource(agent000.run_channel):
+    if "STORY_ENV" not in inspect.getsource(agent000._run_channel):    # the channel's work (run_channel: its progress, its cancel)
         problems.append("run_channel does not set LBREEZE_STORY for agent001")
     from app.web import app as web
     if 'argv.append("--story")' not in inspect.getsource(web.run_start):

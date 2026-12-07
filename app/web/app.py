@@ -25,7 +25,7 @@ import subprocess
 import time
 import secrets
 import sys
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlencode
 
 import jinja2
 from flask import Flask, abort, g, redirect, render_template, request, send_file, send_from_directory, url_for
@@ -37,6 +37,7 @@ sys.path = [BASE_DIR] + [p for p in sys.path if os.path.abspath(p or ".") != os.
 
 from app.web import page
 from app import run_supervision
+from app import run_progress
 
 FONTS_DIR = os.path.join(BASE_DIR, "app", "assets", "fonts")
 FONT_FILES = {"inter-latin-400-normal.woff2", "inter-latin-600-normal.woff2", "inter-latin-800-normal.woff2",
@@ -145,6 +146,15 @@ FRENCH = {
     "Closing an incident does not change the agent's health: it heals at its next good run.":
         "Fermer un incident ne change pas la santé de l'agent : il guérit à son prochain run réussi.",
     "Channels at the last run": "Les chaînes au dernier passage",
+    "Cancel the run": "Annuler le run", "cancelled": "annulé", "Stopping the run…": "Arrêt du run en cours…",
+    "The run could not be stopped:": "Le run n'a pas pu être arrêté :", "about": "environ", "left": "restant",
+    "elapsed": "écoulé", "longer than usual": "plus long que d'habitude", "revision": "révision",
+    "no history yet for an estimate": "pas encore d'historique pour estimer", "In progress": "En cours",
+    "research": "recherche", "simplification": "simplification", "script": "script", "storyboard": "storyboard",
+    "quality check": "contrôle qualité", "rendering": "rendu", "metadata": "métadonnées", "publication": "publication",
+    "starting": "démarrage", "on channel": "sur la chaîne", "no run in progress": "aucun run en cours",
+    "the run's process is gone": "le processus du run n'existe plus",
+    "the run does not lead its process group": "le run a été lancé depuis un terminal : Ctrl-C l'arrête",
 }
 
 
@@ -297,7 +307,10 @@ def channel(channel_id):
     from app import tiktok
     settings = page.load_json(os.path.join(page.SCHEMAS_DIR, "settings.json")) or {}
     accounts = {a["channel_id"]: a for a in tiktok.accounts(settings)}
+    live = run_live(data["route"]["channel_id"])
     return render_template("breeze_page.html", active="channel", web_runs=runs, busy=busy_reason(),
+                           live=live, live_text=live and live_text(live),
+                           run_why=translate(request.args.get("why")) if request.args.get("why") in CANCEL_REASONS else None,
                            run_message=request.args.get("run"), publish_message=request.args.get("publish"),
                            tiktok_account=accounts.get(data["route"]["channel_id"]), **data)
 
@@ -358,7 +371,10 @@ def web_runs():
         proc = RUNNING.get(run.get("name"))
         code = proc.poll() if proc else None
         alive = code is None if proc else pid_alive(run.get("pid"))
-        run.update(state="running" if alive else ("succeeded" if code in (0, None) else "failed"), code=code)
+        state = "running" if alive else ("succeeded" if code in (0, None) else "failed")
+        if run.get("cancelled_at") and not alive:     # stopped by its Cancel button (exit 130, or not ours: None)
+            state = "cancelled"
+        run.update(state=state, code=code)
         out.append(run)
     return out
 
@@ -371,7 +387,81 @@ def busy_reason():
     if going:
         return f"{translate('a run is in progress')} ({going[0]})"
     alive = [r for r in web_runs() if r["state"] == "running"]
-    return f"{translate('a run started from the site is in progress')} ({alive[0]['channel']})" if alive else None
+    if alive:
+        return f"{translate('a run started from the site is in progress')} ({alive[0]['channel']})"
+    live = next((c for c in (r["channel_id"] for r in page.routes()) if run_live(c)), None)   # its progress file
+    return f"{translate('a run is in progress')} ({live})" if live else None
+
+
+CANCEL_REASONS = {"no run in progress", "the run's process is gone", "the run does not lead its process group"}
+AGENT_STEPS = {"agent001": "research", "agent002": "simplification", "agent003": "script", "agent004": "storyboard",
+               "agent005": "quality check", "agent010": "rendering", "agent007": "metadata", "agent008": "publication"}
+
+
+def run_live(channel_id):
+    """The channel's run in progress (app/run_progress.py): the agent at work, the time elapsed and left; None
+    when none runs."""
+    progress = run_progress.read_progress(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id, alive=pid_alive)
+    if not progress or progress.get("state") != "running":
+        return None
+    db = os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, "breeze.db")
+    guess = run_progress.estimate(progress, run_progress.usual_times(db, channel_id))
+    current = progress.get("current")
+    elapsed = round(time.time() - float(progress.get("started_at") or time.time()))
+    return {"channel": channel_id, "step": translate(AGENT_STEPS.get(current, "starting")), "agent": current,
+            "elapsed": elapsed, "left": guess and guess["left"], "over": bool(guess and guess["over"]),
+            "revision": progress.get("revision", 0), "estimated": guess is not None}
+
+
+def live_text(live):
+    """« storyboard · révision 1 · 6 min écoulé · environ 4 min restant »: what the page shows, and refreshes."""
+    minutes = lambda s: f"{max(1, round(s / 60))} min"          # noqa: E731
+    parts = [live["step"]] + ([f"{translate('revision')} {live['revision']}"] if live["revision"] else [])
+    parts.append(f"{minutes(live['elapsed'])} {translate('elapsed')}")
+    if not live["estimated"]:
+        parts.append(translate("no history yet for an estimate"))
+    elif live["over"] and not live["left"]:
+        parts.append(translate("longer than usual"))
+    else:
+        parts.append(f"{translate('about')} {minutes(live['left'])} {translate('left')}"
+                     + (f" ({translate('longer than usual')})" if live["over"] else ""))
+    return " · ".join(parts)
+
+
+@app.route("/runs/progress/<path:channel_id>")
+def run_progress_view(channel_id):
+    """The run in progress as JSON for the page's script ({running: false} when none)."""
+    if channel_id not in {r["channel_id"] for r in page.routes()}:
+        abort(404)
+    live = run_live(channel_id)
+    body = {"running": bool(live), **({"text": live_text(live)} if live else {})}
+    return app.response_class(json.dumps(body, ensure_ascii=False), mimetype="application/json",
+                              headers={"Cache-Control": "no-store"})
+
+
+@app.route("/runs/cancel", methods=["POST"])
+def run_cancel():
+    """Cancel: SIGTERM to the channel's run in progress (its process group), whoever started it (the site, the
+    timer, a terminal leads its group only when not interactive). A site run gets « cancelled » in its record."""
+    check_csrf()
+    channel_id = request.form.get("channel", "")
+    if channel_id not in {r["channel_id"] for r in page.routes()}:
+        abort(404)
+    progress = run_progress.read_progress(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id, alive=pid_alive)
+    done, reason = (app.config.get("CANCELLER") or run_progress.cancel)(progress)
+    target = url_for("channel", channel_id=channel_id)
+    if not done:
+        return redirect(target + "?" + urlencode({"run": "not-cancelled", "why": reason}) + "#run")
+    runs_dir = app.config.get("RUNS_DIR") or RUNS_DIR
+    for run in web_runs():
+        if run.get("pid") == progress.get("pid") and run["state"] == "running":
+            meta = os.path.join(runs_dir, run["name"] + ".json")
+            with open(meta, encoding="utf-8") as f:
+                kept = json.load(f)
+            kept["cancelled_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            with open(meta, "w", encoding="utf-8") as f:
+                json.dump(kept, f, ensure_ascii=False)
+    return redirect(target + "?run=cancelling#run")
 
 
 @app.route("/runs/start", methods=["POST"])

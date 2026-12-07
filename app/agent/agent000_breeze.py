@@ -62,6 +62,8 @@ from app.agent import agent004_visualbriefgenerator, agent005_educationqa
 from app.agent import agent007_metadatagenerator, agent008_platformpublisher, agent009_analyticsreader
 from app.agent import agent010_html_renderer
 from app import provenance
+from app import run_progress
+import signal
 
 AGENTS = {                                   # in pipeline order: the renderer after the QA
     "agent001": agent001_conceptresearcher.run,
@@ -169,6 +171,32 @@ def channel_errors(timings, statuses, analytics_error=None):
 
 def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None, story=False,
                 analytics_error=None):
+    """One channel's run, its progress written for the site (app/run_progress.py: the agent at work, the time
+    left). Cancelled (SIGTERM from the site's Cancel, or Ctrl-C): its progress and its row in `runs` say
+    'cancelled' (no per-agent report: a cut run would skew the usual times the site estimates from), then the
+    cancellation goes on up to main."""
+    progress = run_progress.Progress(INSTANCE_DIR, route["channel_id"], run_id, skip)
+    started_at, start = utc_now(), time.perf_counter()
+    try:
+        result = _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error,
+                              progress)
+    except (run_progress.RunCancelled, KeyboardInterrupt):
+        progress.finish("cancelled")
+        try:
+            with db_connect() as conn:
+                conn.execute("INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                             (run_id, route["channel_id"], started_at, utc_now(), round(time.perf_counter() - start, 3),
+                              "cancelled", None, progress.data.get("revision", 0)))
+            log_status(run_id, progress.data.get("current") or "agent000", "cancelled", "cancelled by the user",
+                       channel=route["channel_id"])
+        except Exception as exc:      # noqa: BLE001 (stopping matters more than the record)
+            print(f"WARNING cancelled run not recorded: {exc}", file=sys.stderr)
+        raise
+    progress.finish("finished")
+    return result
+
+
+def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error, progress):
     channel_id = route["channel_id"]
     started_at, start = utc_now(), time.perf_counter()
     settings = dict(settings, youtube_quota_used_today=youtube_quota_used_today())
@@ -196,9 +224,11 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
         if name == "agent001" and story:           # --story: the chronology up to the subject, then the explanation
             os.environ[STORY_ENV] = "1"
             print("  agent001: story mode (--story)")
+        progress.start(name, revisions)
         try:
             statuses[name] = call_agent(name, channel_id, settings, routes, run_id, timings)["status"]
         finally:
+            progress.end(name)
             if name == "agent001" and topic:
                 os.environ.pop(TOPIC_ENV, None)
             if name == "agent001":
@@ -463,6 +493,11 @@ def main(argv=None):
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     helpers.RUN_ID = run_id
+    # Cancel (the site): SIGTERM to this process' group stops the run cleanly (app/run_progress.py). Leading its own
+    # group, it takes what it starts (Chromium, ffmpeg) with it; not from a terminal, where Ctrl-C does the same.
+    if not sys.stdin.isatty():
+        run_progress.lead_group()
+    signal.signal(signal.SIGTERM, run_progress.on_sigterm)
     print(f"breeze run {run_id}  dry_run={settings.get('dry_run')}  provider={settings.get('llm_provider')}"
           + (f"  channel={args.channel}" if args.channel else "") + (f"  skip={','.join(sorted(args.skip))}" if args.skip else "") + (f"  topic={args.topic!r}" if args.topic else "") + ("  story" if args.story else ""))
 
@@ -487,16 +522,26 @@ def main(argv=None):
 
     # 2. Each enabled channel, one after the other (or only the --channel one, enabled or not).
     overalls = []
-    for route in routes:
-        if args.channel and route["channel_id"] != args.channel:
-            continue
-        if not route.get("enabled") and not args.channel:
-            continue
-        statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic,
-                                       args.story, analytics.get("error"))
-        overalls.append(overall)
-        line = " ".join(f"{name[-3:]}:{status}" for name, status in statuses.items())
-        print(f"  {route['channel_id']:<22} {overall:<12} {line}")
+    try:
+        for route in routes:
+            if args.channel and route["channel_id"] != args.channel:
+                continue
+            if not route.get("enabled") and not args.channel:
+                continue
+            statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic,
+                                           args.story, analytics.get("error"))
+            overalls.append(overall)
+            line = " ".join(f"{name[-3:]}:{status}" for name, status in statuses.items())
+            print(f"  {route['channel_id']:<22} {overall:<12} {line}")
+    except (run_progress.RunCancelled, KeyboardInterrupt):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)     # stopping: a second signal must not cut the record short
+        print(f"breeze run {run_id}: cancelled by the user", flush=True)
+        if supervision and sup_run:
+            try:
+                supervision.finish_run(sup_run, "cancelled", {"breeze_run": run_id, "channels": len(overalls)})
+            except Exception as exc:  # noqa: BLE001
+                print(f"WARNING supervision: run not closed: {exc}", file=sys.stderr)
+        sys.exit(130)
     if supervision and sup_run:
         try:
             supervision.finish_run(sup_run, "failed" if "critical" in overalls else ("partial" if "not_healthy" in overalls else "succeeded"),

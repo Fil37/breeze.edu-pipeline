@@ -254,6 +254,14 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
             if not problems or not settings.get("visual_gate", True) or not skill_active("visual_gate"):
                 all(step(name) for name in delivery_steps[1:])
                 break
+            drawn_here = [p for p in problems if p.startswith("scene plan:")]
+            if drawn_here:              # the plan page is drawn by agent010 alone: agent004 cannot fix it, no revision
+                error = f"visual gate: the plan page does not fit (an agent010 defect): {'; '.join(drawn_here)[:400]}"
+                statuses[RENDERER] = "critical"
+                timings.append({"agent": RENDERER, "status": "critical", "duration_sec": 0, "error": error})
+                log_status(run_id, RENDERER, "critical", error, channel_id)
+                print(f"  {channel_id}: not delivered, {error}")
+                break
             if revisions >= settings.get("max_revisions", 3):
                 error = f"visual gate: still {len(problems)} problems after {revisions} revisions: {'; '.join(problems)[:400]}"
                 statuses[RENDERER] = "critical"

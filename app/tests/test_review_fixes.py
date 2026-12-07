@@ -9,7 +9,10 @@ The review of the microprocessor video (2026-12-07, the user's notes, checked on
      word ("CMOS" -> "cémosse"), the ones still spelled listed (spelled_acronyms); agent003 sends back a 0 or 1
      said without its article ("…, un à un état haut", heard "un à un").
   4. the music ducked under the voice with a 250 ms attack (was 20 ms: a pump at every scene's start).
-Offline, except 2 (Chromium, as test_html_scene.py).
+  5. the plan page (the Riemann video of 2026-12-07, 11 chapters): 6 a page, the other pages hidden (display:flex
+     beat the hidden attribute: every chapter showed at once, over the titles and under the subtitles), each
+     chapter on one line; its rows measured by layoutConflicts; agent000 stops on it (agent004 cannot fix it).
+Offline, except 2 and 5 (Chromium, as test_html_scene.py).
 
   .venv/bin/python app/tests/test_review_fixes.py
 """
@@ -133,6 +136,55 @@ def case_ducking():
     return report("4. the music ducked under the voice with a soft attack (>= 250 ms)", problems)
 
 
+def case_plan_pages():
+    from playwright.sync_api import sync_playwright
+    import tempfile
+    problems = []
+    long = "Hardy, Littlewood et Selberg comptent la densité des zéros sur la droite critique"
+    plan = {"narration": "x", "items": [(i, long if i % 2 else f"Chapitre {i}", "") for i in range(1, 12)],
+            "source": "script"}
+    style = agent010.channel_style("breeze_(math)")
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            for portrait, viewport in ((False, {"width": 1920, "height": 1080}), (True, {"width": 1080, "height": 1920})):
+                data = agent010.plan_page_data(plan, None, 13.0, 13.5, style)
+                data["subtitles"] = [{"at": 0, "end": 13.5, "text": "et jusqu'à la preuve formelle de 2026."}]
+                if portrait:
+                    data["portrait"] = agent010.PORTRAIT
+                html = agent010.build_page(data)
+                for broken in (False, True):
+                    path = os.path.join(folder, f"plan{portrait}{broken}.html")
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(html.replace(".plan-item[hidden] { display:none; }", "") if broken else html)
+                    page = browser.new_page(viewport=viewport)
+                    agent010.open_scene(page, path)
+                    shown = {}
+                    for t in (3.0, 12.9):
+                        page.evaluate(f"window.seek({t})")
+                        shown[t] = page.evaluate("[...document.querySelectorAll('.plan-item')].filter(r => r.offsetHeight)"
+                                                 ".map(r => r.querySelector('.num').textContent)")
+                    conflicts = page.evaluate("window.layoutConflicts || []")
+                    page.close()
+                    where = "portrait" if portrait else "wide"
+                    if not broken:
+                        if shown[3.0] != [f"{i:02d}" for i in range(1, 7)] or shown[12.9] != [f"{i:02d}" for i in range(7, 12)]:
+                            problems.append(f"{where}: the pages show {shown}")
+                        if conflicts:
+                            problems.append(f"{where}: conflicts on a plan that fits: {conflicts}")
+                    elif not any(c.startswith("plan chapter") for c in conflicts):
+                        problems.append(f"{where}: every chapter at once is not a conflict: {conflicts}")
+        finally:
+            browser.close()
+    found = __import__("app.render.quality", fromlist=["render_problems"]).render_problems(
+        {"scenes": [{"scene_id": "plan", "layout_conflicts": ["plan chapter 01 enters the title zone"]}]})
+    with open(os.path.join(ROOT, "app", "agent", "agent000_breeze.py"), encoding="utf-8") as f:
+        gate = f.read()
+    if not found or not found[0].startswith("scene plan:") or 'p.startswith("scene plan:")' not in gate:
+        problems.append(f"a plan conflict is not stopped by agent000's render gate: {found}")
+    return report("5. the plan: 6 chapters a page, one line each, measured; agent004 never asked to fix it", problems)
+
+
 if __name__ == "__main__":
-    results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking()]
+    results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking(), case_plan_pages()]
     sys.exit(0 if all(results) else 1)

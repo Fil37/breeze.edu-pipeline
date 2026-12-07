@@ -209,7 +209,9 @@ Check: `python app/tests/test_render_gate.py`.
 SI prefix on the units (`1 GHz` -> « 1 gigahertz », `8 Go`, `3 kWh`) and the acronyms that are words (`CMOS` ->
 « cémosse », `ACRONYM_SOUNDS`), and `render_manifest.json` lists in `spelled_acronyms` the ones still spelled;
 agent003 sends back a 0 or 1 said without its article (« …, un à un état haut »); the music ducks under the voice
-with a 250 ms attack. Tests: `app/tests/test_review_fixes.py`.
+with a 250 ms attack. The plan page shows 6 chapters a page, one line each (every chapter used to show at once:
+`display:flex` beat the `hidden` attribute), its rows measured; a plan conflict stops the run (agent004 does not
+draw it). Tests: `app/tests/test_review_fixes.py`.
 
 **Transistors and new parts** (2026-12-05): a bipolar transistor `BJT` (NPN, or PNP with `"polarity": "pnp"`, its
 modes blocked / active / saturated), laid out as in a course by `layout_solver.place_bjt` (common emitter: the load

@@ -1736,6 +1736,9 @@ PAGE_TEMPLATE = r"""<!doctype html>
                border:2px solid var(--border); font-size:40px; font-weight:600; color:var(--text); }
   .plan-item .num { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:34px; font-weight:600; color:var(--accent);
                     min-width:64px; }
+  /* a row of another page: hidden (display:flex above beat the hidden attribute, so every page showed at once and
+     the 11 chapters of the Riemann plan, 2026-12-07, ran over the titles and under the subtitles) */
+  .plan-item[hidden] { display:none; }
   .plan-item.now { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 28px color-mix(in srgb, var(--accent) 35%, transparent); }
   /* Subtitles (D.subtitles): the line being said, at the bottom, readable on any background. */
   /* the channel's mark, bottom right (the subtitles end at x 1740): 44 px, faint; over a film, a light halo */
@@ -4495,8 +4498,10 @@ const PLAN = [], PLAN_PAGE = 6;
 if (Array.isArray(D.plan)) {
   const list = el("div"); list.id = "plan"; stage.append(list);
   D.plan.forEach((item, i) => {
-    const row = el("div", "plan-item"); row.append(el("span", "num", String(item.number).padStart(2, "0")), el("span", "", String(item.title)));
+    const title = el("span", "", String(item.title));
+    const row = el("div", "plan-item"); row.append(el("span", "num", String(item.number).padStart(2, "0")), title);
     list.append(row); PLAN.push({row, at: +item.at || 0, page: Math.floor(i / PLAN_PAGE)});
+    oneLine(title, 26);                // one line a chapter: PLAN_PAGE rows always fit between the titles and the subtitles
   });
 }
 // The end of the video (D.ending, on its last scene): the picture fades to the background.
@@ -6405,6 +6410,17 @@ function layoutConflicts() {
     plot: e.data.axes ? (p => ({l: p.l + PAD / 2, t: p.t + PAD / 2, r: p.r - PAD / 2, b: p.b - PAD / 2}))(plotOf(e)) : null}));   // an anchored body or object sits in its graph on purpose
   for (const e of Object.values(E)) if (e.vector && e.vector.labelBox) items.push({id: `${e.data.id} (label)`, r: e.vector.labelBox, origin: e.data.xy});
   for (const e of Object.values(E)) if (e.pointsAtNothing) found.push(`${e.data.id} points at nothing`);
+  // the plan, page by page: each row under the titles and above the subtitles (unmeasured until 2026-12-07)
+  const pages = [...new Set(PLAN.map(p => p.page))], before = PLAN.map(p => p.row.hidden);
+  for (const page of pages) {
+    PLAN.forEach(p => { p.row.hidden = p.page !== page; });
+    for (const p of PLAN.filter(q => q.page === page)) {
+      const r = p.row.getBoundingClientRect(), num = p.row.querySelector(".num").textContent;
+      if (r.top < header - 0.5) found.push(`plan chapter ${num} enters the title zone`);
+      if (r.bottom > FLOOR + 0.5 || r.left < -0.5 || r.right > D.width + 0.5) found.push(`plan chapter ${num} leaves the frame`);
+    }
+  }
+  PLAN.forEach((p, i) => { p.row.hidden = before[i]; });
   for (const {id, r} of items) {
     if (r.t < header - 0.5) found.push(`${id} enters the title zone`);
     if (r.l < -0.5 || r.r > D.width + 0.5 || r.b > FLOOR + 0.5) found.push(`${id} leaves the frame`);

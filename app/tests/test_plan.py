@@ -204,7 +204,7 @@ def run_agent001(answers, past, topic=None):
     old_topic = os.environ.pop(agent001.TOPIC_ENV, None)
     from app import web_research                       # offline: the live research (test_story_mode.py) left as read,
     live = (agent001.ground, web_research.check_url)   # every URL taken as answering
-    agent001.ground = lambda research, topic, story: (research, {"queried_at": "t", "queries": [], "pages": [], "error": None})
+    agent001.ground = lambda research, topic, story, **kw: (research, {"queried_at": "t", "queries": [], "pages": [], "error": None})
     web_research.check_url = lambda url: True
     try:
         for name, stub in stubs.items():

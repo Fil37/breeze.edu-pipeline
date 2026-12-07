@@ -125,6 +125,19 @@ rewritten from Wikipedia articles (French, then English) read through the public
 cited URL is opened, and `research.json` records `live_research` (queries, pages read, time, sources verified,
 unverified URLs). Offline or nothing found: the draft is kept, agent001 is `not_healthy` and says why. The channel
 page shows it ("Research": live on the web, or from the AI memory only). Check: `python app/tests/test_story_mode.py`.
+Since 2026-12-07 only the Wikipedia pages about the topic are read (their title holds every word of the query: "La
+Loupe" or "Sylvie Retailleau" are no longer read), and the English article is the French one's own translation
+(its interlanguage link). Two skills of agent001, active once approved on the Supervision page, take ideas from
+research_planner:
+- `wider_sources`: your own files first (`.txt`, `.md`, `.html`, `.pdf` put in `app/assets/sources/` or
+  `app/assets/sources/<domain>/`, read when their name or beginning shares a word with the topic), the official pages
+  and datasheets of `settings.json` `research.seeds` chosen by keyword (service-public.fr's tax tables, INSEE's
+  definitions, onsemi's transistor datasheets; robots.txt respected), and for the sciences the abstracts of papers
+  from OpenAlex and HAL (public APIs, no key). A page read is kept 30 days in `app/instance/research_library/`.
+- `quote_check`: each fact carries the sentence it comes from; it is kept only if that quote (25 characters or
+  more) is in the page it cites and every figure of the fact is in the quote. The others go to `unsourced_facts`
+  with the reason and the script never says them. `live_research` counts `facts_kept` and `facts_dropped`.
+Check: `python app/tests/test_render_gate.py`.
 
 **Story mode** (`--story`, the "Histoire" box of "Start a run"): the video first tells the chronology that leads to
 the subject (agent001 reads the history sections and writes a `timeline` of 5 to 8 dated steps, each with its live
@@ -136,6 +149,18 @@ timeline. `python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic
 `render_manifest.json` (score out of 100, per-scene density, actions, conflicts, longest still time, template and
 transition variety), shown under the QA's scores. `manifest.json` records the code's commit (`pipeline_version`) and
 each file's `sha256` (P0.2). Check: `python app/tests/test_visual_quality.py`.
+
+**Visual gate** (skill `visual_gate` of agent005, active once approved; setting `visual_gate`; 2026-12-07, after the
+transistor video of 2026-12-05 was delivered with a score of 45 and 8 conflicts): before the render, what the layout
+still has in conflict, a comparison or focus page that does not fit (a circuit across both panels) and a scene with
+nothing new for more than 8 s are blocking issues (`kind: layout`) and send the storyboard back to agent004. After
+the render, the conflicts agent010 measured on the real page and the still scenes (`quality.render_problems`) do
+the same, then the QA and the render run again, within `max_revisions`. Still there after them: agent010 is
+`critical` ("visual gate: ...") and nothing is delivered. Fixed the same day, without a skill: a transistor is shown
+conducting only when its collector current flows (agent005), a voltmeter starts measuring 1.6 s before its words so
+its screen shows the value when it is said, the two probes on one component are named by their pin ("T1 NPN
+(collecteur)"), and a badge over a component's name is a conflict even when it points at that component.
+Check: `python app/tests/test_render_gate.py`.
 
 **Transistors and new parts** (2026-12-05): a bipolar transistor `BJT` (NPN, or PNP with `"polarity": "pnp"`, its
 modes blocked / active / saturated), laid out as in a course by `layout_solver.place_bjt` (common emitter: the load

@@ -4,29 +4,63 @@ Live research for agent001: what the web says NOW, fetched at the moment of the 
 Before 2026-12-05 agent001 only asked the LLM for "facts" and "sources": both came from the model's memory
 (the Riemann video of 2026-12 was written that way; its URLs were never opened). Now:
 
-  1. gather(topic)  searches Wikipedia (French, then English) through its public API and reads the articles
-                    found (plain text, the history sections kept): the dossier the LLM must work from.
-  2. the LLM writes research.json from that dossier only (agent001 puts it in its prompt).
-  3. verify_sources(sources)  opens every URL the LLM cites: each source gets "verified": true (the page
+  1. gather(topic)  builds the dossier the LLM must work from (2026-12-07, the user: "pourquoi il n'y a que
+                    Wikipedia ?", with research_planner's ways of searching):
+                    - your own sources first: files put in app/assets/sources/ or app/assets/sources/<domain>/
+                      (.txt, .md, .html, .pdf) whose name or beginning shares a word with the topic;
+                    - Wikipedia: the article of that exact title, then only the search hits that are about it (their
+                      title holds every word of the query and more, no other meaning in brackets: "La Loupe", "Loupe
+                      (software)", "Sylvie Retailleau" were read for "Loupe" and "Transistor en commutation");
+                      the English article is the French one's own translation (its interlanguage link), never a
+                      search for the French words on the English Wikipedia;
+                    - official pages and datasheets of the channel's domain, chosen by keyword (settings.json
+                      "research"."seeds": service-public.fr's tax tables, INSEE's definitions, onsemi's transistor
+                      datasheets), robots.txt respected;
+                    - for the sciences, the abstracts of papers on OpenAlex and HAL (public APIs, no key).
+                    A page or file read is kept in app/instance/research_library/ and reused for "library_days".
+  2. the LLM writes research.json from that dossier only (agent001 puts it in its prompt), each fact with the exact
+     sentence it comes from ("quote").
+  3. verify_facts(research, dossier)  keeps a fact only if its quote is really in the page it cites (25 characters
+                    or more) and every figure of the fact is in that quote (research_planner's QUOTE_FOUND and
+                    NUMBER_IN_QUOTE); the others go to "unsourced_facts" with the reason, and the script never says them.
+  4. verify_sources(sources)  opens every URL the LLM cites: each source gets "verified": true (the page
                     answered 2xx/3xx at the time of the run) or false, and "fetched_live": true when it is one
                     of the dossier's pages.
 
-research.json records it all in "live_research": {"queried_at", "queries", "pages": [{title, url, chars}],
-"verified", "unverified", "error"}: the proof, run by run, that the research was done live.
+research.json records it all in "live_research": {"queried_at", "queries", "pages": [{title, url, kind, chars}],
+"verified", "unverified", "facts_kept", "facts_dropped", "error"}: the proof, run by run, that the research was
+done live.
 
 No key needed. No personal detail is sent: a generic User-Agent, the topic as the only query.
 Offline or Wikipedia down: gather() returns an empty dossier with "error", agent001 falls back to the LLM's
 memory and says so (status not_healthy, "live_research.error").
 """
 
+import hashlib
+import html as html_lib
+import json
+import os
 import re
-from datetime import datetime, timezone
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote as url_quote, unquote, urlparse
 
 USER_AGENT = "breeze-edu-research/1.0 (educational video pipeline)"
 TIMEOUT = 12
 LANGS = ("fr", "en")
 MAX_PAGES = 4              # articles read per run
 MAX_CHARS = 9000           # of each article, in the dossier (the history sections first in story mode)
+EXTRA_CHARS = 6000         # of an official page, a datasheet or one of your files
+MAX_EXTRA = 5              # pages besides Wikipedia: your files, official pages, papers
+PAPERS = 2                 # abstracts per academic source (OpenAlex, HAL)
+QUOTE_MIN = 25             # characters: a shorter "quote" proves nothing (research_planner's QUOTE_FOUND)
+ACADEMIC_DOMAINS = ("electronics", "physics_math", "math")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCES_DIR = os.path.join(BASE_DIR, "app", "assets", "sources")
+LIBRARY_DIR = os.path.join(BASE_DIR, "app", "instance", "research_library")
+FILE_TYPES = (".txt", ".md", ".html", ".htm", ".pdf")
+STOP = {"le", "la", "les", "un", "une", "des", "du", "de", "d", "l", "et", "en", "au", "aux", "a", "à", "sur", "dans",
+        "par", "pour", "the", "of", "and", "in", "on", "to"}
 HISTORY_TITLES = re.compile(r"histo|origine|découverte|chronolog|history|origin|discover|background|contexte",
                             re.IGNORECASE)
 
@@ -36,6 +70,29 @@ def _get(url, params=None):
     response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
     response.raise_for_status()
     return response
+
+
+def fold(text):
+    """Lowercase, no accents, one space: what two texts are compared on."""
+    text = re.sub(r"[’‘'`´ʼ]", " ", str(text or ""))           # before the accents go: ’ is not ASCII
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return " ".join(text.split())
+
+
+def words_of(text):
+    return [w for w in re.findall(r"[a-z0-9]+", fold(text)) if w not in STOP and len(w) > 1]
+
+
+def about(title, query):
+    """Whether a search hit is about the query (see the module's docstring): its title is the query, or holds every
+    word of it and more, with no other meaning in brackets."""
+    t, q = fold(title), fold(query)
+    if t == q:
+        return True
+    tw, qw = set(words_of(title)), set(words_of(query))
+    if not qw or not qw <= tw or tw == qw:
+        return False
+    return "(" not in title or "(" in query
 
 
 def search(query, lang="fr", limit=3):
@@ -52,6 +109,15 @@ def article(title, lang="fr"):
                  "titles": title, "format": "json", "redirects": 1}).json()
     page = next(iter(data.get("query", {}).get("pages", {}).values()), {})
     return page.get("extract") or "", page.get("fullurl") or f"https://{lang}.wikipedia.org/wiki/{title.replace(' ', '_')}"
+
+
+def english_title(title):
+    """The English Wikipedia's article on the same subject (the French article's interlanguage link), or None."""
+    data = _get("https://fr.wikipedia.org/w/api.php", {"action": "query", "prop": "langlinks", "lllang": "en",
+                                                       "titles": title, "format": "json", "redirects": 1}).json()
+    page = next(iter(data.get("query", {}).get("pages", {}).values()), {})
+    links = page.get("langlinks") or []
+    return links[0].get("*") if links else None
 
 
 def sections(text):
@@ -81,36 +147,258 @@ def condense(text, story=False, limit=MAX_CHARS):
     return "\n\n".join(out)
 
 
-def gather(topic, story=False, max_pages=MAX_PAGES):
-    """The live dossier on `topic`: {"queried_at", "queries", "pages": [{title, url, lang, text}], "error"}.
-    French articles first, then English (often richer on history)."""
-    dossier = {"queried_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "queries": [],
-               "pages": [], "error": None}
+def wikipedia_pages(topic, story, max_pages, dossier, seen):
+    """The French article on the topic and the hits about it, then the English article of the first one."""
     queries = [topic] + ([f"histoire {topic}"] if story else [])
-    seen = set()
+    first = None
+    for query in queries:
+        dossier["queries"].append(f"fr:{query}")
+        for title in search(query, "fr", limit=4):
+            if len(dossier["pages"]) >= max_pages or ("fr", title) in seen or not about(title, topic):
+                continue
+            seen.add(("fr", title))
+            text, url = article(title, "fr")
+            if len(text) > 300:
+                dossier["pages"].append({"title": title, "url": url, "lang": "fr", "kind": "wikipedia",
+                                         "text": condense(text, story)})
+                first = first or title
+    english = english_title(first) if first and len(dossier["pages"]) < max_pages else None
+    if english and ("en", english) not in seen:
+        dossier["queries"].append(f"en:{english} (interlanguage link of {first})")
+        seen.add(("en", english))
+        text, url = article(english, "en")
+        if len(text) > 300:
+            dossier["pages"].append({"title": english, "url": url, "lang": "en", "kind": "wikipedia",
+                                     "text": condense(text, story)})
+
+
+def library_get(url, days):
+    """A page read less than `days` days ago (app/instance/research_library/), or None."""
+    path = os.path.join(LIBRARY_DIR, hashlib.sha256(url.encode()).hexdigest()[:24] + ".json")
     try:
-        for lang in LANGS:
-            for query in queries:
-                dossier["queries"].append(f"{lang}:{query}")
-                for title in search(query, lang, limit=2):
-                    if len(dossier["pages"]) >= max_pages or (lang, title) in seen:
-                        continue
-                    seen.add((lang, title))
-                    text, url = article(title, lang)
-                    if len(text) > 300:
-                        dossier["pages"].append({"title": title, "url": url, "lang": lang,
-                                                 "text": condense(text, story)})
-            if len(dossier["pages"]) >= max_pages:
-                break
+        with open(path, encoding="utf-8") as f:
+            hit = json.load(f)
+        when = datetime.fromisoformat(hit["fetched_at"])
+    except (OSError, ValueError, KeyError):
+        return None
+    return hit if datetime.now(timezone.utc) - when < timedelta(days=days) else None
+
+
+def library_put(url, title, text):
+    os.makedirs(LIBRARY_DIR, exist_ok=True)
+    path = os.path.join(LIBRARY_DIR, hashlib.sha256(url.encode()).hexdigest()[:24] + ".json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"url": url, "title": title, "text": text,
+                   "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+ROBOTS = {}
+
+
+def robots_allowed(url):
+    """robots.txt of the page's site, read once a run; unreadable: allowed (as a browser would)."""
+    from urllib.robotparser import RobotFileParser
+    host = urlparse(url)
+    root = f"{host.scheme}://{host.netloc}"
+    if root not in ROBOTS:
+        parser = RobotFileParser()
+        try:
+            parser.parse(_get(root + "/robots.txt").text.splitlines())
+        except Exception:
+            parser.parse([])
+        ROBOTS[root] = parser
+    return ROBOTS[root].can_fetch(USER_AGENT, url)
+
+
+def html_text(page):
+    """The readable text of an HTML page: no scripts, styles, menus or footers."""
+    page = re.sub(r"(?is)<(script|style|nav|header|footer|noscript|svg)\b.*?</\1>", " ", page)
+    page = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", page)
+    text = html_lib.unescape(re.sub(r"<[^>]+>", " ", page))
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+
+
+def pdf_text(data, max_pages=12):
+    import io
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(data))
+    return "\n".join((page.extract_text() or "") for page in reader.pages[:max_pages])
+
+
+def read_page(url, days):
+    """(title, text) of an official page or a PDF, from the library when read lately; robots.txt respected."""
+    hit = library_get(url, days)
+    if hit:
+        return hit["title"], hit["text"]
+    if not robots_allowed(url):
+        raise PermissionError(f"robots.txt forbids {url}")
+    response = _get(url)
+    if "pdf" in response.headers.get("Content-Type", "") or url.lower().endswith(".pdf"):
+        text, title = pdf_text(response.content), os.path.basename(urlparse(url).path)
+    else:
+        found = re.search(r"(?is)<title>(.*?)</title>", response.text)
+        title = html_lib.unescape(found.group(1)).strip() if found else url
+        text = html_text(response.text)
+    library_put(url, title, text)
+    return title, text
+
+
+def seed_pages(topic, domain, config, dossier, notes):
+    """The official pages and datasheets of the domain whose keywords the topic names."""
+    wanted = set(words_of(topic))
+    seeds = ((config.get("seeds") or {}).get(domain) or [])
+    for seed in seeds:
+        keys = {w for k in seed.get("keywords", []) for w in words_of(k)}
+        if not keys & wanted or len([p for p in dossier["pages"] if p["kind"] != "wikipedia"]) >= MAX_EXTRA:
+            continue
+        try:
+            title, text = read_page(seed["url"], config.get("library_days", 30))
+        except Exception as exc:
+            notes.append(f"{seed['url']}: {type(exc).__name__}")
+            continue
+        dossier["queries"].append(f"official:{seed['url']}")
+        dossier["pages"].append({"title": title[:160], "url": seed["url"], "lang": "fr", "kind": seed.get("kind", "official"),
+                                 "text": text[:EXTRA_CHARS]})
+
+
+def openalex_abstract(index):
+    """OpenAlex gives an abstract as {word: [positions]}: the text back in order."""
+    words = sorted((pos, word) for word, places in (index or {}).items() for pos in places)
+    return " ".join(word for _, word in words)
+
+
+def paper_pages(topic, dossier, notes):
+    """Abstracts from OpenAlex and HAL (public APIs, no key): what the research literature says of the topic."""
+    found = []
+    try:
+        data = _get("https://api.openalex.org/works", {"search": topic, "filter": "has_abstract:true",
+                                                       "per-page": PAPERS, "select": "id,doi,title,abstract_inverted_index,publication_year"}).json()
+        dossier["queries"].append(f"openalex:{topic}")
+        for work in data.get("results") or []:
+            text = openalex_abstract(work.get("abstract_inverted_index"))
+            if work.get("title") and len(text) > 200:
+                found.append({"title": f"{work['title']} ({work.get('publication_year')})"[:200],
+                              "url": work.get("doi") or work.get("id"), "lang": "en", "kind": "paper", "text": text[:EXTRA_CHARS]})
+    except Exception as exc:
+        notes.append(f"OpenAlex: {type(exc).__name__}")
+    try:
+        data = _get("https://api.archives-ouvertes.fr/search/", {"q": topic, "rows": PAPERS, "wt": "json",
+                                                                 "fl": "title_s,abstract_s,uri_s,producedDateY_i"}).json()
+        dossier["queries"].append(f"hal:{topic}")
+        for doc in (data.get("response") or {}).get("docs") or []:
+            title = (doc.get("title_s") or [""])[0]
+            text = " ".join(doc.get("abstract_s") or [])
+            if title and len(text) > 200:
+                found.append({"title": f"{title} ({doc.get('producedDateY_i')})"[:200], "url": doc.get("uri_s"),
+                              "lang": "fr", "kind": "paper", "text": text[:EXTRA_CHARS]})
+    except Exception as exc:
+        notes.append(f"HAL: {type(exc).__name__}")
+    wanted = set(words_of(topic))
+    for page in found:                         # a paper whose title shares no word with the topic: not about it
+        if set(words_of(page["title"])) & wanted and len([p for p in dossier["pages"] if p["kind"] != "wikipedia"]) < MAX_EXTRA:
+            dossier["pages"].append(page)
+
+
+def user_pages(topic, domain, dossier, notes):
+    """Your files (app/assets/sources/ and app/assets/sources/<domain>/) that share a word with the topic."""
+    wanted = set(words_of(topic))
+    for folder in (SOURCES_DIR, os.path.join(SOURCES_DIR, domain or "")):
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path) or not name.lower().endswith(FILE_TYPES):
+                continue
+            try:
+                with open(path, "rb") as f:
+                    data = f.read(25_000_000)
+                text = (pdf_text(data) if name.lower().endswith(".pdf")
+                        else html_text(data.decode("utf-8", "replace")) if name.lower().endswith((".html", ".htm"))
+                        else data.decode("utf-8", "replace"))
+            except Exception as exc:
+                notes.append(f"{name}: {type(exc).__name__}")
+                continue
+            if set(words_of(name.replace("_", " "))) & wanted or set(words_of(text[:3000])) & wanted:
+                dossier["pages"].append({"title": name, "url": "file://" + url_quote(os.path.relpath(path, BASE_DIR)),
+                                         "lang": "fr", "kind": "yours", "text": text[:EXTRA_CHARS]})
+
+
+def gather(topic, story=False, max_pages=MAX_PAGES, domain=None, config=None, extras=True):
+    """The live dossier on `topic`: {"queried_at", "queries", "pages": [{title, url, lang, kind, text}], "notes",
+    "error"}: your files, Wikipedia (French, then its English article), and with `extras` the domain's official
+    pages and the papers (see the module's docstring). A source that fails is noted, the others go on."""
+    config = config or {}
+    dossier = {"queried_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "queries": [],
+               "pages": [], "notes": [], "error": None}
+    seen = set()
+    if extras:
+        user_pages(topic, domain, dossier, dossier["notes"])
+    try:
+        wikipedia_pages(topic, story, max_pages + len(dossier["pages"]), dossier, seen)
     except Exception as exc:                     # offline, DNS, HTTP error, bad JSON: said, never hidden
         dossier["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    if extras and not dossier["error"]:
+        seed_pages(topic, domain, config, dossier, dossier["notes"])
+        if domain in ACADEMIC_DOMAINS and config.get("papers", True):
+            paper_pages(topic, dossier, dossier["notes"])
     return dossier
 
 
 def dossier_text(dossier):
     """The dossier as the LLM reads it."""
-    return "\n\n".join(f"### SOURCE {i}: {p['title']} ({p['url']})\n{p['text']}"
+    return "\n\n".join(f"### SOURCE {i} [{p.get('kind', 'wikipedia')}]: {p['title']} ({p['url']})\n{p['text']}"
                        for i, p in enumerate(dossier.get("pages", []), 1))
+
+
+def same_url(a, b):
+    return unquote(str(a or "")).rstrip("/").lower() == unquote(str(b or "")).rstrip("/").lower()
+
+
+NUMBER = re.compile(r"\d+(?:[ \u202f\u00a0]\d{3})*(?:[.,]\d+)?")
+
+
+def numbers(text):
+    """The figures of a text, written one way ("0,2" and "0.2" alike, "10 000" as "10000")."""
+    out = set()
+    for n in NUMBER.findall(str(text)):
+        n = re.sub(r"[ \u202f\u00a0]", "", n).replace(",", ".")
+        out.add(n.rstrip("0").rstrip(".") if "." in n else n)
+    return out
+
+
+def fact_problem(fact, dossier):
+    """Why a fact is not proven by the dossier, or None (QUOTE_FOUND, NUMBER_IN_QUOTE)."""
+    quote = str(fact.get("quote") or "")
+    if len(fold(quote)) < QUOTE_MIN:
+        return f"no quote of {QUOTE_MIN} characters or more"
+    page = next((p for p in dossier.get("pages", []) if same_url(p["url"], fact.get("source"))), None)
+    if page is None:
+        return "its source is not one of the pages read"
+    if fold(quote) not in fold(page["text"]):
+        return "its quote is not in the page it cites"
+    missing = numbers(fact.get("fact")) - numbers(quote)
+    if missing:
+        return f"figures not in its quote: {', '.join(sorted(missing))}"
+    return None
+
+
+def verify_facts(research, dossier):
+    """Keep in research["facts"] only the facts their quote proves; the others go to "unsourced_facts" with why.
+    Returns (kept, dropped)."""
+    kept, dropped = [], []
+    for fact in research.get("facts") or []:
+        if not isinstance(fact, dict):
+            continue
+        problem = fact_problem(fact, dossier)
+        if problem:
+            dropped.append({**fact, "why_dropped": problem})
+        else:
+            kept.append(fact)
+    research["facts"] = kept
+    if dropped:
+        research["unsourced_facts"] = dropped
+    return len(kept), len(dropped)
 
 
 def check_url(url):
@@ -140,7 +428,9 @@ def verify_sources(sources, dossier, checker=None):
 def summary(dossier, sources):
     """What research.json keeps of the live research (no article text: the URLs are enough to check)."""
     return {"queried_at": dossier.get("queried_at"), "queries": dossier.get("queries", []),
-            "pages": [{"title": p["title"], "url": p["url"], "chars": len(p["text"])} for p in dossier.get("pages", [])],
+            "pages": [{"title": p["title"], "url": p["url"], "kind": p.get("kind", "wikipedia"), "chars": len(p["text"])}
+                      for p in dossier.get("pages", [])],
+            **({"notes": dossier["notes"]} if dossier.get("notes") else {}),
             "verified": sum(1 for s in sources if s.get("verified")),
             "unverified": [s["url"] for s in sources if not s.get("verified")],
             "error": dossier.get("error")}

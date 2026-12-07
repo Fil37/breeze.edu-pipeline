@@ -71,7 +71,7 @@ def case_ground():
     asked = []
     draft = {"concept": "L'hypothèse de Riemann", "facts": [{"fact": "inventé", "source": "https://memoire"}],
              "search_terms": ["Hypothèse de Riemann"], "novelty": {"verdict": "new"}}
-    gather = lambda query, story=False, max_pages=4: {"queried_at": "2026-12-05T00:00:00+00:00", "queries": [query],
+    gather = lambda query, story=False, max_pages=4, **kw: {"queried_at": "2026-12-05T00:00:00+00:00", "queries": [query],
                                                       "pages": [dict(PAGE)], "error": None}
     ask = lambda prompt: asked.append(prompt) or {"concept": "L'hypothèse de Riemann", "facts": [], "sources": [
         {"title": PAGE["title"], "url": PAGE["url"]}], "timeline": TIMELINE, "story_hook": "Un mémoire de 8 pages."}
@@ -111,7 +111,7 @@ def case_agent001_run():
                 setattr(agent001, k, v)
             agent001.provenance.check_inputs = lambda *a: "run"
             agent001.provenance.register_artifact = lambda *a: None
-            fake_gather = lambda query, story=False, max_pages=4: {"queried_at": "t", "queries": [query],
+            fake_gather = lambda query, story=False, max_pages=4, **kw: {"queried_at": "t", "queries": [query],
                                                                    "pages": [dict(PAGE)], "error": None}
             web_research.gather = fake_gather
             web_research.check_url = lambda url: True

@@ -5858,6 +5858,10 @@ function boardLead(pin) {
   const r = rectIn(b, b.shape.querySelector("svg")), k = (r.r - r.l) / b.data.breadboard.width;
   return {pt: [r.l + lead.x * k, r.t + lead.y * k], name: `${part.label} (${lead.name})`};
 }
+// A pin's name, in French, for the probes' caption (the ports of visual_brief_schema.COMPONENT_PORTS)
+const PIN_NAMES = {base: "base", collector: "collecteur", emitter: "émetteur", gate: "grille", drain: "drain",
+  source: "source", anode: "anode", cathode: "cathode", in: "entrée", out: "sortie", left: "gauche", right: "droite",
+  left_terminal: "borne gauche", right_terminal: "borne droite", top: "haut", bottom: "bas", gnd: "masse", vcc: "alimentation"};
 function buildProbes() {
   for (const e of Object.values(E)) {
     if ((e.data.type !== "VOLTMETER_PROBES" && e.data.type !== "OHMMETER") || !e.box) continue;
@@ -5867,7 +5871,7 @@ function buildProbes() {
     const measures = [];
     for (const m of e.measures) {
       const pins = {};
-      const names = {};
+      const names = {}, ports = {};
       for (const [which, key] of [["a", "target_pin_a"], ["b", "target_pin_b"]]) {
         const pin = String(m[key] ?? ""), dot = pin.lastIndexOf("."), id = pin.slice(0, dot), port = pin.slice(dot + 1);
         const lead = boardLead(pin);         // a lead of a part on a breadboard
@@ -5882,7 +5886,13 @@ function buildProbes() {
         const aop = {out: "sortie de l'AOP", in_minus: "entrée − de l'AOP", in_plus: "entrée + de l'AOP"};
         names[which] = E[id].data.type === "OPAMP" && aop[port] ? aop[port]
           : (E[id].data.label || id) + (sign ? (port === "positive" ? " (+)" : " (−)") : "");
+        ports[which] = {id, port};
       }
+      // Both probes on one component (the transistor video of 2026-12-05: « Rouge : T1 NPN saturé / Noire : T1 NPN
+      // saturé »): each named by the pin it touches, « T1 NPN (collecteur) », so the viewer sees what is measured.
+      if (ports.a && ports.b && ports.a.id === ports.b.id && ports.a.port !== ports.b.port)
+        for (const which of ["a", "b"]) if (!/\((?:\+|−)\)$/.test(names[which]))
+          names[which] = `${E[ports[which].id].data.label || ports[which].id} (${PIN_NAMES[ports[which].port] || ports[which].port.replace(/_/g, " ")})`;
       if (pins.a && pins.b) measures.push({at: m.at, pins, names, value: Number(m.value) || 0, unit: m.unit || "V",
                                            decimals: Number.isInteger(m.decimals) ? m.decimals : 2});
     }
@@ -6350,7 +6360,17 @@ function layoutConflicts() {
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j];
     const holds = (x, p) => p && p[0] >= x.r.l - 40 && p[0] <= x.r.r + 40 && p[1] >= x.r.t - 40 && p[1] <= x.r.b + 40;
-    if (holds(a, b.origin) || holds(b, a.origin)) continue;      // an arrow's label next to what it points at
+    if (holds(a, b.origin) || holds(b, a.origin)) {              // an arrow's label next to what it points at...
+      // ...but never over that thing's name (the transistor video of 2026-12-05: a badge hid « T1 NPN »)
+      const [badge, host] = holds(a, b.origin) ? [b, a] : [a, b];
+      const name = badge.badge && E[host.id] && E[host.id].box ? E[host.id].box.querySelector(".pop > .label") : null;
+      if (name && name.offsetWidth && name.textContent.trim()) {
+        const nr = rectIn(E[host.id], name);
+        if (Math.min(badge.r.r, nr.r) > Math.max(badge.r.l, nr.l) + 1 && Math.min(badge.r.b, nr.b) > Math.max(badge.r.t, nr.t) + 1)
+          found.push(`${badge.id} covers the name of ${host.id}`);
+      }
+      continue;
+    }
     if (a.rides === b.id || b.rides === a.id) continue;          // a passenger beside its host, on purpose (placePassengers)
     if (a.shown && b.shown && (a.shown[1] <= b.shown[0] || b.shown[1] <= a.shown[0])) continue;   // never on screen together
     const ra = a.plot && !b.plot ? a.plot : a.r, rb = b.plot && !a.plot ? b.plot : b.r;   // a graph's empty margins may hold anything

@@ -10,6 +10,11 @@ NOTES:  The orchestrator. Calls agent009 once (global), then for each enabled ch
         ("2026-10-30T16-19-05-electronics"), passed to the agents in the LBREEZE_RUN_ID environment
         variable, and a fresh app/instance/<channel>/manifest.json (run_id, channel, topic, started_at)
         that each agent fills in as it writes its files. Observation only: nothing is moved.
+        Render gate (skill visual_gate of agent005, once approved; 2026-12-07, the user after the transistor video: score 45, 8 conflicts, delivered): after
+        agent010, what the rendered page still shows wrong (app/render/quality.py render_problems: conflicts
+        measured on the real boxes, still scenes) sends the storyboard back to agent004 as blocking issues,
+        then agent005 and agent010 again, within the same max_revisions; still wrong after them: agent010 is
+        critical "visual gate" and nothing is delivered (no metadata, no publication request).
         QA revisions: after a reject, the agents redone (agent004, or agent003 + agent004) get the
         QA's feedback ({rejection_notes, blocking_issues, revision}) as JSON in the
         LBREEZE_QA_FEEDBACK environment variable, set for that redo only. A reject to agent004 whose
@@ -48,6 +53,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app.agent as helpers
 from app import costs
 from app import run_supervision
+from app.agent import skill_active
+from app.render.quality import render_problems
 from app.agent import (INSTANCE_DIR, REPORTS_PATH, ROWS_PATH, SCHEMAS_DIR, db_connect,
                        load_json, log_status, save_json, utc_now)
 from app.agent import agent001_conceptresearcher, agent002_curriculumsimplifier, agent003_scriptwriter
@@ -190,56 +197,85 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
 
     revisions, missing_rounds = 0, 0
     if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
-        qa_passed = False
-        while True:
-            if step("agent005"):
-                if statuses["agent005"] != "revision_needed":
-                    qa_passed = True
+        while True:                                  # the render gate's loop: QA, render, check what the page shows
+            qa_passed = False
+            while True:
+                if step("agent005"):
+                    if statuses["agent005"] != "revision_needed":
+                        qa_passed = True
+                        break
+                else:
                     break
-            else:
+                if revisions >= settings.get("max_revisions", 3):
+                    error = f"still rejected after {revisions} revisions"
+                    statuses["agent005"] = "critical"
+                    timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
+                    log_status(run_id, "agent005", "critical", error, channel_id)
+                    break
+                qa = load_json(os.path.join(INSTANCE_DIR, channel_id, "qa.json"))
+                limit = renderer_limitation(qa)
+                if qa.get("unsupported"):       # what the components cannot show: kept to enrich them (missing_components)
+                    missing_rounds += 1
+                    remember_missing(run_id, channel_id, revisions, qa["unsupported"])
+                    if not limit and missing_rounds >= UNSUPPORTED_ROUNDS and qa.get("reject_to") == "agent004":
+                        limit = f"the QA lists what cannot be drawn {missing_rounds} times: {'; '.join(map(str, qa['unsupported']))[:300]}"
+                if limit:      # agent004 cannot draw it: redoing it would only be rejected again
+                    error = f"Renderer limitation: {limit}"
+                    statuses["agent005"] = "critical"
+                    timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
+                    log_status(run_id, "agent005", "critical", error, channel_id)
+                    print(f"  {channel_id}: stopped, agent004 not redone: {error}")
+                    break
+                revisions += 1
+                reject_to = qa.get("reject_to") or "agent003"
+                # A new script needs a new storyboard too; a visual fix only needs agent004.
+                redo = ["agent003", "agent004"] if reject_to == "agent003" else ["agent004"]
+                # The QA's feedback goes to the agents redone, in LBREEZE_QA_FEEDBACK, for this redo only
+                # (agent004 never reads qa.json). Only for a reject_to qa.json names explicitly.
+                feedback = qa_feedback(qa, revisions) if qa.get("reject_to") in FEEDBACK_TARGETS else None
+                sent = (f"feedback transmis ({len(feedback['blocking_issues'])} blocking issues)" if feedback
+                        else "no feedback (no explicit reject_to)")
+                print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)}: {sent}")
+                log_status(run_id, "agent005", "revision_needed",
+                           f"revision {revisions} -> {reject_to}: {sent}: {qa.get('rejection_notes', '')}", channel_id)
+                if feedback:
+                    os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
+                try:
+                    redone = all(step(name) for name in redo)
+                finally:
+                    os.environ.pop(QA_FEEDBACK_ENV, None)
+                if not redone:
+                    break
+            if not qa_passed:
+                break
+            if not step(RENDERER):
+                break
+            problems = render_problems(load_json(os.path.join(INSTANCE_DIR, channel_id, "render_manifest.json")))
+            if not problems or not settings.get("visual_gate", True) or not skill_active("visual_gate"):
+                all(step(name) for name in delivery_steps[1:])
                 break
             if revisions >= settings.get("max_revisions", 3):
-                error = f"still rejected after {revisions} revisions"
-                statuses["agent005"] = "critical"
-                timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
-                log_status(run_id, "agent005", "critical", error, channel_id)
-                break
-            qa = load_json(os.path.join(INSTANCE_DIR, channel_id, "qa.json"))
-            limit = renderer_limitation(qa)
-            if qa.get("unsupported"):       # what the components cannot show: kept to enrich them (missing_components)
-                missing_rounds += 1
-                remember_missing(run_id, channel_id, revisions, qa["unsupported"])
-                if not limit and missing_rounds >= UNSUPPORTED_ROUNDS and qa.get("reject_to") == "agent004":
-                    limit = f"the QA lists what cannot be drawn {missing_rounds} times: {'; '.join(map(str, qa['unsupported']))[:300]}"
-            if limit:      # agent004 cannot draw it: redoing it would only be rejected again
-                error = f"Renderer limitation: {limit}"
-                statuses["agent005"] = "critical"
-                timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
-                log_status(run_id, "agent005", "critical", error, channel_id)
-                print(f"  {channel_id}: stopped, agent004 not redone: {error}")
+                error = f"visual gate: still {len(problems)} problems after {revisions} revisions: {'; '.join(problems)[:400]}"
+                statuses[RENDERER] = "critical"
+                timings.append({"agent": RENDERER, "status": "critical", "duration_sec": 0, "error": error})
+                log_status(run_id, RENDERER, "critical", error, channel_id)
+                print(f"  {channel_id}: not delivered, {error}")
                 break
             revisions += 1
-            reject_to = qa.get("reject_to") or "agent003"
-            # A new script needs a new storyboard too; a visual fix only needs agent004.
-            redo = ["agent003", "agent004"] if reject_to == "agent003" else ["agent004"]
-            # The QA's feedback goes to the agents redone, in LBREEZE_QA_FEEDBACK, for this redo only
-            # (agent004 never reads qa.json). Only for a reject_to qa.json names explicitly.
-            feedback = qa_feedback(qa, revisions) if qa.get("reject_to") in FEEDBACK_TARGETS else None
-            sent = (f"feedback transmis ({len(feedback['blocking_issues'])} blocking issues)" if feedback
-                    else "no feedback (no explicit reject_to)")
-            print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)}: {sent}")
-            log_status(run_id, "agent005", "revision_needed",
-                       f"revision {revisions} -> {reject_to}: {sent}: {qa.get('rejection_notes', '')}", channel_id)
-            if feedback:
-                os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
+            feedback = {"rejection_notes": "The rendered video still shows these problems: fix the layout of these scenes.",
+                        "blocking_issues": [{"scene_id": (re.match(r"scene (\S+):", p) or [None, None])[1], "text": f"layout: {p}",
+                                             "kind": "layout", "severity": "blocking"} for p in problems],
+                        "revision": revisions}
+            print(f"  {channel_id}: revision {revisions} -> agent004 (render gate): {len(problems)} problems on the rendered page")
+            log_status(run_id, RENDERER, "revision_needed", f"render gate, revision {revisions}: {'; '.join(problems)[:400]}",
+                       channel_id)
+            os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
             try:
-                redone = all(step(name) for name in redo)
+                redone = step("agent004")
             finally:
                 os.environ.pop(QA_FEEDBACK_ENV, None)
             if not redone:
                 break
-        if qa_passed:
-            all(step(name) for name in delivery_steps)
 
     duration = round(time.perf_counter() - start, 3)
     finished_at = utc_now()

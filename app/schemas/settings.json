@@ -18,6 +18,7 @@
   ],
   "dry_run": false,
   "qa_strict_mode": true,
+  "visual_gate": true,
   "burn_subtitles": true,
   "vertical": {"enabled": true},
   "tiktok": {
@@ -62,6 +63,20 @@
   "music_style": "ambient",
   "sound_effects": true,
   "max_revisions": 3,
+  "research": {
+    "note": "Sources de agent001 en plus de Wikipedia (app/web_research.py, 2026-12-07) : tes fichiers dans app/assets/sources/, ces pages officielles et fiches techniques choisies par mot-clé (vérifiées le 2026-12-07), et pour les sciences les résumés d'articles d'OpenAlex et de HAL. Une page lue est gardée library_days jours.",
+    "papers": true, "library_days": 30,
+    "seeds": {
+      "economics": [
+        {"keywords": ["impôt", "imposition", "barème", "tranche", "taux marginal", "revenu"], "url": "https://www.service-public.fr/particuliers/vosdroits/F1419", "kind": "official"},
+        {"keywords": ["impôt", "imposition", "calcul", "quotient familial", "décote"], "url": "https://www.service-public.fr/particuliers/vosdroits/F34328", "kind": "official"},
+        {"keywords": ["pib", "produit intérieur brut", "croissance"], "url": "https://www.insee.fr/fr/metadonnees/definition/c1365", "kind": "official"},
+        {"keywords": ["inflation", "prix", "consommation", "pouvoir d'achat"], "url": "https://www.insee.fr/fr/metadonnees/definition/c1557", "kind": "official"},
+        {"keywords": ["chômage", "chômeur", "emploi"], "url": "https://www.insee.fr/fr/metadonnees/definition/c1129", "kind": "official"}],
+      "electronics": [
+        {"keywords": ["transistor", "bipolaire", "npn", "2n2222", "commutation", "saturation"], "url": "https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf", "kind": "datasheet"},
+        {"keywords": ["transistor", "bc547", "bc546", "npn", "gain"], "url": "https://www.onsemi.com/pdf/datasheet/bc546-d.pdf", "kind": "datasheet"}]}
+  },
   "prices": {
     "currency": "USD",
     "note": "Prix à tenir à jour à la main (app/costs.py) : relevés de mémoire, à vérifier sur les pages de tarifs de DeepSeek et d'ElevenLabs.",

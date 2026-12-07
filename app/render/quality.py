@@ -7,7 +7,9 @@ nothing moving (still_sec). Over the video: the conflicts, the overloaded scenes
 templates and the transitions are (the roadmap found every scene of the maths, physics and economics videos on
 "circuit"), and a score out of 100 that starts at 100 and loses points for each of them.
 
-Observation only: nothing is blocked. The score is for comparing runs and templates (roadmap §11).
+The score is for comparing runs and templates (roadmap §11). render_problems() (2026-12-07, the user after the
+transistor video of 2026-12-05, score 45 and 8 conflicts, delivered anyway) lists what the orchestrator sends back
+to agent004 after a render: the conflicts agent010 measured on the real page, and the still scenes.
 """
 
 OVERLOADED = 7          # entities in one scene: more is hard to read (agent004's MAX_ENTITIES is 8, the hard cap)
@@ -58,3 +60,19 @@ def visual_quality(storyboard, scenes):
             "templates": {t: templates.count(t) for t in sorted(set(templates))},
             "transitions": {t: transitions.count(t) for t in sorted(set(transitions))},
             "penalties": {k: v for k, v in penalties.items() if v}}
+
+
+def render_problems(manifest):
+    """What the rendered video still shows wrong, one line per problem (scene by scene): the conflicts agent010
+    measured on the real boxes (overlaps, frame edges, wires) and the scenes with nothing new for more than STILL_SEC.
+    [] when there is nothing to send back."""
+    found = []
+    for entry in (manifest or {}).get("scenes") or []:
+        for conflict in entry.get("layout_conflicts") or []:
+            found.append(f"scene {entry.get('scene_id')}: {conflict} (measured on the rendered page)")
+    quality = (manifest or {}).get("visual_quality") or {}
+    for row in quality.get("scenes") or []:
+        if row.get("scene_id") in (quality.get("still") or []):
+            found.append(f"scene {row['scene_id']}: nothing new on screen for {row['still_sec']:.1f} s in the video "
+                         f"(more than {STILL_SEC:g} s)")
+    return found

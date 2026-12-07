@@ -40,7 +40,7 @@ from datetime import date
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
 from app.agent import (INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
-                       load_json, parse_llm_json, run_standalone, save_json)
+                       load_json, parse_llm_json, run_standalone, save_json, skill_active)
 from app import provenance
 from app import web_research
 
@@ -52,6 +52,17 @@ SKILLS = [
      "summary": "LLM proposal checked for novelty against breeze.db (key words, then the LLM)."},
     {"skill_id": "curriculum_episode", "version": "1.0", "objective": "Take the next episode of a channel's programme",
      "summary": "No LLM: the first episode not made yet in app/schemas/german_curriculum.json, reviews left out."},
+    {"skill_id": "wider_sources", "version": "1.0",
+     "objective": "Read more than Wikipedia: your files, official pages and datasheets of the domain, research papers",
+     "summary": "app/web_research.py: files in app/assets/sources/ (or its <domain>/ folder), the pages and datasheets "
+                "of settings.json research.seeds chosen by keyword (robots.txt respected), abstracts from OpenAlex "
+                "and HAL for the sciences; pages kept 30 days in app/instance/research_library/. "
+                "Seen in research.json live_research.pages (kind)."},
+    {"skill_id": "quote_check", "version": "1.0",
+     "objective": "Keep a fact only if the sentence it comes from is really in the page it cites",
+     "summary": "From research_planner (QUOTE_FOUND, NUMBER_IN_QUOTE): each fact carries its quote, 25 characters or "
+                "more, found in its page, with every figure of the fact in it; the others go to unsourced_facts "
+                "and are never said. Seen in research.json live_research.facts_kept / facts_dropped."},
 ]
 EMPTY_ANALYTICS = {"top_topics": [], "saturated_topics": [], "by_channel": {}}
 TOPIC_ENV = "LBREEZE_TOPIC"      # an imposed topic (set by --topic), for reproducible runs
@@ -82,7 +93,11 @@ LIVE SOURCES (fetched from the web at {queried_at}):
 {dossier}
 Rewrite the research so that EVERY fact comes from the live sources above: keep a fact of the draft only if a
 live source says it (correct its figures to the source's), drop any fact the sources do not support, add the
-facts a viewer needs that the sources give. Each fact's "source" is the URL of the live source it comes from.
+facts a viewer needs that the sources give. Each fact is {{"fact": "...", "source": "<the URL of the live source
+it comes from, exactly as given>", "quote": "<the sentence of that source that says it, copied word for word, 25
+characters or more>"}}: a program checks that the quote is in that source and that every figure of the fact is in
+the quote; a fact that fails is dropped and never said. Prefer an official page [official], a datasheet
+[datasheet] or one of the user's files [yours] for a figure, a rule or a threshold, a paper [paper] for a result.
 "sources": the live sources you used (title and URL as given). Keep "concept", "misconceptions", "analogies",
 "difficulty_assessment" and "why_now" (correct them if a source contradicts them).
 {story}
@@ -285,7 +300,7 @@ def story_mode():
     return os.environ.get(STORY_ENV, "").strip() in ("1", "true", "yes")
 
 
-def ground(research, topic, story, gather=None, ask=None):
+def ground(research, topic, story, gather=None, ask=None, domain=None, config=None):
     """The research rewritten from live sources: (research, live_research summary). The dossier is searched
     with the LLM's search_terms (Wikipedia titles), else the topic, else the concept. No page found (offline,
     nothing on Wikipedia): the draft is kept as it is, and the summary says why."""
@@ -293,9 +308,10 @@ def ground(research, topic, story, gather=None, ask=None):
     ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
     terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:2]
     query = terms[0] if terms else (topic or str(research.get("concept") or ""))
-    dossier = gather(query, story=story)
+    wider = skill_active("wider_sources")
+    dossier = gather(query, story=story, domain=domain, config=config, extras=wider)
     if len(terms) > 1 and not dossier.get("error"):
-        extra = gather(terms[1], story=story, max_pages=2)
+        extra = gather(terms[1], story=story, max_pages=2, domain=domain, config=config, extras=False)
         known = {p["url"] for p in dossier["pages"]}
         dossier["pages"] += [p for p in extra.get("pages", []) if p["url"] not in known]
         dossier["queries"] += extra.get("queries", [])
@@ -386,7 +402,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     # Live research: the facts and sources rewritten from the pages read now (app/web_research.py).
     story = story_mode()
     try:
-        research, dossier = ground(research, topic, story)
+        research, dossier = ground(research, topic, story, domain=route.get("domain"), config=settings.get("research"))
     except (RuntimeError, ValueError) as exc:          # the rewrite failed: the draft is kept, and said
         dossier = {"queried_at": None, "queries": [], "pages": [], "error": f"rewrite failed: {str(exc)[:200]}"}
     print(f"--- {AGENT}: live research: {len(dossier.get('pages', []))} page(s) read"
@@ -413,19 +429,26 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         {"title": s.get("title", ""), "url": s["url"], "accessed": today}
         for s in research.get("sources", []) if str(s.get("url", "")).startswith(("http://", "https://"))
     ]
+    kept, dropped = (web_research.verify_facts(research, dossier) if skill_active("quote_check")   # QUOTE_FOUND,
+                     else (len(research.get("facts") or []), 0))                                      # NUMBER_IN_QUOTE
+    if dropped:
+        print(f"--- {AGENT}: {dropped} fact(s) dropped, their quote not found in the page they cite "
+              f"(research.json unsourced_facts)", file=sys.stderr, flush=True)
     web_research.verify_sources(research["sources"], dossier)
-    research["live_research"] = web_research.summary(dossier, research["sources"])
+    research["live_research"] = {**web_research.summary(dossier, research["sources"]),
+                                 "facts_kept": kept, "facts_dropped": dropped}
     save_json(output_path, research)
     provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
 
     live = research["live_research"]
     timeline_ok = not story or len(research.get("timeline") or []) >= 3
     status = ("healthy" if live["verified"] >= 2 and not live["error"] and check["verdict"] == "new" and timeline_ok
-              else "not_healthy")
+              and (kept >= 3 or not dropped) else "not_healthy")   # most facts unproven: said
     return finish(channel_id, AGENT, "research", status, output_path,
                   data={"concept": research.get("concept"), "source_count": len(research["sources"]),
                         "live_pages": len(live["pages"]), "verified_sources": live["verified"],
-                        "unverified_sources": live["unverified"], **({"live_error": live["error"]} if live["error"] else {}),
+                        "unverified_sources": live["unverified"], "facts_kept": kept, "facts_dropped": dropped,
+                        **({"live_error": live["error"]} if live["error"] else {}),
                         **({"story": True, "timeline_steps": len(research.get("timeline") or [])} if story else {}),
                         "novelty": {k: check[k] for k in ("verdict", "attempts", "checked_against")},
                         **({"imposed_topic": topic} if topic else {})})

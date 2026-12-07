@@ -279,6 +279,17 @@ def find_route(routes, channel_id):
     return next((r for r in routes if r.get("channel_id") == channel_id), None)
 
 
+def skill_active(skill_id, db_path=None):
+    """Whether the user has made this skill active on the Supervision page (breeze.db, read only). A new
+    capability works only once approved there (the user's rule: a skill stays "proposed" until then)."""
+    import sqlite3
+    try:
+        with sqlite3.connect(f"file:{db_path or DB_PATH}?mode=ro", uri=True) as conn:
+            return conn.execute("SELECT 1 FROM skills WHERE skill_id=? AND status='active'", (skill_id,)).fetchone() is not None
+    except sqlite3.Error:
+        return False
+
+
 def finish(channel_id, agent, stage, status, output_path, data=None, error=None):
     """Append this agent's row to rows.json and build the contract return dict."""
     data = dict(data or {})

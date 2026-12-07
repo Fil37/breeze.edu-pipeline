@@ -17,6 +17,7 @@ tiktok-uploader==1.2.0  # TikTok (app/tiktok.py): only its upload-form functions
 
 # Publishing and analytics (agents 008, 009)
 requests
+pypdf>=4            # agent001: the PDF datasheets and your PDF sources (app/web_research.py)
 
 # Dashboard (web/)
 flask

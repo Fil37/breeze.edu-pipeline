@@ -20,6 +20,14 @@ NOTES:  Pedagogical and scientific QA judge, in two layers, applied in this orde
           3. Spatial arbiter (app/layout_solver.py, solve_layout): zones, orphan arrows, formula
              bands, title zone and box collisions, on boxes estimated in 1920 x 1080 pixels. What
              it cannot resolve is listed in qa.json under "layout_conflicts".
+          4. Visual gate (skill visual_gate, once approved; 2026-12-07, the user after the transistor video of 2026-12-05: overlaps, a circuit across
+             both panels of a comparison, empty screens, meters contradicting the voice): what the layout still has
+             in conflict, a comparison or focus page that does not fit its template (agent004's empty_panels), and a
+             scene with nothing new on screen for more than quality.STILL_SEC are BLOCKING issues (kind "layout"):
+             in strict mode the storyboard goes back to agent004 with them, instead of being rendered anyway.
+             Two more circuit rules: a transistor conducts exactly while its collector current flows (its mode
+             set with that current, never before), and a voltmeter's measure starts MEASURE_LEAD_SEC before the
+             words it goes with, so its screen shows the value when the voice says it.
         The corrected storyboard is re-validated against the schema before it is saved.
         The ONLY agent that may return "revision_needed": scores are /10; with qa_strict_mode all
         three must be >= 7 to pass (without it the verdict is always "pass"). Visual problems are
@@ -42,9 +50,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from pydantic import ValidationError
 
-from app.agent import channel_dir, finish, find_route, llm_call, load_json, parse_llm_json, run_standalone, save_json
+from app.agent import (channel_dir, finish, find_route, llm_call, load_json, parse_llm_json, run_standalone, save_json,
+                       skill_active)
 from app import provenance
 from app.layout_solver import solve_layout
+from app.render.quality import STILL_SEC, scene_metrics
 from app.models.visual_brief_schema import (COMPONENT_PORTS, ComponentType, SceneVisualBrief, direction_problem, measure_problem,
                                         emphasis_problem, move_problem)
 
@@ -54,10 +64,19 @@ AGENT = "agent005"
 SKILLS = [
     {"skill_id": "education_qa", "version": "1.0", "objective": "Review accuracy, simplicity and clarity of the video",
      "summary": "Pass, or reject to agent003/agent004 with blocking issues; domain rules per channel."},
+    {"skill_id": "visual_gate", "version": "1.0",
+     "objective": "Send back to agent004 a storyboard, or a rendered video, that still shows visual defects",
+     "summary": "Blocking issues (kind layout): layout conflicts left by the solver, a comparison or focus page that "
+                "does not fit (a circuit across both panels), a scene with nothing new for more than 8 s; after the "
+                "render, the conflicts agent010 measured on the page (agent000). Still there after max_revisions: "
+                "nothing delivered. Setting visual_gate. Seen in qa.json issues and the run's revisions."},
 ]
 PASS_SCORE = 7             # a score at this level passes, with a warning; below it fails
 SWITCH_LEAD_SEC = 0.6      # an inserted "close the switch" comes this long before the flow
 LAMP_DELAY_SEC = 0.5       # a lamp lights up this long after current starts through it
+MEASURE_LEAD_SEC = 1.6     # agent010's probes reach their pins and the screen rolls to the value in about this long
+CONDUCTING = ("saturated", "active")
+VISUAL_GATE_SKILL = "visual_gate"
 
 # Domain rules from the brief; the channel's domain picks which ones the LLM applies.
 DOMAIN_RULES = {
@@ -553,6 +572,47 @@ def light_lamps_only_with_current(brief, where, corrections):
             action["at"] = new_at
 
 
+def transistors_follow_collector_current(brief, where, corrections):
+    """A BJT shown conducting with no collector current yet (the transistor video of 2026-12-05: "saturé" with
+    I_C = 0,00 A for 1.5 s) is set conducting when that current starts; one left conducting after it stops
+    is blocked then. Its collector current = the largest flow through it (the base's is the small one)."""
+    types = {e["id"]: e["type"] for e in brief["entities"]}
+    for bjt in [i for i, t in types.items() if t == "BJT"]:
+        flows = [a for a in brief["actions"] if a.get("action") == "start_flow" and bjt in (a.get("path") or [])]
+        if not flows:
+            continue
+        big = max(float(a.get("current") or 0) for a in flows)
+        collector = sorted((a for a in flows if float(a.get("current") or 0) == big), key=lambda a: a["at"])
+        for action in brief["actions"]:
+            state = action.get("state")
+            if action.get("action") != "set_state" or action.get("target") != bjt or not isinstance(state, dict) \
+                    or state.get("mode") not in CONDUCTING:
+                continue
+            nxt = next((f for f in collector if f["at"] >= action["at"] - 0.05), None)
+            running = any(f["at"] <= action["at"] and not any(
+                a.get("action") == "stop_flow" and a.get("path") == f.get("path") and f["at"] < a["at"] <= action["at"]
+                for a in brief["actions"]) for f in collector)
+            if not running and nxt is not None and nxt["at"] - action["at"] > 0.3:
+                corrections.append(f"{where}: {bjt} now conducts at {nxt['at']}s, with its collector current "
+                                   f"(was {action['at']}s)")
+                action["at"] = nxt["at"]
+
+
+def measures_lead_their_words(brief, where, corrections):
+    """A voltmeter's "measure" starts MEASURE_LEAD_SEC before its words (the transistor video of 2026-12-05:
+    « n'est pas nulle » said over 0,00 V), never before the current it measures starts."""
+    flows = [a["at"] for a in brief["actions"] if a.get("action") == "start_flow"]
+    for action in brief["actions"]:
+        if action.get("action") != "measure" or action.get("at", 0) < MEASURE_LEAD_SEC / 2:
+            continue
+        floor = max([f + 0.1 for f in flows if f <= action["at"]], default=0.0)
+        new_at = round(max(floor, action["at"] - MEASURE_LEAD_SEC), 2)
+        if new_at < action["at"] - 0.05:
+            corrections.append(f"{where}: {action.get('target')} measures from {new_at}s, so its screen shows the "
+                               f"value when it is said (was {action['at']}s)")
+            action["at"] = new_at
+
+
 def fix_circuits(brief, corrections):
     where = f"scene {brief['scene_id']}"
     put_ammeters_in_series(brief, where, corrections)
@@ -562,7 +622,32 @@ def fix_circuits(brief, corrections):
     close_switches_before_flows(brief, where, corrections)
     stop_flows_when_switch_opens(brief, where, corrections)
     light_lamps_only_with_current(brief, where, corrections)
+    transistors_follow_collector_current(brief, where, corrections)
+    measures_lead_their_words(brief, where, corrections)
     brief["actions"].sort(key=lambda a: a.get("at", 0))
+
+
+def visual_gate(briefs, templates, durations):
+    """The blocking visual problems of the corrected storyboard (see the module's docstring, 4.): a template
+    that does not fit (agent004's empty_panels) and scenes with nothing new for more than STILL_SEC."""
+    from app.agent.agent004_visualbriefgenerator import empty_panels
+    from app.models.visual_brief_schema import SceneVisualBrief as Brief
+    valid = {}
+    for scene_id, brief in briefs.items():
+        try:
+            valid[scene_id] = Brief.model_validate(brief)
+        except ValueError:                     # the schema check of run() reports it
+            pass
+    found = list(empty_panels(valid, templates))
+    for scene_id, brief in briefs.items():
+        seconds = durations.get(scene_id)
+        if not seconds:
+            continue
+        still = scene_metrics(brief, {"scene_id": scene_id, "duration_sec": seconds})["still_sec"]
+        if still > STILL_SEC:
+            found.append(f"scene {scene_id}: nothing new on screen for {still:.1f} s (more than {STILL_SEC:g} s): "
+                         f"show each step as the voice says it")
+    return found
 
 
 # ---------------------------------------------------------------- issue severity (observation mode)
@@ -689,6 +774,13 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         fix_circuits(brief, corrections)
         layout_conflicts += solve_layout(brief, corrections, templates.get(scene_id, "circuit"))
     issues = issue_severities(answer.get("issues"), applied, corrections[from_patches:], briefs)
+    if settings.get("visual_gate", True) and skill_active(VISUAL_GATE_SKILL):
+        durations = {str(sc.get("scene_id")): float(sc.get("duration_sec") or sc.get("duration_seconds") or 0)
+                     for sc in script.get("scenes") or []}
+        for text in layout_conflicts + visual_gate(briefs, templates, durations):
+            found = SCENE_IN_TEXT.search(text)
+            issues.append({"scene_id": found.group(1) if found else None, "text": f"layout: {text}", "kind": "layout",
+                           "severity": "blocking", "fixed_by": []})
     try:
         for scene in storyboard["scenes"]:
             corrected = briefs[str(scene["visual_brief"]["scene_id"])]
@@ -707,7 +799,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     # Only a script the LLM calls wrong goes back to agent003; any other reject redoes the visuals. A reject for
     # blocking issues only: to agent003 when one of them is about what is said (the narration, the script).
     reject_to = "agent003" if answer.get("reject_to") == "agent003" else "agent004"
-    if all_pass and blocking and any(SAID_WORDS.search(i["text"]) and not SHOWN_WORDS.search(i["text"]) for i in blocking):
+    if all_pass and blocking and any(SAID_WORDS.search(i["text"]) and not SHOWN_WORDS.search(i["text"])
+                                     for i in blocking if i["kind"] != "layout"):    # a layout issue is agent004's
         reject_to = "agent003"
     unsupported = [str(u) for u in answer.get("unsupported") or []]
     qa = {

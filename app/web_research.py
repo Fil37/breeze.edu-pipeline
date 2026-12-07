@@ -16,6 +16,8 @@ Before 2026-12-05 agent001 only asked the LLM for "facts" and "sources": both ca
                     - official pages and datasheets of the channel's domain, chosen by keyword (settings.json
                       "research"."seeds": service-public.fr's tax tables, INSEE's definitions, onsemi's transistor
                       datasheets), robots.txt respected;
+                    - the German channel: gather_episode(episode), Lingolia's grammar pages and the DWDS and
+                      French Wiktionary entries of the episode's German words;
                     - for the sciences, the abstracts of papers on OpenAlex and HAL (public APIs, no key).
                     A page or file read is kept in app/instance/research_library/ and reused for "library_days".
   2. the LLM writes research.json from that dossier only (agent001 puts it in its prompt), each fact with the exact
@@ -244,22 +246,117 @@ def read_page(url, days):
     return title, text
 
 
-def seed_pages(topic, domain, config, dossier, notes):
-    """The official pages and datasheets of the domain whose keywords the topic names."""
-    wanted = set(words_of(topic))
-    seeds = ((config.get("seeds") or {}).get(domain) or [])
+def keyword_in(keyword, text):
+    """Whether a keyword (one word or several) is in a text as whole words, accents and case aside."""
+    return re.search(r"(?<![a-z0-9])" + re.escape(fold(keyword)) + r"(?![a-z0-9])", fold(text)) is not None
+
+
+def chosen_seeds(topic, seeds, best=None):
+    """The seeds whose keywords the topic names, the best first (the longest keywords matched: « prépositions de
+    lieu » says more than « in »); at most `best` of them."""
+    scored = []
     for seed in seeds:
-        keys = {w for k in seed.get("keywords", []) for w in words_of(k)}
-        if not keys & wanted or len([p for p in dossier["pages"] if p["kind"] != "wikipedia"]) >= MAX_EXTRA:
-            continue
+        score = sum(len(fold(k)) for k in seed.get("keywords", []) if keyword_in(k, topic))
+        if score:
+            scored.append((score, seed))
+    scored.sort(key=lambda pair: -pair[0])
+    return [seed for _, seed in scored][:best]
+
+
+def seed_pages(topic, domain, config, dossier, notes, best=None, cap=MAX_EXTRA):
+    """The official pages and datasheets of the domain whose keywords the topic names."""
+    seeds = ((config.get("seeds") or {}).get(domain) or [])
+    for seed in chosen_seeds(topic, seeds, best):
+        if len([p for p in dossier["pages"] if p["kind"] != "wikipedia"]) >= cap:
+            break
         try:
             title, text = read_page(seed["url"], config.get("library_days", 30))
         except Exception as exc:
             notes.append(f"{seed['url']}: {type(exc).__name__}")
             continue
-        dossier["queries"].append(f"official:{seed['url']}")
-        dossier["pages"].append({"title": title[:160], "url": seed["url"], "lang": "fr", "kind": seed.get("kind", "official"),
-                                 "text": text[:EXTRA_CHARS]})
+        dossier["queries"].append(f"{seed.get('kind', 'official')}:{seed['url']}")
+        dossier["pages"].append({"title": title[:160], "url": seed["url"], "lang": seed.get("lang", "fr"),
+                                 "kind": seed.get("kind", "official"),
+                                 "text": text[:EXTRA_CHARS * (2 if seed.get("kind") == "grammar" else 1)]})   # a whole lesson
+
+
+# The German channel (2026-12-07, the user: « trouve des sources et vérifie »): its episodes come from
+# german_curriculum.json, not from an LLM's draft. Their sources: the grammar pages of settings.json
+# research.seeds.language (Lingolia's French explanations of German grammar), and for the German words of the
+# topic their entries in DWDS (the Berlin academy's dictionary: meaning, grammar, examples) and in the French
+# Wiktionary (the meaning in French: what a false friend needs).
+GERMAN_WORD = re.compile(r"[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß-]{2,}")
+WORDS_PER_EPISODE = 2
+
+
+def german_words(episode):
+    """The German words a vocabulary episode is about (variant "vocab": a false friend, a verb and its preposition,
+    a pair often confused): those of the topic that its German examples also use (the same first 4 letters:
+    « kennen » and « Ich kenne »), the quoted ones first, one per stem. At most WORDS_PER_EPISODE. A grammar episode
+    has none: Lingolia's pages explain its rule."""
+    if episode.get("variant") != "vocab":
+        return []
+    examples = " ".join(str(episode.get(k) or "") for k in ("wrong_example", "right_example"))
+    starts = {w.lower()[:4] for w in GERMAN_WORD.findall(examples) if len(w) >= 4}
+    topic = str(episode.get("topic") or "")
+    quoted = [q for q in re.findall(r"«\s*([^»]+?)\s*»", topic) if GERMAN_WORD.fullmatch(q)]
+    found, stems = [], set()
+    for word in quoted + GERMAN_WORD.findall(topic):
+        stem = word.lower()[:4]
+        if stem in starts and stem not in stems:
+            found.append(word)
+            stems.add(stem)
+    return found[:WORDS_PER_EPISODE]
+
+
+def dwds_page(word, days):
+    """(title, url, text) of the word's DWDS entry, or None when DWDS has none (its page is then a search)."""
+    url = "https://www.dwds.de/wb/" + url_quote(word)
+    title, text = read_page(url, days)
+    if title.startswith("Suche nach"):
+        return None
+    start = text.find("Bedeutung", text.find("Grammatik"))
+    return title, url, text[max(0, start):] if start > 0 else text
+
+
+def wiktionary_page(word):
+    """(title, url, text) of the German part of the word's French Wiktionary entry, or None."""
+    data = _get("https://fr.wiktionary.org/w/api.php", {"action": "query", "prop": "extracts", "explaintext": 1,
+                                                         "titles": word, "format": "json", "redirects": 1}).json()
+    page = next(iter(data.get("query", {}).get("pages", {}).values()), {})
+    text = page.get("extract") or ""
+    start = text.find("== Allemand ==")
+    if start < 0:
+        return None
+    end = re.search(r"\n== (?!Allemand)[^=]+ ==", text[start + 5:])
+    title = page.get("title") or word
+    return (f"{title} (Wiktionnaire)", f"https://fr.wiktionary.org/wiki/{url_quote(title)}",
+            text[start:start + 5 + end.start()] if end else text[start:])
+
+
+def gather_episode(episode, config=None):
+    """The live dossier of a German episode (see above): {"queried_at", "queries", "pages", "notes", "error"}."""
+    config = config or {}
+    days = config.get("library_days", 30)
+    dossier = {"queried_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "queries": [],
+               "pages": [], "notes": [], "error": None}
+    topic = str(episode.get("topic") or "")
+    user_pages(topic, "language", dossier, dossier["notes"])
+    seed_pages(topic, "language", config, dossier, dossier["notes"], best=2, cap=8)
+    for word in german_words(episode):
+        for name, fetch in (("dwds", lambda w: dwds_page(w, days)), ("wiktionary", wiktionary_page)):
+            dossier["queries"].append(f"{name}:{word}")
+            try:
+                found = fetch(word)
+            except Exception as exc:
+                dossier["notes"].append(f"{name} {word}: {type(exc).__name__}")
+                continue
+            if found and len(found[2]) > 150:
+                dossier["pages"].append({"title": found[0][:160], "url": found[1], "lang": "de" if name == "dwds" else "fr",
+                                         "kind": "dictionary", "text": found[2][:EXTRA_CHARS]})
+    if not dossier["pages"]:
+        dossier["error"] = "no source found for this episode" + (f" ({'; '.join(dossier['notes'])[:200]})" if dossier["notes"] else "")
+    return dossier
 
 
 def openalex_abstract(index):

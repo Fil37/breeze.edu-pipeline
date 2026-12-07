@@ -11,6 +11,8 @@ que Wikipedia ?"). Offline: the web, the LLM and the agents are stubbed; app/ins
   5. agent010: a badge over a component's name is a conflict; probes on one component named by their pin
   6. web_research: only the pages about the topic, the English article by its interlanguage link, official pages,
      papers, your files, robots.txt, the library; a fact kept only when its quote is in the page it cites
+  7. the German channel: Lingolia's grammar page chosen by its keywords, DWDS and the French Wiktionary for the
+     German words of a vocabulary episode (no DWDS entry: skipped), agent001 asks for the facts from them
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_render_gate.py
@@ -29,6 +31,7 @@ sys.path.insert(0, ROOT)
 import app.agent as helpers                                       # noqa: E402
 from app import provenance, web_research                          # noqa: E402
 from app.agent import agent000_breeze as orchestrator             # noqa: E402
+from app.agent import agent001_conceptresearcher as agent001      # noqa: E402
 from app.agent import agent005_educationqa as agent005            # noqa: E402
 from app.agent import agent010_html_renderer as agent010          # noqa: E402
 from app.render import quality                                    # noqa: E402
@@ -292,6 +295,83 @@ def case_research():
     return report("6. web_research: pages about the topic, more sources, quotes checked", problems, notes)
 
 
+def german_get(url, params=None):
+    params = params or {}
+    if url.endswith("/robots.txt"):
+        return FakeResponse(text="User-agent: *\nDisallow: /r\n")
+    if "lingolia" in url:
+        return FakeResponse(text="<html><title>Les prépositions</title><body><p>" + "Explication. " * 30
+                                 + "</p></body></html>")
+    if "dwds.de/wb/bekommen" in url:
+        return FakeResponse(text="<html><title>bekommen – Bedeutung | DWDS</title><body>Grammatik Verb. Bedeutung "
+                                 "etw. erhalten, in den Besitz von etw. gelangen. " + "Beispiel. " * 20 + "</body></html>")
+    if "dwds.de/wb/" in url:
+        return FakeResponse(text="<html><title>Suche nach »x« | DWDS</title><body>rien</body></html>")
+    if "wiktionary" in url:
+        return FakeResponse({"query": {"pages": {"1": {"title": params.get("titles"), "extract":
+                             "== Allemand ==\n=== Verbe ===\nbekommen : Recevoir. " + "Exemple. " * 20 + "\n== Néerlandais ==\nautre"}}}})
+    raise AssertionError(f"unexpected URL {url}")
+
+
+def case_german():
+    problems, notes = [], []
+    seeds = [{"keywords": ["prépositions", "warten auf"], "url": "https://deutsch.lingolia.com/fr/grammaire/les-prepositions", "kind": "grammar"},
+             {"keywords": ["Perfekt"], "url": "https://deutsch.lingolia.com/fr/grammaire/les-temps/parfait", "kind": "grammar"},
+             {"keywords": ["in"], "url": "https://deutsch.lingolia.com/fr/x", "kind": "grammar"}]
+    if [x["url"][-16:] for x in web_research.chosen_seeds("Verbes à préposition fixe : warten auf + Akkusatif", seeds)] \
+            != ["les-prepositions"]:
+        problems.append("the wrong grammar page chosen")
+    episode = {"id": "a1_16", "variant": "vocab", "topic": "Faux-ami A1 : « bekommen » signifie recevoir, jamais devenir",
+               "wrong_example": "Ich möchte Arzt bekommen.", "right_example": "Ich möchte Arzt werden."}
+    if web_research.german_words(episode) != ["bekommen"]:
+        problems.append(f"german words: {web_research.german_words(episode)}")
+    if web_research.german_words({**episode, "variant": "syntax"}):
+        problems.append("a grammar episode looked up in the dictionaries")
+    saved = web_research._get, web_research.LIBRARY_DIR, web_research.SOURCES_DIR, dict(web_research.ROBOTS)
+    with tempfile.TemporaryDirectory() as root:
+        web_research._get, web_research.LIBRARY_DIR = german_get, os.path.join(root, "library")
+        web_research.SOURCES_DIR = os.path.join(root, "none")
+        web_research.ROBOTS.clear()
+        try:
+            config = {"seeds": {"language": seeds}}
+            dossier = web_research.gather_episode({**episode, "topic": episode["topic"] + " (prépositions)",
+                                                   "wrong_example": "Ich möchte Arzt bekommen, werden."}, config)
+            notes.append(f"pages: {[(p['kind'], p['title']) for p in dossier['pages']]}")
+            kinds = [p["kind"] for p in dossier["pages"]]
+            if kinds.count("grammar") != 1 or kinds.count("dictionary") != 2:
+                problems.append(f"pages {kinds}")
+            wikt = next((p for p in dossier["pages"] if "wiktionary" in p["url"]), {"text": ""})
+            if "Néerlandais" in wikt["text"] or "Recevoir" not in wikt["text"]:
+                problems.append("the Wiktionary entry is not its German part")
+            dwds = next((p for p in dossier["pages"] if "dwds" in p["url"]), {"text": ""})
+            if not dwds["text"].startswith("Bedeutung"):
+                problems.append("the DWDS entry does not start at its meaning")
+            if any("werden" in q and "dwds" in q for q in dossier["queries"]) and \
+                    any("werden" in p["url"] for p in dossier["pages"]):
+                problems.append("a word DWDS has no entry for was kept")
+        except AssertionError as exc:
+            problems.append(str(exc))
+        finally:
+            web_research._get, web_research.LIBRARY_DIR, web_research.SOURCES_DIR, robots = saved
+            web_research.ROBOTS.clear()
+            web_research.ROBOTS.update(robots)
+    page = {"url": "https://www.dwds.de/wb/bekommen", "title": "bekommen", "kind": "dictionary",
+            "text": "Bedeutung etw. erhalten, in den Besitz von etw. gelangen."}
+    asked = []
+    research, dossier = agent001.ground_episode(
+        {"concept": "a1_16", "facts": [], "sources": [], "episode": {"id": "a1_16"}}, episode, {},
+        gather=lambda ep, cfg: {"queried_at": "t", "queries": [], "pages": [page], "notes": [], "error": None},
+        ask=lambda prompt: asked.append(prompt) or {"facts": [{"fact": "bekommen veut dire recevoir.", "source": page["url"],
+                                                                "quote": "etw. erhalten, in den Besitz von etw. gelangen"}],
+                                                     "sources": [{"title": "bekommen", "url": page["url"]}]})
+    if research.get("episode") != {"id": "a1_16"} or len(research.get("facts") or []) != 1 \
+            or "Ich möchte Arzt bekommen." not in asked[0] or "dwds.de/wb/bekommen" not in asked[0]:
+        problems.append(f"agent001.ground_episode: {research}")
+    if web_research.verify_facts(research, dossier) != (1, 0):
+        problems.append("the episode's fact does not pass its quote check")
+    return report("7. the German channel: Lingolia, DWDS and Wiktionnaire, facts from them", problems, notes)
+
+
 results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
-           case_research()]
+           case_research(), case_german()]
 sys.exit(0 if all(results) else 1)

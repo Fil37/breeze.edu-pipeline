@@ -137,6 +137,11 @@ research_planner:
 - `quote_check`: each fact carries the sentence it comes from; it is kept only if that quote (25 characters or
   more) is in the page it cites and every figure of the fact is in the quote. The others go to `unsourced_facts`
   with the reason and the script never says them. `live_research` counts `facts_kept` and `facts_dropped`.
+The German channel (`gather_episode`, same skill `wider_sources`): an episode of the programme gets its facts
+from Lingolia's grammar lessons in French (`research.seeds.language`, 39 pages checked on 2026-12-07: they answer,
+robots.txt allows them, their text is readable; the 2 best for the topic) and, for a vocabulary episode, the DWDS
+and French Wiktionary entries of its German words (a false friend's real meaning); agent001 asks the LLM for 3 to 6
+facts with their quotes, `quote_check` checks them.
 Check: `python app/tests/test_render_gate.py`.
 
 **Story mode** (`--story`, the "Histoire" box of "Start a run"): the video first tells the chronology that leads to

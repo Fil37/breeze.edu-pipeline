@@ -290,6 +290,56 @@ def curriculum_research(episode, following):
             "difficulty_assessment": f"niveau {episode['level']}", "why_now": "épisode suivant du programme"}
 
 
+EPISODE_FACTS_PROMPT = """You prepare the sources of a German lesson video for French speakers (Goethe / telc exam).
+Episode: {topic}
+Wrong or clumsy sentence: {wrong}    Correct sentence: {right}
+LIVE SOURCES (fetched from the web at {queried_at}; grammar pages in French, dictionary entries in German or French):
+{dossier}
+Give the 3 to 6 facts the video needs, ONLY from these sources: the rule and its exceptions, what the German words
+mean (for a false friend: its real meaning), the case or the word order they require. Each fact is {{"fact": "<in
+PERFECT FRENCH, one sentence>", "source": "<the URL of the source it comes from, exactly as given>", "quote": "<the
+sentence of that source that says it, copied word for word in its own language, 25 characters or more>"}}: a
+program checks that the quote is in that source and that every figure of the fact is in the quote; a fact that
+fails is dropped and never said. "sources": the sources you used (title and URL as given).
+Answer with JSON only: {{"facts": [...], "sources": [{{"title": "...", "url": "https://..."}}]}}"""
+
+
+def ground_episode(research, episode, config, gather=None, ask=None):
+    """An episode of the German programme with its facts from live sources (skill wider_sources, see
+    web_research.gather_episode): (research, dossier). No source or no answer: the episode as it was."""
+    gather = gather or web_research.gather_episode
+    ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
+    dossier = gather(episode, config)
+    if not dossier.get("pages"):
+        return research, dossier
+    answer = ask(EPISODE_FACTS_PROMPT.format(topic=episode.get("topic"), wrong=episode.get("wrong_example"),
+                                             right=episode.get("right_example"), queried_at=dossier["queried_at"],
+                                             dossier=web_research.dossier_text(dossier)))
+    if not isinstance(answer, dict) or not isinstance(answer.get("facts"), list):
+        dossier["error"] = "the facts from the live sources came back empty: the episode is kept as it was"
+        return research, dossier
+    return {**research, "facts": answer["facts"], "sources": answer.get("sources") or []}, dossier
+
+
+def stamp_sources(research, dossier):
+    """The facts checked against their quotes (skill quote_check), the sources opened, live_research written:
+    (facts kept, facts dropped)."""
+    kept, dropped = (web_research.verify_facts(research, dossier) if skill_active("quote_check")   # QUOTE_FOUND,
+                     else (len(research.get("facts") or []), 0))                                      # NUMBER_IN_QUOTE
+    if dropped:
+        print(f"--- {AGENT}: {dropped} fact(s) dropped, their quote not found in the page they cite "
+              f"(research.json unsourced_facts)", file=sys.stderr, flush=True)
+    today = date.today().isoformat()
+    research["sources"] = [
+        {"title": s.get("title", ""), "url": s["url"], "accessed": today}
+        for s in research.get("sources", []) if isinstance(s, dict) and str(s.get("url", "")).startswith(("http://", "https://"))
+    ]
+    web_research.verify_sources(research["sources"], dossier)
+    research["live_research"] = {**web_research.summary(dossier, research["sources"]),
+                                 "facts_kept": kept, "facts_dropped": dropped}
+    return kept, dropped
+
+
 def imposed_topic():
     """The topic LBREEZE_TOPIC imposes, or None (the LLM chooses)."""
     return os.environ.get(TOPIC_ENV, "").strip() or None
@@ -352,12 +402,23 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         if episode is None:
             return finish(channel_id, AGENT, "research", "critical", output_path, error="every episode of the curriculum is made")
         research = curriculum_research(episode, following)
+        live = {}
+        if skill_active("wider_sources"):              # Lingolia, DWDS, Wiktionnaire (2026-12-07)
+            try:
+                research, dossier = ground_episode(research, episode, settings.get("research"))
+            except (RuntimeError, ValueError) as exc:  # the LLM failed: the episode as it was, and said
+                dossier = {"queried_at": None, "queries": [], "pages": [], "error": f"facts failed: {str(exc)[:200]}"}
+            kept, dropped = stamp_sources(research, dossier)
+            live = {"live_pages": len(dossier.get("pages", [])), "facts_kept": kept, "facts_dropped": dropped,
+                    **({"live_error": dossier["error"]} if dossier.get("error") else {})}
+            print(f"--- {AGENT}: live sources: {live['live_pages']} page(s), {kept} fact(s) kept, {dropped} dropped"
+                  + (f" ({dossier['error']})" if dossier.get("error") else ""), file=sys.stderr, flush=True)
         save_json(output_path, research)
         provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
         print(f"--- {AGENT}: episode {episode['id']} ({episode['level']}, {episode['variant']}, {episode.get('type')}); "
               f"next: {following['id'] if following else 'none'}", file=sys.stderr, flush=True)
         return finish(channel_id, AGENT, "research", "healthy", output_path,
-                      data={"concept": research["concept"], "episode": episode["id"]})
+                      data={"concept": research["concept"], "episode": episode["id"], **live})
     rejected = []
     check = {"checked_against": len(past), "attempts": 0, "rejected": rejected, "verdict": "new"}
     for attempt in range(1, (1 if topic else TOPIC_ATTEMPTS) + 1):
@@ -424,19 +485,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if story:                                          # the chronology first, then the explanation (agent002, 003)
         research["story_of"] = research.get("format")
         research["format"] = "story"
-    today = date.today().isoformat()
-    research["sources"] = [
-        {"title": s.get("title", ""), "url": s["url"], "accessed": today}
-        for s in research.get("sources", []) if str(s.get("url", "")).startswith(("http://", "https://"))
-    ]
-    kept, dropped = (web_research.verify_facts(research, dossier) if skill_active("quote_check")   # QUOTE_FOUND,
-                     else (len(research.get("facts") or []), 0))                                      # NUMBER_IN_QUOTE
-    if dropped:
-        print(f"--- {AGENT}: {dropped} fact(s) dropped, their quote not found in the page they cite "
-              f"(research.json unsourced_facts)", file=sys.stderr, flush=True)
-    web_research.verify_sources(research["sources"], dossier)
-    research["live_research"] = {**web_research.summary(dossier, research["sources"]),
-                                 "facts_kept": kept, "facts_dropped": dropped}
+    kept, dropped = stamp_sources(research, dossier)
     save_json(output_path, research)
     provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
 

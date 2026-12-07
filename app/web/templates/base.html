@@ -1,6 +1,6 @@
-{#- breeze studio: the studio kit's shell (side bar, language and theme switches). Each page sets `active`. -#}
+{% from "breeze_icons.html" import icon %}{#- breeze studio: the studio kit's shell (side bar, language and theme switches). Each page sets `active`. -#}
 <!DOCTYPE html>
-<html lang="{{ lang }}"{% if theme != 'auto' %} data-theme="{{ theme }}"{% endif %}>
+<html lang="{{ lang }}" data-look="{{ look|default('console') }}"{% if theme != 'auto' %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,7 @@
   <link rel="icon" href="{{ url_for('static', filename='images/favicon.svg') }}" type="image/svg+xml">
   <link rel="preload" href="{{ url_for('static', filename='css/Inter.ttf') }}" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/breeze_master.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/breeze_console.css') }}">
 </head>
 <body>
 <aside class="side">
@@ -18,7 +19,8 @@
   </nav>
   <div class="side-foot">
     <span class="lang-switch"><a href="{{ url_for('set_language', code='en', next=request.full_path) }}" {% if lang == 'en' %}aria-current="true"{% endif %}>EN</a><a href="{{ url_for('set_language', code='fr', next=request.full_path) }}" {% if lang == 'fr' %}aria-current="true"{% endif %}>FR</a></span>
-    <span class="theme-switch" title="{{ _('Theme') }}"><a href="{{ url_for('set_theme', code='light', next=request.full_path) }}" {% if theme == 'light' %}aria-current="true"{% endif %} title="{{ _('Light') }}">☀</a><a href="{{ url_for('set_theme', code='auto', next=request.full_path) }}" {% if theme == 'auto' %}aria-current="true"{% endif %} title="{{ _('Follow the system') }}">A</a><a href="{{ url_for('set_theme', code='dark', next=request.full_path) }}" {% if theme == 'dark' %}aria-current="true"{% endif %} title="{{ _('Dark') }}">☾</a></span>
+    <span class="theme-switch" title="{{ _('Theme') }}"><a href="{{ url_for('set_theme', code='light', next=request.full_path) }}" {% if theme == 'light' %}aria-current="true"{% endif %} title="{{ _('Light') }}">{{ icon('sun') }}</a><a href="{{ url_for('set_theme', code='auto', next=request.full_path) }}" {% if theme == 'auto' %}aria-current="true"{% endif %} title="{{ _('Follow the system') }}">{{ icon('auto') }}</a><a href="{{ url_for('set_theme', code='dark', next=request.full_path) }}" {% if theme == 'dark' %}aria-current="true"{% endif %} title="{{ _('Dark') }}">{{ icon('moon') }}</a></span>
+    <span class="look-switch">{% for code, name, label in [('studio', 'layout', 'Studio look'), ('console', 'terminal', 'Console look')] %}<a href="{{ url_for('set_theme', code=code, next=request.full_path) }}" {% if look == code %}aria-current="true"{% endif %} title="{{ _(label) }}" aria-label="{{ _(label) }}">{{ icon(name) }}</a>{% endfor %}</span>
     <span class="side-ver">studio · kit 2.0</span>
   </div>
 </aside>

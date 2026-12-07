@@ -1,4 +1,4 @@
-{# The agents of a run, in pipeline order, small (a card). Expects `agents`: [{agent, name, status}]. #}
+{% from "breeze_icons.html" import icon %}{# The agents of a run, in pipeline order, small (a card). Expects `agents`: [{agent, name, status}]. #}
 <ol class="pipeline">
   {% for a in agents %}
   <li class="agent {{ a.status | badge }}" title="{{ a.agent }} · {{ a.status | status }}">

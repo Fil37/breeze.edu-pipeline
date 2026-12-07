@@ -183,6 +183,28 @@ def dashboard():
     return cards
 
 
+def home_headline(cards):
+    """Web overhaul 2026-12-07 (Studio Kit 1.3): channels with a video ready against the active ones, channels in
+    trouble with the first to open, active against declared; computed from the dashboard cards, never in the template.
+    Label and next action in English, translated by the page."""
+    active = [c for c in cards if c["enabled"]]
+    ready = [c for c in active if (c.get("latest") or {}).get("video")]
+    trouble = [c for c in cards if c["overall"] in ("critical", "revision_needed", "not_healthy")]
+    worst = sorted(trouble, key=lambda c: c["overall"] != "critical")
+    link = lambda c: "/channel/" + c["channel_id"] if c else None  # noqa: E731
+    return [
+        {"key": "ready", "label": "Videos ready", "next": "Open",
+         "state": "good" if active and len(ready) == len(active) else "warn",
+         "value": "%d / %d" % (len(ready), len(active)), "cmp": ("active channels",),
+         "href": link(next((c for c in active if c not in ready), None))},
+        {"key": "trouble", "label": "Channels in trouble", "next": "Open the worst",
+         "state": "bad" if any(c["overall"] == "critical" for c in trouble) else "warn" if trouble else "good",
+         "value": len(trouble), "cmp": ("warning, to revise or critical",), "href": link(worst[0] if worst else None)},
+        {"key": "active", "label": "Active channels", "next": "", "state": "good",
+         "value": "%d / %d" % (len(active), len(cards)), "cmp": ("declared in routes.json",), "href": None},
+    ]
+
+
 def channel_page(channel_id):
     """The last video, the last 10 runs, topics, published videos and QA rejections for one channel.
     None if the channel is not in routes.json."""

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "breeze_icons.html" import icon %}
 {% block title %}{{ route.name }}{% endblock %}
 {% block content %}
 <div>
   <div class="page-head">
     <div>
-      <p class="crumbs"><a href="{{ url_for('dashboard') }}">← {{ _('Dashboard') }}</a> · {{ route.channel_id }}</p>
+      <p class="crumbs"><a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a> · {{ route.channel_id }}</p>
       <p class="eyebrow">{{ _('theme') }} {{ theme.name }} · {{ _('audience') }} {{ route.target_age_band }} · <span lang="fr">{{ route.persona }}</span></p>
       <h1 lang="fr" class="who">{% if has_logo(route.channel_id) %}<img class="ch-logo lg" src="/logo/{{ route.channel_id | quote }}" alt="" width="52" height="52">{% endif %}{{ route.name }}</h1>
       <p class="chips"><span class="chip">{{ _('Platforms') }} <b>{{ route.publish_platforms | join(", ") }}</b></span>
@@ -27,7 +28,7 @@
         <label class="toggle" title="{{ _('the history leading to the subject first, then its explanation (a longer video, 3 to 5 min)') }}"><input type="checkbox" name="story" value="1"> {{ _('Story') }}</label></div>
       <div class="form-foot">
         <p class="hint">{{ _('about $0.06 with the free voice, $0.60 with ElevenLabs') }}</p>
-        <button type="submit" class="lg" {% if busy %}disabled{% endif %}>▶ {{ _('Start') }}</button>
+        <button type="submit" class="lg" {% if busy %}disabled{% endif %}>{{ icon('play') }} {{ _('Start') }}</button>
       </div>
     </form>
     {% if web_runs %}
@@ -81,7 +82,7 @@
             <button type="button" class="seek" data-t="{{ s.start or 0 }}">
               <span class="t">{{ s.start | clock }}</span>
               <span class="name" lang="fr">{% if s.plan %}Au programme{% else %}{{ s.title }}{% endif %}</span>
-              {% if s.conflicts %}<span class="warn" title="{{ s.conflicts }} {{ _('layout conflict(s) measured at render time') }}">⚠ {{ s.conflicts }}</span>{% endif %}
+              {% if s.conflicts %}<span class="warn" title="{{ s.conflicts }} {{ _('layout conflict(s) measured at render time') }}">{{ icon('alert') }} {{ s.conflicts }}</span>{% endif %}
             </button>
           </li>
           {% endfor %}
@@ -95,7 +96,7 @@
       </div>
     </div>
     {% else %}
-    <p class="empty"><span class="big">🎬</span>{{ _('No video yet for this channel. Start a run with') }} <code>./run</code>.</p>
+    <p class="empty">{{ _('No video yet for this channel. Start a run with') }} <code>./run</code>.</p>
     {% endif %}
   </section>
 
@@ -143,7 +144,7 @@
           <li><span class="badge plain" lang="{{ lang }}">{{ _('scene') }} {{ i.scene_id }}</span><span class="badge {{ 'corrected' if i.severity == 'corrected' else ('failed' if i.severity == 'blocking' else 'plain') }}" lang="en">{{ i.severity }}</span> {{ i.text }}</li>
           {% endfor %}
         </ul>
-        {% else %}<p class="empty small"><span class="big">✅</span>{{ _('No issue found.') }}</p>{% endif %}
+        {% else %}<p class="empty small">{{ _('No issue found.') }}</p>{% endif %}
       </div>
     </div>
   </section>

@@ -70,6 +70,10 @@ app.jinja_env.filters["step"] = lambda status: STEPS.get(status, "not_run")
 # The interface in French (cookie "lang"): the English of the pages -> French. What the channels produce
 # (names, topics, titles, QA notes) is French already.
 FRENCH = {
+    "Studio look": "Aspect studio", "Console look": "Aspect console", "Videos ready": "Vidéos prêtes", "Open": "Ouvrir",
+    "Channels in trouble": "Chaînes en difficulté", "Open the worst": "Ouvrir la pire", "Active channels": "Chaînes actives",
+    "active channels": "chaînes actives", "warning, to revise or critical": "en avertissement, à revoir ou critiques",
+    "declared in routes.json": "déclarées dans routes.json", "Everything else": "Tout le reste",
     # ERROR_PAGE (2026-12-06)
     "Page not found": "Page introuvable", "Action not available here": "Action impossible ici",
     "This address does not exist, or what it pointed to has been deleted.":
@@ -232,7 +236,8 @@ for _code in (404, 405, 500):
 @app.context_processor
 def inject():
     theme = request.cookies.get("theme")
-    return {"lang": g.lang, "theme": theme if theme in ("light", "dark") else "auto", "_": translate,
+    return {"lang": g.lang, "theme": theme if theme in ("light", "dark") else "auto",
+                "look": request.cookies.get("look") if request.cookies.get("look") in ("studio", "console") else "console", "_": translate,
             "csp_nonce": g.csp_nonce, "csrf": g.csrf, "has_logo": lambda channel_id: channel_logo(channel_id) is not None}
 
 
@@ -268,7 +273,9 @@ def set_language(code):
 @app.route("/theme/<code>")
 def set_theme(code):
     response = back(url_for("dashboard"))
-    if code in ("light", "dark"):
+    if code in ("studio", "console"):          # CONSOLE_LOOK (Studio Kit 1.2): the look rides on the theme route
+        response.set_cookie("look", code, max_age=365 * 86400, samesite="Lax")
+    elif code in ("light", "dark"):
         response.set_cookie("theme", code, max_age=365 * 86400, samesite="Lax")
     else:
         response.delete_cookie("theme")
@@ -277,7 +284,8 @@ def set_theme(code):
 
 @app.route("/")
 def dashboard():
-    return render_template("breeze.html", channels=page.dashboard(), active="dashboard")
+    cards = page.dashboard()
+    return render_template("breeze.html", channels=cards, headline=page.home_headline(cards), active="dashboard")
 
 
 @app.route("/channel/<path:channel_id>")

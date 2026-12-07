@@ -67,6 +67,7 @@
     "note": "Prix à tenir à jour à la main (app/costs.py) : relevés de mémoire, à vérifier sur les pages de tarifs de DeepSeek et d'ElevenLabs.",
     "llm": {"deepseek": {"input_per_million": 0.28, "cached_input_per_million": 0.028, "output_per_million": 0.42},
             "ollama": {"input_per_million": 0, "output_per_million": 0}},
-    "tts": {"elevenlabs": {"per_thousand_chars": 0.22}, "edge-tts": {"per_thousand_chars": 0}}
+    "tts": {"elevenlabs": {"per_thousand_chars": 0.22}, "edge-tts": {"per_thousand_chars": 0}},
+    "media": {"snapgen": {"per_credit": 0.005, "note": "Pack Premium de 10 $ = 2 000 crédits (bonus du 2026-12-07) ; 0,01 sans le bonus."}}
   }
 }

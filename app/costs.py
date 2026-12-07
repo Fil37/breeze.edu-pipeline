@@ -1,8 +1,8 @@
 """
-What a run really costs: every LLM call's tokens and every voice-over's characters, priced with
-settings.json "prices", per agent and per run.
+What a run really costs: every LLM call's tokens, every voice-over's characters and every generated
+clip's credits (snapgen.ai, 2026-12-07), priced with settings.json "prices", per agent and per run.
 
-  record_llm / record_tts   called where the money is spent (app/agent/__init__.py llm_call,
+  record_llm / record_tts / record_media   called where the money is spent (app/agent/__init__.py llm_call,
                             app/tts_manager.py generate_voice): one record in memory each
   settle(channel, agent)    called by finish() when an agent is done: its records are added to
                             app/instance/{channel}/costs.json, the ledger of the channel's current run
@@ -11,7 +11,7 @@ settings.json "prices", per agent and per run.
 
 app/instance/{channel}/costs.json = {run_id, currency, by_agent: {agent: totals}, total: totals,
 unpriced: [what has no price in settings]}, totals = {llm_calls, input_tokens, cached_input_tokens,
-output_tokens, tts_chars, llm_cost, tts_cost, cost}. A provider or a voice engine with no price is
+output_tokens, tts_chars, llm_cost, tts_cost, media_credits, media_cost, cost}. A provider or a voice engine with no price is
 counted (tokens, characters) but not priced, and named in "unpriced": the cost is then a floor.
 Prices are the user's to keep up to date: nothing here fetches them.
 """
@@ -23,7 +23,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTANCE_DIR = os.path.join(BASE_DIR, "app", "instance")
 SETTINGS_PATH = os.path.join(BASE_DIR, "app", "schemas", "settings.json")
 HISTORY_PATH = os.path.join(INSTANCE_DIR, "costs_history.json")
-FIELDS = ("llm_calls", "input_tokens", "cached_input_tokens", "output_tokens", "tts_chars", "llm_cost", "tts_cost", "cost")
+FIELDS = ("llm_calls", "input_tokens", "cached_input_tokens", "output_tokens", "tts_chars", "llm_cost", "tts_cost",
+          "media_credits", "media_cost", "cost")
 
 PENDING = []          # this process's records not yet settled (an agent's calls, until its finish())
 
@@ -39,6 +40,11 @@ def record_llm(provider, model, input_tokens, output_tokens, cached_input_tokens
 def record_tts(engine, chars):
     """One voice-over: the characters sent to the engine (what ElevenLabs bills)."""
     PENDING.append({"kind": "tts", "engine": str(engine), "chars": int(chars or 0)})
+
+
+def record_media(provider, model, credits):
+    """One generated clip or picture: the credits the provider says it used (snapgen.ai's used_credit)."""
+    PENDING.append({"kind": "media", "provider": str(provider), "model": str(model or ""), "credits": float(credits or 0)})
 
 
 def prices():
@@ -60,6 +66,11 @@ def priced(record, table):
         cached = price.get("cached_input_per_million", price.get("input_per_million", 0))
         return (fresh * price.get("input_per_million", 0) + record["cached_input_tokens"] * cached
                 + record["output_tokens"] * price.get("output_per_million", 0)) / 1e6, None
+    if record["kind"] == "media":
+        price = (table.get("media") or {}).get(record["provider"])
+        if not price:
+            return None, f"media {record['provider']}"
+        return record["credits"] * price.get("per_credit", 0), None
     price = (table.get("tts") or {}).get(record["engine"])
     if not price:
         return None, f"tts {record['engine']}"
@@ -78,10 +89,13 @@ def totals(records, table):
             for key in ("input_tokens", "cached_input_tokens", "output_tokens"):
                 out[key] += r[key]
             out["llm_cost"] += cost or 0
+        elif r["kind"] == "media":
+            out["media_credits"] += r["credits"]
+            out["media_cost"] += cost or 0
         else:
             out["tts_chars"] += r["chars"]
             out["tts_cost"] += cost or 0
-    out["cost"] = out["llm_cost"] + out["tts_cost"]
+    out["cost"] = out["llm_cost"] + out["tts_cost"] + out["media_cost"]
     return out, unpriced
 
 

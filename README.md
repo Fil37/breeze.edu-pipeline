@@ -203,7 +203,7 @@ system cron, e.g. `0 9 * * * /path/to/L_breeze/app/agent/run`.
 
 Keys for each provider, in `.env`: `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` +
 `AWS_DEFAULT_REGION` (bedrock), `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`,
-`GEMINI_API_KEY`, `OPENROUTER_API_KEY` (and `ELEVENLABS_API_KEY` for the voice, `PIXABAY_API_KEY` for the hook's film, both optional). Ollama needs none. A missing key makes the agent
+`GEMINI_API_KEY`, `OPENROUTER_API_KEY` (and `ELEVENLABS_API_KEY` for the voice, `PIXABAY_API_KEY` and `SNAPGEN_API_KEY` for the hook's film, all optional). Ollama needs none. A missing key makes the agent
 `critical`; there is no automatic fallback to another provider.
 
 ## How a video is made
@@ -907,11 +907,23 @@ most 3 things drawn over it. agent010 finds the clip (`app/render/footage.py`): 
 `app/assets/footage/local/` whose file name shares a word with the query first, then one already fetched
 for that query (`app/assets/footage/index.json`), then Pixabay's video search (`PIXABAY_API_KEY`; only the
 query is sent). A Pixabay clip is taken only if rated for everyone, not low quality, at least 6 s long,
-on Pixabay's CDN, with no face in the foreground (portrait, close-up, selfie) or brand in its tags, and not a made-up picture (AI-generated, 3D
-render, animation, exoplanet, fiction). agent004 looks for the hook's clip as soon as the storyboard is
+on Pixabay's CDN, with no face in the foreground (portrait, close-up, selfie) or brand in its tags, and not a made-up picture (3D
+render, animation, exoplanet, fiction); a clip Pixabay marks AI-generated is allowed since 2026-12-07 (the user's
+decision), and said so in the description. agent004 looks for the hook's clip as soon as the storyboard is
 settled: the LLM reads the tags of the first 8 allowed clips against the hook's narration and picks the
-one that shows the subject, or none (an oil lamp for an electric lamp, Titan for the Moon); none: the
-hook is drawn without a film (agent004's report, `footage`). A clip fetched without that choice is
+one closely tied to what the narration talks about, not to its field, or none (an oil lamp for an electric lamp,
+Titan for the Moon, a power station for electronics).
+
+**Generated film (skill `generated_hook_film`, 2026-12-07).** No real clip closely tied to the subject: agent004
+has the LLM write a prompt for the narration and Muse AI Video makes a 10 s landscape clip through snapgen.ai
+(`SNAPGEN_API_KEY` in `.env`; `app/render/footage.py` `generated_clip`). Only once the user has made the skill
+active on the Supervision page. The balance is read first, a clip may take at most 2 credits (1 measured on
+2026-12-07; the site's "free" labels did not hold through the API), the credits used go to the run's ledger
+(`media_credits`, `media_cost`, priced by settings.json `prices.media.snapgen`), the clip is downloaded at once
+(snapgen keeps it a month) and indexed as `snapgen:<uuid>` with its prompt and credits; agent007 writes
+"Images d’ouverture générées par IA (Muse AI, via snapgen.ai)." in the description. A failure leaves the hook
+without a film: no other model is tried. None at all: the hook is drawn without a film (agent004's report,
+`footage`). A clip fetched without that choice is
 searched again. It is downloaded once (at most 80 MB, 1920 wide when there is one) and indexed with its
 id, page, author, query and date, the queries chosen for a narration under `checked`. ffmpeg cuts it into
 the scene's frames (looped if short, cropped to fill 1920 x 1080), which the page shows full-frame

@@ -11,12 +11,19 @@ Where a clip comes from, in this order:
      taken only if it is rated for everyone (isGRated), not marked low quality, at least MIN_SECONDS
      long, and its tags name no face in the foreground (a portrait, a close-up, a selfie: people far
      off or from behind are fine; the Pixabay licence: no recognisable people used in a misleading
-     way) and no brand (no logos for commercial use), nor a made-up picture (AI-generated,
-     3D render, animation, science fiction: a science video shows the real thing). When a chooser
+     way) and no brand (no logos for commercial use), nor a made-up picture (3D render, animation,
+     science fiction). A clip Pixabay marks as AI-generated is allowed since 2026-12-07 (the user's
+     decision): what counts is that it shows the subject; the description then says so. When a chooser
      is given (agent004: the LLM reads the candidates' tags against the hook's narration), it picks
      the clip that shows the subject, or none (an oil lamp for an electric one, Titan for the Moon).
      It is downloaded once from Pixabay's CDN (https://cdn.pixabay.com, at most MAX_BYTES), never
      hot-linked.
+  4. when none of these shows the subject, and agent004 gives a generator (generated_clip, skill
+     generated_hook_film, used only once the user has made it active): a clip made for the hook by Muse AI
+     Video through snapgen.ai (SNAPGEN_API_KEY in .env), from a prompt written for the narration. Its price is
+     read before (the account's balance) and after (the generation's credits), at most GENERATION_MAX_CREDITS
+     a clip; it is downloaded at once (snapgen keeps it a month) and indexed as "snapgen:<uuid>" with its
+     prompt and credits. A failure leaves the hook without a film: no other model is tried.
 index.json keeps, for every clip used, where it comes from (Pixabay id, page, author, tags, the
 query, the day it was fetched): the licence's trace. Nothing is ever deleted here. "rejected" lists, by
 hand, clips seen to be wrong ({"pixabay:159674": "an electrician at a panel, for a chip factory"}):
@@ -56,6 +63,14 @@ BRANDS = {"logo", "logos", "marque", "marques", "brand", "publicité", "advertis
 FICTION = {"exoplanète", "exoplanètes", "exoplanet", "fiction", "fantaisie", "fantastique", "fantasy", "animation", "animé",
            "rendu", "render", "cgi", "illustration", "dessin", "cartoon", "imaginaire", "surréaliste", "surreal"}
 MAX_CANDIDATES = 8         # allowed hits shown to a chooser, most popular first
+
+
+SNAPGEN_URL = "https://api.snapgen.ai/uapi/v1"
+SNAPGEN_MODEL = "muse-ai-video"          # 10 s, 1 credit when measured on 2026-12-07 (the "free" labels were not)
+GENERATION_MAX_CREDITS = 2               # a clip's ceiling: above it the clip is not used and the error says why
+GENERATION_POLL_SEC = 15
+GENERATION_WAIT_SEC = 600                # Muse: 1 to 3 minutes, about 5 with a reference image
+PROMPT_MAX_CHARS = 600
 
 
 class FootageError(RuntimeError):
@@ -125,8 +140,8 @@ def allowed(hit):
         return f"a face in the foreground: {sorted(tags & FACES) or 'gros plan'}"
     if tags & BRANDS:
         return f"a brand in its tags: {sorted(tags & BRANDS)}"
-    if tags & FICTION or re.search(r"\b3d\b", str(hit.get("tags", "")).lower()) or hit.get("isAiGenerated") is True:
-        return "a made-up picture (AI-generated, 3D, animation, fiction)"
+    if tags & FICTION or re.search(r"\b3d\b", str(hit.get("tags", "")).lower()):
+        return "a made-up picture (3D, animation, fiction)"
     if hit.get("isGRated") is False or hit.get("isLowQuality") is True:
         return "not rated for everyone, or low quality"
     if not isinstance(hit.get("duration"), (int, float)) or hit["duration"] < MIN_SECONDS:
@@ -159,13 +174,13 @@ def download(url, path):
     import requests
     with requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_SEC) as response:
         if response.status_code != 200:
-            raise FootageError(f"Pixabay download: HTTP {response.status_code}")
+            raise FootageError(f"download: HTTP {response.status_code}")
         size = 0
         with open(path + ".part", "wb") as f:
             for chunk in response.iter_content(1 << 20):
                 size += len(chunk)
                 if size > MAX_BYTES:
-                    raise FootageError(f"Pixabay download: more than {MAX_BYTES} bytes")
+                    raise FootageError(f"download: more than {MAX_BYTES} bytes")
                 f.write(chunk)
     os.replace(path + ".part", path)
 
@@ -230,10 +245,75 @@ def find_clip(query, choose=None):
         raise FootageError(f"Pixabay: {type(exc).__name__}") from exc
 
 
+def snapgen_request(method, path, key, data=None, timeout=TIMEOUT_SEC):
+    """One call to snapgen.ai's user API; its JSON. The key goes in a header, never in an error."""
+    import requests
+    response = requests.request(method, SNAPGEN_URL + path, headers={"x-api-key": key, "Accept": "application/json"},
+                                data=data, timeout=timeout)
+    if response.status_code != 200:
+        raise FootageError(f"snapgen {path.split('/')[1]}: HTTP {response.status_code}")
+    return response.json()
+
+
+def generated_clip(query, prompt, key, index=None, call=None, wait=None, spent=None):
+    """A clip made by Muse AI for the hook (see the module's docstring, 4.), downloaded and indexed.
+    spent(credits) is told what the generation costs as soon as it is known (the run's ledger), even when the
+    clip is then not used; call(method, path, key, data) and wait(seconds) are replaced in the tests."""
+    call, wait, spent = call or snapgen_request, wait or __import__("time").sleep, spent or (lambda credits: None)
+    prompt = " ".join(str(prompt or "").split())[:PROMPT_MAX_CHARS]
+    if not prompt:
+        raise FootageError("no prompt for the generated clip")
+    index = index if index is not None else load_index()
+    available = ((call("GET", "/account", key) or {}).get("user_credit") or {}).get("available_credit")
+    if not isinstance(available, (int, float)) or available < GENERATION_MAX_CREDITS:
+        raise FootageError(f"snapgen: {available!r} credits left, a clip may take {GENERATION_MAX_CREDITS}")
+    job = call("POST", "/video-gen/muse", key, {"prompt": prompt, "model": SNAPGEN_MODEL, "orientation": "landscape",
+                                                "duration": "10"})
+    uuid, estimated = str(job.get("uuid") or ""), job.get("estimated_credit")
+    if not re.fullmatch(r"[0-9a-f-]{36}", uuid):
+        raise FootageError(f"snapgen: no generation started ({str(job.get('error_code') or job)[:120]})")
+    record = {"source": "snapgen", "model": SNAPGEN_MODEL, "uuid": uuid, "prompt": prompt, "query": query,
+              "estimated_credits": estimated, "ai_generated": True}
+    index["clips"][f"snapgen:{uuid}"] = {**record, "file": None, "status": "started"}
+    save_index(index)                    # the credits are spent from here: the trace is kept even if what follows fails
+    if not isinstance(estimated, (int, float)) or estimated > GENERATION_MAX_CREDITS:
+        spent(estimated if isinstance(estimated, (int, float)) else 0)
+        raise FootageError(f"snapgen: the clip costs {estimated!r} credits, more than {GENERATION_MAX_CREDITS}: not used")
+    waited, item = 0, {}
+    while waited <= GENERATION_WAIT_SEC:
+        item = call("GET", f"/history/{uuid}", key) or {}
+        if item.get("status") in (2, 3):
+            break
+        wait(GENERATION_POLL_SEC)
+        waited += GENERATION_POLL_SEC
+    used = item.get("used_credit")
+    index["clips"][f"snapgen:{uuid}"].update(credits=used, status={2: "done", 3: "failed"}.get(item.get("status"), "late"))
+    save_index(index)
+    if isinstance(used, (int, float)) and used > 0:
+        spent(used)
+    if item.get("status") != 2:
+        raise FootageError(f"snapgen: the clip was not made ({str(item.get('error_message') or 'too long')[:120]})")
+    video = (item.get("generated_video") or [{}])[0]
+    url = str(video.get("video_url") or video.get("file_download_url") or "")
+    if urlparse(url).scheme != "https":
+        raise FootageError("snapgen: no file for the clip")
+    name = f"snapgen_{uuid}.mp4"
+    download(url, os.path.join(FOOTAGE_DIR, name))
+    index["clips"][f"snapgen:{uuid}"].update(file=name, duration=10,
+                                             fetched_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    index["queries"][query] = f"snapgen:{uuid}"
+    if query not in index.setdefault("checked", []):
+        index["checked"].append(query)
+    save_index(index)
+    return {**index["clips"][f"snapgen:{uuid}"], "file": os.path.join(FOOTAGE_DIR, name)}
+
+
 def credit(clip):
     """What the render manifest and the video's description keep of a clip."""
     if clip.get("source") == "pixabay":
-        return {key: clip.get(key) for key in ("source", "id", "page_url", "user", "query")}
+        return {key: clip.get(key) for key in ("source", "id", "page_url", "user", "query", "ai_generated")}
+    if clip.get("source") == "snapgen":
+        return {key: clip.get(key) for key in ("source", "model", "uuid", "query", "credits", "ai_generated")}
     return {"source": clip.get("source"), "name": clip.get("name"), "query": clip.get("query")}
 
 

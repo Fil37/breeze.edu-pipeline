@@ -296,7 +296,9 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
         costs.remember(cost)
         print(f"  {channel_id}: cost {costs.money(total['cost'], currency)} (LLM {costs.money(total['llm_cost'], currency)}, "
               f"{total['llm_calls']} calls, {total['input_tokens'] + total['output_tokens']:,} tokens; voice "
-              f"{costs.money(total['tts_cost'], currency)}, {total['tts_chars']:,} characters)"
+              f"{costs.money(total['tts_cost'], currency)}, {total['tts_chars']:,} characters"
+              + (f"; generated film {costs.money(total['media_cost'], currency)}, {total['media_credits']:g} credits"
+                 if total.get("media_credits") else "") + ")"
               + (f"; not priced: {', '.join(ledger['unpriced'])}" if ledger.get("unpriced") else ""))
 
     state = load_json(os.path.join(INSTANCE_DIR, "breeze.json"))

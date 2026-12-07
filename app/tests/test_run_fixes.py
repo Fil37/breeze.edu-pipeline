@@ -105,9 +105,10 @@ def case_fit():
 def case_film_choice():
     problems = []
     if footage.allowed(hit(20, "lune, titan, exoplanètes, ciel rouge")) is None \
-            or footage.allowed(hit(21, "lune, ciel, rendu 3d")) is None \
-            or footage.allowed({**hit(22, "lune, ciel"), "isAiGenerated": True}) is None:
+            or footage.allowed(hit(21, "lune, ciel, rendu 3d")) is None:
         problems.append("a made-up picture allowed")
+    if footage.allowed({**hit(22, "lune, ciel"), "isAiGenerated": True}) is not None:     # allowed since 2026-12-07
+        problems.append("a clip Pixabay marks AI-generated ruled out (the user lifted that rule on 2026-12-07)")
     with Sandbox([hit(31, "lampe, kérosène, incendie"), hit(32, "ampoule, lampe, électrique")]) as box:
         os.environ["PIXABAY_API_KEY"] = "test"
         seen = []
@@ -140,7 +141,7 @@ def case_film_choice():
         finally:
             agent004.llm_call = original
         del os.environ["PIXABAY_API_KEY"]
-    return report("3. no made-up film; the chooser picks the clip, or none", problems)
+    return report("3. no 3D or fiction film (AI-generated clips allowed since 2026-12-07); the chooser picks the clip, or none", problems)
 
 
 def case_still():

@@ -130,7 +130,7 @@
       <thead><tr><th>{{ _('Action') }}</th><th>{{ _('Target') }}</th><th>{{ _('Parameters') }}</th><th>{{ _('Decision') }}</th></tr></thead>
       <tbody>{% for a in supervision.approvals %}<tr><td><strong>{{ a.action }}</strong></td><td><code>{{ a.target }}</code></td>
         <td class="small prose">{% for k, v in a.parameters.items() %}<b>{{ k }}</b> {{ v if v is not string or v | length < 24 else v[:12] ~ '…' }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
-        <td><form method="post" action="{{ url_for('approval_decide', approval_id=a.approval_id) }}" class="inline">
+        <td><form method="post" action="{{ url_for('approval_decide', approval_id=a.approval_id) }}" class="inline" data-once>
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button name="decision" value="approve" class="good small">{{ _('Approve') }}</button>
           <button name="decision" value="reject" class="ghost small">{{ _('Reject') }}</button></form></td></tr>{% endfor %}</tbody>

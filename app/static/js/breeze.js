@@ -18,3 +18,16 @@ if (player) {
     buttons.forEach(button => button.classList.toggle("now", button === current));
   });
 }
+
+// A decision is sent once (2026-12-07: an approved video went to YouTube twice): its form's buttons are disabled at
+// the first submit; the server claims the approval anyway (supervision.decide).
+document.querySelectorAll("form[data-once]").forEach(form => form.addEventListener("submit", event => {
+  if (form.dataset.sent) { event.preventDefault(); return; }
+  form.dataset.sent = "1";
+  const pressed = event.submitter;
+  if (pressed && pressed.name) {                 // a disabled button sends nothing: keep its value in the form
+    const kept = document.createElement("input");
+    kept.type = "hidden"; kept.name = pressed.name; kept.value = pressed.value; form.append(kept);
+  }
+  setTimeout(() => form.querySelectorAll("button").forEach(button => { button.disabled = true; }), 0);
+}));

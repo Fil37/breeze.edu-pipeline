@@ -403,29 +403,43 @@ class SupervisionStore:
     def decide(self, approval_id: int, approve: bool, handlers: dict | None = None) -> dict:
         """Applies (approve=True) or rejects a pending approval. `handlers` = {action: fn(target, parameters) -> dict}
         for the project's own actions; 'activate_skill' is built in. An approved action without a handler is refused
-        (KeyError) and stays pending: nothing is applied blindly. The decision is logged as an event."""
+        (KeyError) and stays pending: nothing is applied blindly. The decision is logged as an event.
+        APPROVAL_ONCE (socle 2.6, 2026-12-07: approvals #21 and #25 each put their video on YouTube twice, 3 s
+        apart, a second request finding the approval still pending during the upload): the approval is claimed
+        first (pending -> its decision, in one statement); a second request finds it decided (KeyError); a failed
+        action puts it back to pending."""
         with self.connect() as c:
             row = c.execute("SELECT * FROM approvals WHERE approval_id=?", (approval_id,)).fetchone()
         if row is None or row["status"] != "pending":
             raise KeyError(approval_id)
-        params = json.loads(row["parameters"])
+        fn = None
+        if approve and row["action"] != "activate_skill":
+            fn = (handlers or {}).get(row["action"])
+            if fn is None:
+                raise KeyError(f"no handler for action {row['action']!r}")
+        status = "approved" if approve else "rejected"
+        with self.connect() as c:
+            claimed = c.execute("UPDATE approvals SET status=?, decided_at=? WHERE approval_id=? AND status='pending'",
+                                (status, now_iso(), approval_id)).rowcount
+        if not claimed:
+            raise KeyError(approval_id)
         outcome = {"applied": False}
-        if approve:
-            if row["action"] == "activate_skill":
+        try:
+            if approve and row["action"] == "activate_skill":
                 skill_id, version = row["target"].split("@", 1)
                 with self.connect() as c:
                     c.execute("UPDATE skills SET status='active', updated_at=? WHERE skill_id=? AND version=?",
                               (now_iso(), skill_id, version))
                 outcome = {"applied": True}
-            else:
-                fn = (handlers or {}).get(row["action"])
-                if fn is None:
-                    raise KeyError(f"no handler for action {row['action']!r}")
-                outcome = fn(row["target"], params) or {"applied": True}
-        status = "approved" if approve else "rejected"
+            elif approve:
+                outcome = fn(row["target"], json.loads(row["parameters"])) or {"applied": True}
+        except BaseException:
+            with self.connect() as c:
+                c.execute("UPDATE approvals SET status='pending', decided_at=NULL WHERE approval_id=?", (approval_id,))
+            raise
         with self.connect() as c:
-            c.execute("UPDATE approvals SET status=?, decided_at=?, outcome=? WHERE approval_id=?",
-                      (status, now_iso(), json.dumps(outcome, ensure_ascii=False, default=str), approval_id))
+            c.execute("UPDATE approvals SET outcome=? WHERE approval_id=?",
+                      (json.dumps(outcome, ensure_ascii=False, default=str), approval_id))
         self.log_event("info", f"approval_{status}", f"{row['action']} {row['target']}: {outcome}")
         return outcome
 

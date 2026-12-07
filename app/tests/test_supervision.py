@@ -276,6 +276,71 @@ def test_dashboard_has_everything():
                                                                       "sub": "waiting for you", "tone": "warn"}
 
 
+def test_an_approval_is_applied_once():
+    """APPROVAL_ONCE (approvals #21 and #25 of 2026-12-07: each video went to YouTube twice, 3 s apart): a second decision while the
+    action runs finds the approval decided (KeyError) and the action runs once; a failed action puts it back to
+    pending, and it can be approved again."""
+    import threading
+    s = store()
+    uploads, started, release = [], threading.Event(), threading.Event()
+
+    def upload(target, params):
+        uploads.append(target)
+        started.set()
+        release.wait(5)
+        return {"applied": True}
+
+    aid = s.request_approval("publish_video", "chan:youtube", {"video": "v.mp4"})
+    first = threading.Thread(target=lambda: s.decide(aid, True, handlers={"publish_video": upload}))
+    first.start()
+    started.wait(5)
+    try:
+        s.decide(aid, True, handlers={"publish_video": upload})
+        raise AssertionError("a second decision was applied")
+    except KeyError:
+        pass
+    finally:
+        release.set()
+        first.join(5)
+    assert uploads == ["chan:youtube"], uploads
+    bid = s.request_approval("publish_video", "other:youtube", {})
+
+    def broken(target, params):
+        raise RuntimeError("network down")
+    try:
+        s.decide(bid, True, handlers={"publish_video": broken})
+        raise AssertionError("no error")
+    except RuntimeError:
+        pass
+    assert [a["approval_id"] for a in s.approvals()] == [bid]
+    assert s.decide(bid, True, handlers={"publish_video": lambda t, p: {"applied": True}}) == {"applied": True}
+
+
+def test_the_approval_buttons_send_once():
+    """The standup's decision form is sent once (its buttons disabled at the first submit, the pressed one's value
+    kept), and a second request on a decided approval goes back to the list (no 404, nothing applied)."""
+    root = Path(__file__).resolve().parents[2]
+    page = (root / "app" / "web" / "templates" / "breeze_standup.html").read_text(encoding="utf-8")
+    js = (root / "app" / "static" / "js" / "breeze.js").read_text(encoding="utf-8")
+    assert "approval_decide" in page and 'class="inline" data-once>' in page
+    assert 'form[data-once]' in js and "button.disabled = true" in js and "pressed.value" in js
+    from app.web.app import app
+    st, calls = store(), []
+    aid = st.request_approval("publish_video", "breeze_(math):youtube", {"video": "v.mp4"})
+    app.config.update(SUPERVISION_DB=st.db_path,
+                      HANDLERS={"publish_video": lambda target, p: (calls.append(target), {"applied": True})[1]})
+    try:
+        client = app.test_client()
+        client.get("/standup")
+        token = client.get_cookie("csrf").value
+        codes = [client.post(f"/approvals/{aid}", data={"decision": "approve", "csrf": token}).status_code
+                 for _ in range(2)]
+        missing = client.post("/approvals/99999", data={"decision": "approve", "csrf": token}).status_code
+    finally:
+        app.config.pop("SUPERVISION_DB", None)
+        app.config.pop("HANDLERS", None)
+    assert codes == [302, 302] and calls == ["breeze_(math):youtube"] and missing == 404, (codes, calls, missing)
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted((k, v) for k, v in globals().items() if k.startswith("test_")):

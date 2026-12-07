@@ -461,7 +461,11 @@ def approval_decide(approval_id):
     try:
         supervision().decide(approval_id, request.form.get("decision") == "approve", app.config.get("HANDLERS", APPROVAL_HANDLERS))
     except KeyError:
-        abort(404)
+        # already decided (a second click while the first one uploads): back to the list, nothing applied twice
+        with supervision().connect() as c:
+            row = c.execute("SELECT status FROM approvals WHERE approval_id=?", (approval_id,)).fetchone()
+        if row is None or row["status"] == "pending":
+            abort(404)
     return redirect(url_for("standup") + "#approvals")
 
 

@@ -67,10 +67,11 @@ AGENT = "agent005"
 SKILLS = [
     {"skill_id": "education_qa", "version": "1.0", "objective": "Review accuracy, simplicity and clarity of the video",
      "summary": "Pass, or reject to agent003/agent004 with blocking issues; domain rules per channel."},
-    {"skill_id": "visual_gate", "version": "1.1",
+    {"skill_id": "visual_gate", "version": "1.2",
      "objective": "Send back to agent004 a storyboard, or a rendered video, that still shows visual defects",
      "summary": "Blocking issues (kind layout): before the render, a comparison or focus page that does not fit (a "
-                "circuit across both panels); after the render (agent000), what agent010 measured on the real page "
+                "circuit across both panels) and a box naming a kind of content instead of a real one (« Code source "
+                "lisible »); after the render (agent000), what agent010 measured on the real page "
                 "(overlaps, frame edges) and a scene with nothing new for more than 8 s on the real voice. Estimates "
                 "never block. Still there after max_revisions: nothing delivered. Setting visual_gate. Seen in qa.json "
                 "issues and the run's revisions."},
@@ -633,9 +634,10 @@ def fix_circuits(brief, corrections):
 
 def visual_gate(briefs, templates):
     """The blocking visual problems of the corrected storyboard (see the module's docstring, 4.): a comparison or
-    focus page that does not fit its template (agent004's empty_panels). Only facts of the storyboard: what can only
+    focus page that does not fit its template (agent004's empty_panels), and a box that names a kind of content
+    instead of showing one (agent004's meta_labels, INSTANCE_NOT_LABEL). Only facts of the storyboard: what can only
     be estimated before the render (overlaps, still time) is judged after it, on the real page and voice."""
-    from app.agent.agent004_visualbriefgenerator import empty_panels
+    from app.agent.agent004_visualbriefgenerator import empty_panels, meta_labels
     from app.models.visual_brief_schema import SceneVisualBrief as Brief
     valid = {}
     for scene_id, brief in briefs.items():
@@ -643,7 +645,7 @@ def visual_gate(briefs, templates):
             valid[scene_id] = Brief.model_validate(brief)
         except ValueError:                     # the schema check of run() reports it
             pass
-    return list(empty_panels(valid, templates))
+    return list(empty_panels(valid, templates)) + meta_labels(list(valid), valid)
 
 
 # ---------------------------------------------------------------- issue severity (observation mode)

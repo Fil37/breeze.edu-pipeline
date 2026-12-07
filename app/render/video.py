@@ -40,7 +40,9 @@ LOUDNESS_TARGET = {"I": -16.0, "TP": -1.5, "LRA": 11.0}   # integrated LUFS, tru
 # many dB above it (a speech peak is about 10 dB above its loudness: the effects stay under it).
 MUSIC_UNDER_VOICE = 21.0
 EFFECTS_PEAK_OVER_VOICE = 6.0
-DUCKING = "sidechaincompress=threshold=0.02:ratio=4:attack=20:release=500"
+# attack 250 ms (was 20: the music fell at once each time the voice came back, a pump heard at every scene's start,
+# the user's review of 2026-12-07), release 500 ms
+DUCKING = "sidechaincompress=threshold=0.02:ratio=4:attack=250:release=500"
 
 
 def scene_field(scene, *names):

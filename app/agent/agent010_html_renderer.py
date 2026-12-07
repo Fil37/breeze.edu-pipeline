@@ -70,7 +70,7 @@ from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
-from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, voice_report   # the voice: ElevenLabs, else edge-tts
+from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, spelled_acronyms, voice_report   # the voice: ElevenLabs, else edge-tts
 # the ElevenLabs voice-overs already made, reused when a scene is rendered again with the same words (2026-12-07)
 VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance", "voice_cache")
 from app.render import fluent3d, fritzing
@@ -95,8 +95,8 @@ AGENT = "agent010"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "html_render", "version": "1.1", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
-     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache)."},
+    {"skill_id": "html_render", "version": "1.2", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
+     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms)."},
     {"skill_id": "vertical_format", "version": "2.0",
      "objective": "Draw each video a second time for the phone (TikTok, 1080 x 1920), composed for the vertical",
      "summary": "The same scene page in portrait (portraitLayout): the drawing framed on what it occupies and "
@@ -6429,6 +6429,19 @@ function layoutConflicts() {
     if (Math.min(ra.r, rb.r) > Math.max(ra.l, rb.l) + 1 && Math.min(ra.b, rb.b) > Math.max(ra.t, rb.t) + 1)
       found.push(`${a.id} overlaps ${b.id}`);
   }
+  // a badge's arrow under another thing (the microprocessor video of 2026-12-07, scene 6: the formula drawn over the
+  // arrow from « Signaux binaires » to the processor, unseen: only boxes were compared)
+  for (const e of Object.values(E)) {
+    if (!e.ann || e.placedForMotion) continue;
+    const target = e.data.annotation && e.data.annotation.target, shown = [e.spawn ?? 0, e.out ?? Infinity];
+    for (const o of items) {
+      if (o.id === e.data.id || o.id === target || o.rides === e.data.id || o.badge && o.origin === e.ann.tip) continue;
+      if (o.shown && (o.shown[1] <= shown[0] || shown[1] <= o.shown[0])) continue;
+      const r = o.plot || o.r;
+      if (segmentHits(e.ann.tail, e.ann.end || e.ann.tip, {l: r.l + 2, t: r.t + 2, r: r.r - 2, b: r.b - 2}))
+        found.push(`${o.id} covers the arrow of ${e.data.id}`);
+    }
+  }
   return found;
 }
 // Wires that read badly (the AOP run of 2026-11-08: Rf's two wires crossed over the AOP, the + input's
@@ -7149,6 +7162,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     manifest = {"video_path": video_path, "duration": duration if duration is not None else script.get("total_duration_sec"),
                 "resolution": f"{WIDTH}x{HEIGHT}", "renderer_used": renderer_used, "soundtrack": sound.get("made"),
                 "rendered_at": utc_now(), "status": status, "voice_engine": voice_engine, "scenes": scenes}
+    spelled = spelled_acronyms(" ".join(str(scene_field(x, "narration_text", "narration") or "") for x in script["scenes"])
+                               + " " + str((script.get("plan") or {}).get("narration") or ""))
+    if spelled:                                         # said letter by letter: to check by ear (ACRONYM_SOUNDS)
+        manifest["spelled_acronyms"] = spelled
     quality = visual_quality(storyboard, scenes)        # roadmap P0.3: measured, separate from the QA's score
     if quality:
         manifest["visual_quality"] = quality

@@ -38,8 +38,8 @@ AGENT = "agent003"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "narration_script", "version": "1.1", "objective": "Write the spoken narration, scene by scene",
-     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German; a QA revision aimed at some scenes rewrites only those."},
+    {"skill_id": "narration_script", "version": "1.2", "objective": "Write the spoken narration, scene by scene",
+     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German; a QA revision aimed at some scenes rewrites only those; a value 0 or 1 said without its article (« un à un ») sent back."},
 ]
 MIN_SCENE_WORDS = 15      # below this a scene's audio is too short for its animations
 WORDS_PER_SEC = 3.1       # the narrator's pace (ElevenLabs at speed 1.12: 3.0 to 3.3 measured on the run of 2026-11-02)
@@ -386,11 +386,26 @@ def acts_problems(scenes, acts):
         f"{i}. {act}" for i, act in enumerate(acts, start=1))]
 
 
+# A digit said as a word without its article reads as another phrase (the microprocessor video of 2026-12-07:
+# "zéro correspond à un état électrique bas, un à un état électrique haut" was heard "un à un", one by one).
+BARE_DIGIT = re.compile(r"(?:^|[,;:]\s*|\bet\s+)(zéro|un)\s+à\s+(?:un|une|zéro)\b", re.IGNORECASE)
+
+
+def bare_digits(scenes, plan=None):
+    """Scenes where a value 0 or 1 said without its article runs into what follows ("…, un à un état haut")."""
+    texts = [(f"scene {s.get('scene_id')}", str(s.get("narration_text") or "")) for s in scenes]
+    texts += [("plan", str((plan or {}).get("narration") or ""))] if isinstance(plan, dict) else []
+    return [f"{where}: « {m.group(0).strip(' ,;:')} » is heard as another phrase (« un à un » = one by one): say the "
+            f"value with its article, « le {m.group(1).lower()} correspond à … »"
+            for where, text in texts for m in BARE_DIGIT.finditer(text)]
+
+
 def script_problems(answer, domain=None, acts=None, outline=None):
     """(problems: acronyms used before being said in full, a language channel's repeated examples and acts;
     the scenes' word count): what a retry is asked to fix."""
     scenes = answer.get("scenes") or []
-    return (undefined_acronyms(scenes, answer.get("plan")) + (repeated_examples(scenes) if domain == "language" else [])
+    return (undefined_acronyms(scenes, answer.get("plan")) + bare_digits(scenes, answer.get("plan"))
+            + (repeated_examples(scenes) if domain == "language" else [])
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {}), word_count(scenes))
 
 

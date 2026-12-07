@@ -203,6 +203,14 @@ its screen shows the value when it is said, the two probes on one component are 
 (collecteur)"), and a badge over a component's name is a conflict even when it points at that component.
 Check: `python app/tests/test_render_gate.py`.
 
+**Review of 2026-12-07 (the microprocessor video)**: a card or a chain step that names a kind of content
+(« Code source lisible ») instead of showing a real one is sent back by agent004 and blocks in agent005
+(`meta_labels`, INSTANCE_NOT_LABEL); a badge's arrow under another thing is a layout conflict; the voice says every
+SI prefix on the units (`1 GHz` -> « 1 gigahertz », `8 Go`, `3 kWh`) and the acronyms that are words (`CMOS` ->
+« cémosse », `ACRONYM_SOUNDS`), and `render_manifest.json` lists in `spelled_acronyms` the ones still spelled;
+agent003 sends back a 0 or 1 said without its article (« …, un à un état haut »); the music ducks under the voice
+with a 250 ms attack. Tests: `app/tests/test_review_fixes.py`.
+
 **Transistors and new parts** (2026-12-05): a bipolar transistor `BJT` (NPN, or PNP with `"polarity": "pnp"`, its
 modes blocked / active / saturated), laid out as in a course by `layout_solver.place_bjt` (common emitter: the load
 over the collector, the base resistor on the left, 0 V under the emitter). Ten two-lead symbols drawn from

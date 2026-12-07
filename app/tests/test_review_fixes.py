@@ -1,0 +1,138 @@
+"""
+The review of the microprocessor video (2026-12-07, the user's notes, checked on its frames and its narration):
+  1. INSTANCE_NOT_LABEL: a card or a chain step that names a kind of content ("Phrase en français", "Code source
+     lisible", "Code machine binaire") instead of showing one is sent back by agent004 and blocks in agent005's
+     visual_gate; a box holding a real example passes ("« Bonjour ! »", "01000010", "if bouton == 1:").
+  2. a badge's arrow under another thing is a conflict of layoutConflicts (scene 6: the formula drawn over the
+     arrow from « Signaux binaires » to the processor). The subtitles' band was already reserved (FLOOR).
+  3. the voice: every SI prefix on the units ("1 GHz" -> "1 gigahertz", "8 Go", "3 kWh"), the acronyms said as a
+     word ("CMOS" -> "cémosse"), the ones still spelled listed (spelled_acronyms); agent003 sends back a 0 or 1
+     said without its article ("…, un à un état haut", heard "un à un").
+  4. the music ducked under the voice with a 250 ms attack (was 20 ms: a pump at every scene's start).
+Offline, except 2 (Chromium, as test_html_scene.py).
+
+  .venv/bin/python app/tests/test_review_fixes.py
+"""
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
+sys.path.insert(0, ROOT)
+from app.agent import agent003_scriptwriter as agent003           # noqa: E402
+from app.agent import agent004_visualbriefgenerator as agent004   # noqa: E402
+from app.agent import agent005_educationqa as agent005            # noqa: E402
+from app.agent import agent010_html_renderer as agent010          # noqa: E402
+from app.models.visual_brief_schema import SceneVisualBrief       # noqa: E402
+from app.render import video                                      # noqa: E402
+from app.tts_manager import normalize_text_for_tts, spelled_acronyms   # noqa: E402
+
+# scene 6 of the microprocessor video, as agent004 wrote it (storyboard.json of 2026-12-07)
+SCENE_6 = {'scene_id': '6', 'text_overlay': {'title': 'Le rôle du processeur et son origine', 'subtitle': "1971 : l'Intel 4004, premier microprocesseur", 'clear_previous': True, 'duration': None}, 'entities': [{'id': 'micro_1', 'type': 'MICROCONTROLLER', 'layer': 'CIRCUIT', 'position': [0.0, 0.29, 0.0], 'initial_state': {'label': 'Processeur', 'instructions': ['Lire données', 'Traiter', 'Sortir résultat']}}, {'id': 'memoire_1', 'type': 'OBJECT', 'layer': 'CIRCUIT', 'position': 'RIGHT', 'initial_state': {'icon': 'floppy-disk', 'label': 'Mémoire de masse'}}, {'id': 'puce_1', 'type': 'OBJECT', 'layer': 'CIRCUIT', 'position': 'LEFT', 'initial_state': {'icon': 'cpu', 'label': 'Intel 4004 (1971)'}}, {'id': 'annot_1', 'type': 'ARROW_ANNOTATION', 'layer': 'CIRCUIT', 'position': [0.0, -1.72, 0.0], 'initial_state': {'text': 'Signaux binaires', 'direction': 'UP', 'target': 'micro_1', 'tone': 'key'}}, {'id': 'formule_1', 'type': 'TEX_FORMULA', 'layer': 'CIRCUIT', 'position': [-0.33, -3.03, 0.0], 'initial_state': {'latex': '\\text{Instructions par seconde} = f \\times \\text{instructions par cycle}', 'tone': 'result'}}], 'connections': [], 'actions': [{'at': 0.72, 'action': 'set_state', 'target': 'micro_1', 'state': {'run': True}, 'cue': 'traite l’information'}, {'at': 2.05, 'action': 'emphasize', 'target': 'micro_1', 'effect': 'pulse', 'cue': 'accepte des données binaires'}, {'at': 6.91, 'action': 'spawn', 'target': 'annot_1', 'cue': 'fournit un résultat binaire'}, {'at': 10.03, 'action': 'spawn', 'target': 'memoire_1', 'cue': 'comme une mémoire de masse'}, {'at': 12.94, 'action': 'emphasize', 'target': 'memoire_1', 'effect': 'pulse', 'cue': 'le disque ou la clé'}, {'at': 16.78, 'action': 'emphasize', 'target': 'micro_1', 'effect': 'pulse', 'cue': 'processeur complet sur une puce'}, {'at': 18.47, 'action': 'spawn', 'target': 'puce_1', 'cue': 'En 1971'}, {'at': 19.8, 'action': 'set_state', 'target': 'puce_1', 'state': {'active': True}, 'cue': 'processeur à 4 bits'}, {'at': 21.43, 'action': 'emphasize', 'target': 'puce_1', 'effect': 'pulse', 'cue': 'premier microprocesseur'}, {'at': 23.43, 'action': 'fade_out', 'target': 'memoire_1', 'cue': 'grâce à la miniaturisation'}, {'at': 30.64, 'action': 'set_state', 'target': 'micro_1', 'state': {'run': True}, 'cue': 'exécute des instructions binaires'}, {'at': 32.94, 'action': 'emphasize', 'target': 'annot_1', 'effect': 'pulse', 'cue': 'commuter des transistors'}, {'at': 35.65, 'action': 'spawn', 'target': 'formule_1', 'cue': 'sa rapidité dépend'}, {'at': 36.62, 'action': 'emphasize', 'target': 'formule_1', 'effect': 'pulse', 'cue': 'autant de son architecture'}, {'at': 39.08, 'action': 'emphasize', 'target': 'micro_1', 'effect': 'pulse', 'cue': 'Voilà l’essentiel'}]}
+
+
+def report(label, problems):
+    print(f'{"FAIL" if problems else "PASS"}  {label}' + "".join(f"\n      problem: {p}" for p in problems))
+    return not problems
+
+
+def brief(scene_id, entities):
+    return {"scene_id": scene_id, "text_overlay": {"title": "Titre"}, "entities": entities, "connections": [],
+            "actions": []}
+
+
+def case_meta_labels():
+    problems = []
+    meta = {"1": brief("1", [{"id": "cards", "type": "CARD_SCENE", "position": [0, 0, 0], "initial_state": {"cards": [
+                {"icon": "monitor", "title": "Phrase en français", "text": "Vous tapez une phrase lisible."},
+                {"icon": "cpu", "title": "Processeur", "text": "Il ne lit ni mots ni couleurs."}]}}]),
+            "2": brief("2", [{"id": "chain_2", "type": "CHAIN", "position": [0, 0, 0], "initial_state": {"steps": [
+                "Code source lisible", "Traduction", "Code machine binaire", "Processeur exécute"]}}])}
+    real = {"1": brief("1", [{"id": "cards", "type": "CARD_SCENE", "position": [0, 0, 0], "initial_state": {"cards": [
+                {"icon": "monitor", "title": "Phrase", "text": "« Bonjour ! »"},
+                {"icon": "binary", "title": "Code", "text": "01000010"}]}}]),
+            "2": brief("2", [{"id": "chain_2", "type": "CHAIN", "position": [0, 0, 0], "initial_state": {"steps": [
+                "if bouton == 1:", "Traduction", "10110000 01100001", "Processeur exécute"]}}])}
+    as_models = lambda briefs: {k: SceneVisualBrief.model_validate(v) for k, v in briefs.items()}   # noqa: E731
+    found = agent004.meta_labels(["1", "2"], as_models(meta))
+    names = " ".join(found)
+    for label in ("Phrase en français", "Code source lisible", "Code machine binaire"):
+        if label not in names:
+            problems.append(f"« {label} » not sent back: {found}")
+    if "Processeur" in names or "Traduction" in names:
+        problems.append(f"a box naming a part or an action was sent back: {found}")
+    if agent004.meta_labels(["1", "2"], as_models(real)):
+        problems.append(f"real examples sent back: {agent004.meta_labels(['1', '2'], as_models(real))}")
+    gate = agent005.visual_gate(meta, {"1": "circuit", "2": "circuit"})
+    if len(gate) != 3:
+        problems.append(f"visual_gate does not block the meta labels: {gate}")
+    if "SHOW ONE, NEVER ITS NAME" not in agent004.PROMPT:
+        problems.append("the prompt does not ask for a real example")
+    return report("1. a box naming a kind of content is sent back (agent004) and blocks (agent005)", problems)
+
+
+def case_arrow_covered():
+    from playwright.sync_api import sync_playwright
+    import tempfile
+    problems = []
+    moved = {**SCENE_6, "entities": [e for e in SCENE_6["entities"] if e["id"] != "formule_1"]}
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1920, "height": 1080})
+        try:
+            found = {}
+            for name, scene in (("covered", SCENE_6), ("clear", moved)):
+                path = os.path.join(folder, f"{name}.html")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(agent010.build_page(agent010.page_data(scene, 40.0, 40)))
+                agent010.open_scene(page, path)
+                page.evaluate("window.seek(39.5)")
+                found[name] = page.evaluate("window.layoutConflicts || []")
+        finally:
+            browser.close()
+    if "formule_1 covers the arrow of annot_1" not in found["covered"]:
+        problems.append(f"the formula over the badge's arrow is not a conflict: {found['covered']}")
+    if any("covers the arrow" in c for c in found["clear"]):
+        problems.append(f"an arrow with nothing on it is a conflict: {found['clear']}")
+    return report("2. a badge's arrow under a formula is a layout conflict (scene 6)", problems)
+
+
+def case_voice():
+    problems = []
+    said = {"un processeur à 400 MHz": "un processeur à 400 mégahertz",
+            "un autre à 1 GHz": "un autre à 1 gigahertz",
+            "vers 3 à 4 GHz": "vers 3 à 4 gigahertz",
+            "8 Go de mémoire": "8 gigaoctets de mémoire",
+            "3 kWh": "3 kilowattheures", "2,2 µF": "2 virgule 2 microfarads", "10 ns": "10 nanosecondes",
+            "12 kΩ": "12 kilo ohms", "6 V": "6 volts", "5 mm": "5 millimètres",
+            "La technologie CMOS": "La technologie cémosse", "la RAM": "la rame",
+            "le FPGA": "le èf-pé-jé-a", "la NASA": "la NASA", "porte ET": "porte et"}
+    for written, expected in said.items():
+        if normalize_text_for_tts(written) != expected:
+            problems.append(f"{written!r} -> {normalize_text_for_tts(written)!r}, expected {expected!r}")
+    if spelled_acronyms("Le CPU, la RAM, le FPGA, la NASA, une porte ET") != ["CPU", "FPGA"]:
+        problems.append(f"spelled_acronyms: {spelled_acronyms('Le CPU, la RAM, le FPGA, la NASA, une porte ET')}")
+    bad = [{"scene_id": 4, "narration_text": "Un bit vaut zéro ou un ; zéro correspond à un état électrique bas, "
+                                             "un à un état électrique haut."}]
+    good = [{"scene_id": 4, "narration_text": "Le zéro correspond à un état bas, le un à un état haut. "
+                                              "Il compte les cycles un à un ? Non."}]
+    if not agent003.bare_digits(bad) or "scene 4" not in agent003.bare_digits(bad)[0]:
+        problems.append(f"« un à un état » not sent back: {agent003.bare_digits(bad)}")
+    if agent003.bare_digits(good):
+        problems.append(f"a value with its article sent back: {agent003.bare_digits(good)}")
+    if not any("un à un" in p for p in agent003.script_problems({"scenes": bad})[0]):
+        problems.append("script_problems does not send the bare digit back")
+    return report("3. the voice: prefixed units, acronyms said as words, « un à un » sent back", problems)
+
+
+def case_ducking():
+    import re
+    attack = int(re.search(r"attack=(\d+)", video.DUCKING).group(1))
+    release = int(re.search(r"release=(\d+)", video.DUCKING).group(1))
+    problems = [] if attack >= 250 and release >= 300 else [f"attack {attack} ms, release {release} ms"]
+    return report("4. the music ducked under the voice with a soft attack (>= 250 ms)", problems)
+
+
+if __name__ == "__main__":
+    results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking()]
+    sys.exit(0 if all(results) else 1)

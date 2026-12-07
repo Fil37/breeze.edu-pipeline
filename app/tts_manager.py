@@ -100,7 +100,25 @@ ACRONYM_LETTERS = {"A": "a", "B": "bé", "C": "cé", "D": "dé", "E": "eu", "F":
                    "S": "ès", "T": "té", "U": "u", "V": "vé", "W": "doublevé", "X": "ix", "Y": "igrec", "Z": "zèd"}
 # Acronyms said as words: left alone; any other 2 to 4 capitals ("IPC", "PIB", "ISS") are spelled.
 SPOKEN_ACRONYMS = {"NASA", "ONU", "OTAN", "OPEP", "UNESCO", "UNICEF", "CAC", "SMIC", "LED", "OK"}
-UNITS = {"V": "volts", "mV": "millivolts", "kV": "kilovolts", "A": "ampères", "mA": "milliampères", "W": "watts",
+# Acronyms said as a word the voice cannot guess, written as they sound (the microprocessor video of 2026-12-07:
+# "CMOS" came out "cé-èm-o-ès", it is said "cémosse"). Which acronym is a word cannot be worked out from its
+# letters: this list grows, and agent010 lists in render_manifest.json "spelled_acronyms" every one it spelled.
+ACRONYM_SOUNDS = {"CMOS": "cémosse", "NMOS": "ène-mosse", "PMOS": "pé-mosse", "MOSFET": "mosfète", "RAM": "rame",
+                  "ROM": "romme", "DRAM": "dé-rame", "SRAM": "èsse-rame", "BIOS": "bayosse", "ASIC": "azik",
+                  "JTAG": "jé-tag", "MEMS": "mèmse", "RISC": "risque", "CISC": "sisque", "NAND": "nande",
+                  "LIDAR": "lidar", "RADAR": "radar", "LASER": "laser", "SCSI": "skeuzi", "SIM": "sime"}
+# Every SI prefix on the electrical units (the microprocessor video of 2026-12-07: "400 MHz" was said, "1 GHz"
+# and "4 GHz" were read as letters: only the units listed one by one were known). The units listed below win.
+PREFIXES = {"p": "pico", "n": "nano", "µ": "micro", "μ": "micro", "m": "milli", "k": "kilo", "M": "méga", "G": "giga",
+            "T": "téra"}
+PREFIXED = {"Hz": ("hertz", PREFIXES), "V": ("volts", PREFIXES), "A": ("ampères", PREFIXES), "W": ("watts", PREFIXES),
+            "Wh": ("wattheures", {k: v for k, v in PREFIXES.items() if k in "kMGT"}), "Ω": (" ohms", PREFIXES),
+            "F": ("farads", PREFIXES), "H": ("henrys", {k: v for k, v in PREFIXES.items() if k in "pnµμm"}),
+            "s": ("secondes", {k: v for k, v in PREFIXES.items() if k in "pnµμm"}), "J": ("joules", PREFIXES),
+            "o": ("octets", {k: v for k, v in PREFIXES.items() if k in "kMGT"}),
+            "bit": ("bits", {k: v for k, v in PREFIXES.items() if k in "kMGT"})}
+UNITS = {prefix + unit: name + said for unit, (said, prefixes) in PREFIXED.items() for prefix, name in prefixes.items()}
+UNITS |= {"V": "volts", "mV": "millivolts", "kV": "kilovolts", "A": "ampères", "mA": "milliampères", "W": "watts",
          "kW": "kilowatts", "Ω": "ohms", "N": "newtons", "J": "joules", "Hz": "hertz", "kg": "kilos",
          "kΩ": "kilo ohms", "MΩ": "méga ohms", "µA": "microampères", "μA": "microampères", "mW": "milliwatts",
          "kHz": "kilohertz", "MHz": "mégahertz", "µF": "microfarads", "μF": "microfarads", "nF": "nanofarads", "pF": "picofarads",
@@ -172,6 +190,8 @@ TTS_RULES = [
     (re.compile(rf"(?:{NUM_LEFT}|{VAR_LEFT})\s*/\s*(?:{NUM_RIGHT}|{VAR_RIGHT})"), " sur "),
     (re.compile(rf"{NUM_LEFT}\s*-\s*(?:{NUM_RIGHT}|{VAR_RIGHT})|{VAR_LEFT}\s*-\s*{NUM_RIGHT}"
                 rf"|{VAR_LEFT}\s+-\s+{VAR_RIGHT}|(?<![\w-])-(?=\s*\d)"), " moins "),
+    (re.compile(r"(?<![\w-])(" + "|".join(sorted(ACRONYM_SOUNDS, key=len, reverse=True)) + r")(?![\w'’-])"),
+     lambda m: ACRONYM_SOUNDS[m.group(1)]),                                 # CMOS -> cémosse
     (re.compile(r"(?<![\w-])([A-Z]{2,4})(?![\w'’-])"),                    # l'IPC -> l'i-pé-cé (not NASA)
      lambda m: m.group(1) if m.group(1) in SPOKEN_ACRONYMS else "-".join(ACRONYM_LETTERS[c] for c in m.group(1))),
     (re.compile(r"(?<![\w'’-])([A-Za-z])\(\s*([A-Za-z])\s*\)"), r"\1 de \2"),          # f(x) -> f de x
@@ -197,6 +217,13 @@ def normalize_text_for_tts(text: str) -> str:
     for pattern, replacement in TTS_RULES:
         text = pattern.sub(replacement, text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def spelled_acronyms(text):
+    """The acronyms the voice will spell letter by letter in `text`: to be checked by ear (ACRONYM_SOUNDS)."""
+    text = str(text or "")
+    return sorted({a for a in re.findall(r"(?<![\w-])([A-Z]{2,4})(?![\w'’-])", text)
+                   if a not in SPOKEN_ACRONYMS and a not in ACRONYM_SOUNDS and a not in CAPITAL_WORDS})
 
 
 def warn(message):

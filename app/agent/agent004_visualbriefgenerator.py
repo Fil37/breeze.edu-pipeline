@@ -70,7 +70,7 @@ AGENT = "agent004"
 # user approves their activation on the standup).
 SKILLS = [
     {"skill_id": "visual_storyboard", "version": "1.2", "objective": "Turn each scene into a visual brief the renderer can draw",
-     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus."},
+     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus; a box naming a kind of content (« Code source lisible ») instead of a real one sent back."},
     {"skill_id": "german_sentences", "version": "1.0", "objective": "Show German word order happening on SENTENCE pieces",
      "summary": "Wrong orders marked, the said sentence shown whole, verdicts timed on the move."},
     {"skill_id": "generated_hook_film", "version": "1.0",
@@ -384,6 +384,49 @@ CARD_RULE = """  * the Earth's water or a volcano (the water cycle, evaporation,
     it. Each card: an icon (a name of the OBJECT icons above, drawn in relief; else a Lucide icon name), a short
     French title and text; links for a process ("donc", "attire"); {"step": n} on the words that name each card.
     Only when no other piece fits: a circuit, a graph, a formula, a table... stay theirs."""
+
+
+# INSTANCE_NOT_LABEL (the microprocessor video of 2026-12-07, the user's review: scene 1 showed a card "Phrase en
+# français: Vous tapez une phrase lisible", scene 2 the steps "Code source lisible -> Traduction -> Code machine
+# binaire": the kind of thing written out, where a real sentence, real code and real bits were wanted).
+CONTENT_NOUNS = re.compile(r"\b(?:phrases?|textes?|mots?|codes?|programmes?|instructions?|données|valeurs?|nombres?|"
+                           r"chiffres?|messages?|signal|signaux|trames?|fichiers?|commandes?|requêtes?|caractères?|"
+                           r"lettres?|octets?|bits?)\b", re.IGNORECASE)
+# what makes a text a real example: a digit, quotes, code punctuation, or a word in capitals (ADD, MOV, ASCII)
+CONCRETE = re.compile(r"\d|[«»\"“”`=(){}\[\];<>_#*+/]|\b[A-Z]{2,}\b")
+
+
+def label_texts(brief):
+    """(where, name, whole text) of what a brief writes in its boxes: each card (its title names it, its text may
+    hold the example), each chain step, each object's label."""
+    out = []
+    for e in brief.entities:
+        state = e.initial_state if isinstance(e.initial_state, dict) else {}
+        if e.type == ComponentType.CARD_SCENE:
+            out += [(f"the card « {c.get('title')} »", str(c.get("title") or ""), f"{c.get('title') or ''} {c.get('text') or ''}")
+                    for c in state.get("cards") or [] if isinstance(c, dict)]
+        elif e.type == ComponentType.CHAIN:
+            out += [(f"the step « {step} » of {e.id}", step, step) for step in state.get("steps") or []
+                    if isinstance(step, str)]
+        elif e.type.value in ("OBJECT", "ICON") and isinstance(state.get("label"), str) and state["label"].strip():
+            out.append((f"the label « {state['label']} » of {e.id}", state["label"], state["label"]))
+    return out
+
+
+def meta_labels(order, briefs):
+    """A box that names a kind of content instead of showing one (INSTANCE_NOT_LABEL): a content noun and no
+    concrete token (CONCRETE). Blocking for agent005 too (visual_gate): it is read in the storyboard, not estimated."""
+    errors = []
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        for where, name, text in (label_texts(brief) if brief is not None else []):
+            noun = CONTENT_NOUNS.search(name)
+            if noun and not CONCRETE.search(text):
+                errors.append(f"scene {scene_id}: {where} names a kind of {noun.group(0).lower()} instead of showing "
+                              f"one: put on screen the real {noun.group(0).lower()} the narration means (a real sentence "
+                              f"« Bonjour ! », real code « if bouton == 1: », the real bits « 01000010 », real numbers "
+                              f"« 2, 3, 5, 7 »), its kind at most as a short title")
+    return errors
 
 
 def card_problems(order, briefs):
@@ -961,6 +1004,12 @@ STRICT RULES:
   (a face in close-up is never taken).
   Over the film draw at most {max_over_footage} things: the question as an ARROW_ANNOTATION status badge,
   a formula or one key icon; never icons standing for the setting the film already shows.
+- SHOW ONE, NEVER ITS NAME: when the narration speaks of a content (a sentence, a text, a word, code, a program,
+  an instruction, a value, a number, a signal, data, a message, a frame, a file, a command), the screen shows a
+  real one, the one the narration means: the sentence itself « Bonjour ! », real code « if bouton == 1: », the
+  real bits « 01000010 », real numbers « 2, 3, 5, 7 ». Never the kind of thing as a card title, a box or a step
+  ("Phrase en français", "Code source lisible", "Code machine binaire": they repeat the voice and show nothing).
+  A box of a CHAIN, a card of a CARD_SCENE holds that real example, its kind at most as a short title above it.
 - text_overlay: a short title (under 8 words) and an optional one-line subtitle; set
   clear_previous to true unless the scene explicitly continues the previous scene's title.
 - A title or a subtitle uses only words the viewer already knows at that moment: never a technical
@@ -3644,7 +3693,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += sentences_moved(order, briefs, narrations, channel_domain)
         coherence += sentence_problems(order, briefs, narrations, channel_domain, pair)
         coherence += banned_problems(order, briefs, hidden)
-        coherence += card_problems(order, briefs)
+        coherence += card_problems(order, briefs) + meta_labels(order, briefs)
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get

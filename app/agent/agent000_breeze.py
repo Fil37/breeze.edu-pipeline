@@ -89,7 +89,6 @@ RENDERER_LIMIT = re.compile(
     r"(?:pas|non|not)\s+(?:directement\s+|directly\s+)?(?:représentables?|réalisables?|rendables?|dessinables?|representable)"
     r"|(?:non|pas)\s+disponibles?|not\s+available"
     r"|ne\s+peu(?:t|vent)\s+pas\s+(?:être\s+)?(?:dessin|montr|rend|représent|produi|trac)"
-    r"|ne\s+dessinen?t?\s+(?:ni|pas)"
     r"|cannot\s+(?:be\s+)?(?:draw|render|represent|show)"
     r"|aucun\s+composant|pas\s+de\s+composant|missing\s+component|no\s+component"
     r"|limit(?:e|ation)\s+du\s+renderer|renderer\s+limitation", re.IGNORECASE)
@@ -107,11 +106,17 @@ def call_agent(name, channel_id, settings, routes, run_id, timings):
 
 
 def renderer_limitation(qa):
-    """Why a reject to agent004 cannot be fixed by redoing agent004 (see RENDERER_LIMIT), or None."""
+    """Why a reject to agent004 cannot be fixed by redoing agent004 (see RENDERER_LIMIT), or None.
+    Not a limitation (the chalk trial of 2026-12-07, stopped without a video): a text that names a component which
+    exists as the fix (« il faudrait PRIME_GRID »: agent004 can draw it), and « les scènes ne dessinent pas ce que le
+    plan annonce », which says what the storyboard misses, not what the renderer cannot do (that pattern is gone)."""
     if qa.get("reject_to") != "agent004":
         return None
+    from app.models.visual_brief_schema import ComponentType
+    known = re.compile(r"\b(?:" + "|".join(sorted((re.escape(t.value) for t in ComponentType), key=len, reverse=True)) + r")\b")
     texts = [i.get("text", "") for i in qa.get("issues", []) if isinstance(i, dict) and i.get("severity") == "blocking"]
-    reason = next((str(t) for t in texts + [qa.get("rejection_notes") or ""] if RENDERER_LIMIT.search(str(t))), None)
+    reason = next((str(t) for t in texts + [qa.get("rejection_notes") or ""]
+                   if RENDERER_LIMIT.search(str(t)) and not known.search(str(t))), None)
     if reason is None:
         return None
     unsupported = [str(u) for u in qa.get("unsupported") or []]

@@ -69,8 +69,8 @@ AGENT = "agent004"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "visual_storyboard", "version": "1.1", "objective": "Turn each scene into a visual brief the renderer can draw",
-     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem."},
+    {"skill_id": "visual_storyboard", "version": "1.2", "objective": "Turn each scene into a visual brief the renderer can draw",
+     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus."},
     {"skill_id": "german_sentences", "version": "1.0", "objective": "Show German word order happening on SENTENCE pieces",
      "summary": "Wrong orders marked, the said sentence shown whole, verdicts timed on the move."},
     {"skill_id": "generated_hook_film", "version": "1.0",
@@ -925,8 +925,11 @@ STRICT RULES:
   status badge: "kind": "status", shown beside the diagram without an arrow.
 - LAYOUT TEMPLATE: next to "scene_id" in each scene, "layout_template" names the page the renderer
   draws the scene on (it sits outside the visual brief schema below):
-  * "circuit": the diagram on the left, the instrument column on the right. The default, and the
-    only one for a scene with VOLTMETER_PROBES.
+  * "circuit": the general page, despite its name: whatever the scene draws (a circuit, a graph,
+    formulas, a timeline, icons) on the left, the instrument column on the right (left empty without
+    an instrument). The default for any scene, and the only one for a scene with VOLTMETER_PROBES.
+    Two formulas or two things that follow each other (a statement then its proof, one date then the
+    next) are NOT a comparison: they go together on "circuit", or one at a time on "focus".
   * "comparison": two panels side by side: side A on the left (x < 0), side B on the right (x > 0),
     e.g. "ce qu'on croit" | "ce qui est vrai", or two branches to compare. Only when the scene's
     narration opposes two notions, and only with something drawn on EACH side (an empty panel
@@ -2427,7 +2430,12 @@ ANALOGY_WORDS = re.compile(r"analogi|château d.eau|péage|c.est comme|comme si\
                            r"\btuyau|robinet|rivière|cascade|\bpompe\b", re.IGNORECASE)
 OPPOSITION_WORDS = re.compile(r"contrairement|au contraire|à l.inverse|alors que|tandis que|ce qu.on croit|en réalité|"
                               r"\bversus\b|\bvs\b|d.un côté|de l.autre|par opposition|plutôt que|deux branches|"
-                              r"compar(?:ons|er|aison)|confondre|distinct", re.IGNORECASE)
+                              r"compar(?:ons|er|aison)|confondre|distinct|"
+                              # two kinds named, then the second set against the first (the Riemann run of
+                              # 2026-12-07, scene 10: "deux familles de zéros. Les zéros triviaux … Les zéros
+                              # non triviaux, eux, …" was refused a comparison)
+                              r"\bdeux (?:familles|sortes|types|catégories|genres|cas|camps|façons)\b|"
+                              r"d.une part|d.autre part|,\s*(?:eux|elles|lui),", re.IGNORECASE)
 CIRCUIT_PARTS = {"BATTERY", "LAMP", "SWITCH", "AMMETER", "WIRE_BUS", "EARTH_GROUND", "CHASSIS_MASS", "SUPPLY_RAIL", "POWER_SUPPLY",
                  "RESISTOR", "POTENTIOMETER", "THERMISTOR", "OPAMP", "MOSFET", "BJT", "DIODE", "LED", "HEATER",
                  "CAPACITOR", "INDUCTOR", "ZENER_DIODE", "PHOTODIODE", "LDR", "FUSE", "CRYSTAL", "MOTOR", "BUZZER", "SPEAKER",
@@ -2449,7 +2457,10 @@ def layout_eligibility(narrations):
 
 # A narration that corrects a common belief (2026-12-05): the "myth_reveal" page
 MYTH_WORDS = re.compile(r"idée reçue|idées reçues|on croit|on pense souvent|beaucoup pensent|beaucoup croient|\bmythe|"
-                        r"légende urbaine|contrairement à ce qu|en réalité|c.est faux|erreur courante|on entend souvent",
+                        r"légende urbaine|contrairement à ce qu|en réalité|c.est faux|erreur courante|on entend souvent|"
+                        # a statement corrected (the Riemann run of 2026-12-07, scene 12: "l'hypothèse ne dit pas
+                        # que tous les zéros sont sur la droite…")
+                        r"ne dit pas que|ne veut pas dire que|ne signifie pas que|ce n.est pas (?:vrai|le cas)",
                         re.IGNORECASE)
 FOCUS_MAX = 3            # entities on a "focus" page
 
@@ -2548,7 +2559,9 @@ def layout_problems(order, templates, eligible, locked) -> list:
                    else "its narration makes no explicit analogy" if template == "analogy_fullscreen"
                    else "its narration corrects no common belief" if template == "myth_reveal"
                    else "its narration opposes no two notions")
-            errors.append(f"scene {scene_id}: {template!r} is not allowed: {why}; allowed: {options[scene_id]}")
+            do = (" Two things that do not oppose each other (two formulas, a date then the next) go together on "
+                  "\"circuit\", or the main one alone on \"focus\"." if template in PANEL_TEMPLATES else "")
+            errors.append(f"scene {scene_id}: {template!r} is not allowed: {why}; allowed: {options[scene_id]}.{do}")
     flexible = sum(len(options[i]) > 1 for i in order)
     cap = max(circuit_cap(len(order)), len(order) - flexible)       # never below what eligibility allows
     circuits = sum(templates.get(i) == "circuit" for i in order)

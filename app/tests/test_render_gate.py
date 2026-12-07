@@ -18,6 +18,7 @@ que Wikipedia ?"). Offline: the web, the LLM and the agents are stubbed; app/ins
   13. agent004: a retry redraws only the scenes its problems name
   14. agent010: an unchanged scene page keeps its frames from the last render
   15. Crossref tells a published paper from a deposit; Wikidata gives a story its people and their dates
+  16. layouts: an opposition or a correction found in the words; two formulas in a row go to circuit or focus
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_render_gate.py
@@ -706,7 +707,32 @@ def case_crossref_wikidata():
                   [page.get("text", "")])
 
 
+def case_layout_eligibility():
+    """The Riemann run of 2026-12-07: five scenes forced from "comparison" to "circuit" after three attempts. Two
+    were real oppositions the words missed; the others were two formulas in a row, which the retry now says where
+    to put."""
+    from app.agent import agent004_visualbriefgenerator as agent004
+    problems = []
+    narrations = {
+        "10": "Cette fonction possède deux familles de zéros. Les zéros triviaux sont les entiers pairs négatifs. "
+              "Les zéros non triviaux, eux, vivent dans la bande critique.",
+        "12": "L'hypothèse de Riemann ne dit pas que tous les zéros sont sur la droite.",
+        "4": "En 1900, Hilbert inscrit l'hypothèse de Riemann comme huitième problème de sa liste.",
+    }
+    eligible = agent004.layout_eligibility(narrations)
+    if "comparison" not in eligible["10"] or "myth_reveal" not in eligible["12"] or eligible["4"] != ["circuit", "focus"]:
+        problems.append(f"eligibility: {eligible}")
+    message = agent004.layout_problems(["4"], {"4": "comparison"}, {"4": ["circuit", "focus"]}, set())
+    if not message or "go together on \"circuit\"" not in message[0]:
+        problems.append(f"the retry does not say where two formulas go: {message}")
+    if "the general page, despite its name" not in agent004.PROMPT:
+        problems.append("the prompt still presents \"circuit\" as a circuit only")
+    return report("16. layouts: oppositions and corrections found in the words, two formulas sent to circuit or focus",
+                  problems, [str(eligible)])
+
+
 results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
            case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap(),
-           case_targeted_script(), case_targeted_attempts(), case_frame_reuse(), case_crossref_wikidata()]
+           case_targeted_script(), case_targeted_attempts(), case_frame_reuse(), case_crossref_wikidata(),
+           case_layout_eligibility()]
 sys.exit(0 if all(results) else 1)

@@ -153,13 +153,16 @@ POLYGON_DOC = ('{"step": n} the first n layers: 1 the polygon and its vertices, 
 
 
 # ---- COMPLEX_PLANE
+SUPERSCRIPT = {2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸"}
+
+
 def cfmt(z, digits=3):
     a, b = z.real, z.imag
     a = 0.0 if abs(a) < 1e-9 else a
     b = 0.0 if abs(b) < 1e-9 else b
     if b == 0:
         return fr(a, digits)
-    im = ("" if abs(b) == 1 else fr(abs(b), digits)) + "i"
+    im = ("" if fr(abs(b), digits) == "1" else fr(abs(b), digits)) + "i"      # 0,99998i (w² for w at 45°) is i, never « 1i »
     if a == 0:
         return ("−" if b < 0 else "") + im
     return f"{fr(a, digits)} {'−' if b < 0 else '+'} {im}"
@@ -176,6 +179,9 @@ def complex_numbers(state):
         return {"result": [z + w]}
     if op == "conjugate":
         return {"result": [z.conjugate()]}
+    if op == "powers":                 # z, z·w, z·w², ...: multiplying again and again (1, i, -1, -i, 1 for w = i)
+        w = complex(*state["w"])
+        return {"result": [z * w ** k for k in range(1, state["n"] + 1)]}
     if op == "roots":
         n = state["n"]
         r, a = abs(z) ** (1 / n), cmath.phase(z)
@@ -188,9 +194,16 @@ def complex_problem(state):
     if not (isinstance(z, list) and len(z) == 2 and all(number(v) and abs(v) <= 50 for v in z)) or z == [0, 0]:
         return 'COMPLEX_PLANE "z": [real part, imaginary part], not 0 (e.g. [3, 2] for 3 + 2i)'
     op = state.get("operation")
-    if op not in (None, "multiply", "add", "conjugate", "roots"):
-        return 'COMPLEX_PLANE "operation": "multiply", "add" (with "w"), "conjugate" or "roots" (with "n")'
-    if op in ("multiply", "add"):
+    if op not in (None, "multiply", "add", "conjugate", "roots", "powers"):
+        return ('COMPLEX_PLANE "operation": "multiply", "add" (with "w"), "conjugate", "roots" (with "n") or "powers" '
+                '(with "w" and "n")')
+    if op == "powers":
+        if not (isinstance(state.get("n"), int) and 2 <= state["n"] <= 8):
+            return 'COMPLEX_PLANE "powers" needs "n": 2 to 8 (how many times z is multiplied by w)'
+        w = state.get("w")
+        if isinstance(w, list) and len(w) == 2 and all(number(v) for v in w) and not 0.5 <= abs(complex(*w)) <= 1.5:
+            return 'COMPLEX_PLANE "powers": |w| from 0.5 to 1.5, so that the points stay on the drawing'
+    if op in ("multiply", "add", "powers"):
         w = state.get("w")
         if not (isinstance(w, list) and len(w) == 2 and all(number(v) and abs(v) <= 50 for v in w)):
             return f'COMPLEX_PLANE "{op}" needs "w": [real, imaginary] (e.g. [0, 1] for i)'
@@ -203,7 +216,7 @@ def complex_draw(state, width, height):
     z = complex(*state["z"])
     op = state.get("operation")
     results = complex_numbers(state)["result"]
-    extra = [complex(*state["w"])] if op in ("multiply", "add") else []
+    extra = [complex(*state["w"])] if op in ("multiply", "add", "powers") else []
     reach = max([abs(z), 1.2] + [abs(r) for r in results] + [abs(w) for w in extra] + ([abs(z + extra[0])] if op == "add" else [])) * 1.18
     side = height - 140
     box = (90, 60, 90 + side * 1.25, 60 + side)
@@ -285,6 +298,28 @@ def complex_draw(state, width, height):
         vector(second, r, PURPLE, "z̄")
         second.text(side_x, 300, f"z̄ = {cfmt(r)}", size=28, c=PURPLE, anchor="start", bold=True)
         second.text(side_x, 340, "Le conjugué : le symétrique par rapport à l'axe réel", size=22, c="text", anchor="start")
+    elif op == "powers":
+        w = extra[0]
+        rule = D.layer()
+        rule.text(side_x, 290, f"w = {cfmt(w)} : |w| = {fr(abs(w), 4)}, arg w = {fr(math.degrees(cmath.phase(w)), 4)}°",
+                  size=24, c=ORANGE, anchor="start")
+        rule.text(side_x, 328, f"chaque fois : tourner de {fr(math.degrees(cmath.phase(w)), 4)}°", size=24, c="text",
+                  anchor="start")
+        prev = z
+        for k, c in enumerate(results, start=1):
+            step = D.layer()
+            a0 = cmath.phase(prev)
+            turn = cmath.phase(w)
+            rad = min(abs(prev), abs(c)) * 0.62
+            step.path([P(rad * math.cos(a0 + turn * i / 30), rad * math.sin(a0 + turn * i / 30)) for i in range(31)],
+                      c=ORANGE, w=3, dash=True, arrow=True, draw=False)
+            back = abs(c - z) < 1e-9
+            # beside the tip, the value only, and only up to 4 points: 8 labels of « 0,707 + 0,707i » cover the drawing
+            vector(step, c, PURPLE if not back else BLUE, "", label=cfmt(c) if not back and len(results) <= 4 else False)
+            step.text(side_x, 380 + 38 * (k - 1), f"z·w{SUPERSCRIPT.get(k, '') if k > 1 else ''} = {cfmt(c)}"
+                      + ("  (retour à z)" if back else ""), size=26, c=PURPLE if not back else BLUE, anchor="start",
+                      bold=back)
+            prev = c
     elif op == "roots":
         n = state["n"]
         second = D.layer()
@@ -302,9 +337,11 @@ def complex_draw(state, width, height):
 
 COMPLEX_DOC = ('{"step": n} the first n layers: 1 the plane and the unit circle, 2 z (its modulus and argument), then '
                'with "multiply": 3 w, 4 the product (a rotation by arg w, stretched by |w|); "add": 3 w, 4 the sum '
-               '(parallelogram); "conjugate": 3 the conjugate; "roots": 3 the n roots (a regular polygon), all worked out; '
-               'initial_state {"z": [3, 2] (3 + 2i), optional "operation": "multiply" | "add" (with "w": [0, 1]) | '
-               '"conjugate" | "roots" (with "n": 5)}')
+               '(parallelogram); "conjugate": 3 the conjugate; "roots": 3 the n roots (a regular polygon); "powers": 3 w and '
+               'the turn it makes, then one layer per multiplication (z·w, z·w², ... each turned from the last: 1, i, −1, '
+               '−i, back to 1 for z = 1, w = i, n = 4), all worked out; initial_state {"z": [3, 2] (3 + 2i), optional '
+               '"operation": "multiply" | "add" (with "w": [0, 1]) | "conjugate" | "roots" (with "n": 5) | "powers" (with '
+               '"w": [0, 1] and "n": 4, |w| 0.5 to 1.5)}')
 
 
 # ---- MATRIX

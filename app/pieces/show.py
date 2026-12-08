@@ -27,7 +27,8 @@ WHAT = {
     "PRIME_BLOCKS": "the primes thin out: how many in each block of numbers, falling like 1 / ln x",
     "ZETA_ZEROS": "where the zeros of ζ lie: the critical strip, the line Re(s) = 1/2, the first zeros at their true heights",
     "ZETA_SUM": "the series 1 + 1/2^s + 1/3^s + ...: its partial sums reaching ζ(s) (π²/6 for s = 2), or growing without limit",
-    "COMPLEX_PLANE": "a complex number as a point and an arrow; a product as a rotation, a sum, a conjugate, the n-th roots",
+    "COMPLEX_PLANE": ("a complex number as a point and an arrow; a product as a rotation, multiplying again and again "
+                      "(the powers: 1, i, −1, −i), a sum, a conjugate, the n-th roots"),
     "POLYGON": "a polygon's sides, angles, area and perimeter (Pythagoras on a right triangle)",
     "MATRIX": "a matrix bending the plane (its determinant as the area factor), or a product cell by cell",
     "VECTOR_FIELD": "a field of arrows and a particle's path in it",
@@ -37,9 +38,19 @@ TIMELINE = "TIMELINE"
 FORMULA = "TEX_FORMULA"
 OTHER = {TIMELINE: 'dates on a line, to scale: {"events": [{"date": "1859", "label": "Riemann"}, ...]} (2 to 5 events)',
          FORMULA: 'one relation written large: {"latex": "\\\\zeta(s) = 0"}: only when the scene is about the relation itself'}
-PIECE_SCENES_MAX = 3        # the same piece in more scenes: the video says one thing (ZETA_ZEROS in 9 of 12, trial 1)
+# The same picture: a piece with the same kind of drawing (its "operation", "mode"...), whatever its numbers: trial 4
+# showed ZETA_ZEROS with 10, 8 and 8 zeros, three times the same image; COMPLEX_PLANE "multiply" then "powers" then
+# "roots" are three pictures.
+PIECE_SCENES_MAX = 2        # the same picture in more scenes: the video says one thing (ZETA_ZEROS in 9 of 12, trial 1)
 TIMELINE_SCENES_MAX = 2     # dates are said; a timeline as the picture of more scenes is a history lesson (6 of 12, trial 3)
-FORMULA_SCENES_MAX = 3      # a formula alone is a slide of writing
+FORMULA_SCENES_MAX = 1      # a formula alone is a line of writing on black (3 of 10 in trial 4: empty scenes)
+MODE_KEYS = ("operation", "mode", "field", "surface", "trivial", "sieve", "compare", "regular")
+
+
+def picture(name, state):
+    """What a scene's picture looks like, its numbers aside: (piece, its kind of drawing)."""
+    state = state if isinstance(state, dict) else {}
+    return name, json.dumps({k: state[k] for k in MODE_KEYS if k in state}, sort_keys=True)
 
 
 def drawn_channel(channel_id):
@@ -73,9 +84,10 @@ what each scene SHOWS, now, with its values; the narration then says what the vi
 - The narration describes the drawing as it appears ("regardez : on barre les multiples de 2, puis de 3...",
   "la marche monte d'un cran à chaque nombre premier"), with the values of "state"; a number the piece works out
   (a count, a sum) is said only if you are certain of it: the screen shows it anyway.
-- Variety is the rule: the same piece in {piece_max} scenes at most, never twice in a row with the same values (a
-  step further: other values, another piece); {timeline_max} TIMELINE scenes at most; {formula_max} formula scenes at
-  most. Scene 1, the hook, shows a piece (the most striking picture of the subject), never a TIMELINE.
+- Variety is the rule: the same picture in {piece_max} scenes at most (a piece with the same kind of drawing, even with
+  other numbers, is the same image; another "operation" of the piece is another picture), never twice in a row;
+  {timeline_max} TIMELINE scenes at most; {formula_max} scene of a formula alone at most (a line of writing on black).
+  Scene 1, the hook, shows a piece (the most striking picture of the subject), never a TIMELINE nor a formula.
 The list (piece: what it shows; its values):
 {menu}
 """
@@ -131,20 +143,21 @@ def show_problems(scenes, domain):
             problems.append(f"scene {sid}: {why}" if str(why).startswith(name) else f"scene {sid}: {name}: {why}")
         if not str(show.get("sees") or "").strip():
             problems.append(f"scene {sid}: say in \"sees\" what the viewer sees appear")
-        if sid == str(scenes[0].get("scene_id")) and name == TIMELINE:
-            problems.append(f"scene {sid}, the hook: a TIMELINE opens on two dates and nothing to see: show the most "
-                            f"striking piece of the subject")
-        used.setdefault(name, []).append(sid)
+        if sid == str(scenes[0].get("scene_id")) and name in (TIMELINE, FORMULA):
+            problems.append(f"scene {sid}, the hook: a {name} opens on nothing to see: show the most striking piece of "
+                            f"the subject, the one that makes its question visible")
+        used.setdefault(name if name in (TIMELINE, FORMULA) else picture(name, state), []).append(sid)
         mark = (name, json.dumps(state, sort_keys=True))
         if mark == previous:
             problems.append(f"scene {sid}: the same {name} with the same values as the scene before: a step further "
                             f"(other values) or another piece")
         previous = mark
-    for name, sids in used.items():
-        most = {TIMELINE: TIMELINE_SCENES_MAX, FORMULA: FORMULA_SCENES_MAX}.get(name, PIECE_SCENES_MAX)
+    for key, sids in used.items():
+        most = {TIMELINE: TIMELINE_SCENES_MAX, FORMULA: FORMULA_SCENES_MAX}.get(key, PIECE_SCENES_MAX)
         if len(sids) > most:
-            problems.append(f"scenes {', '.join(sids)}: {name} in {len(sids)} scenes (at most {most}): show another "
-                            f"part of the subject in some of them")
+            name = key if isinstance(key, str) else key[0] + (f" {key[1]}" if key[1] != "{}" else "")
+            problems.append(f"scenes {', '.join(sids)}: {name} in {len(sids)} scenes (at most {most}, whatever its "
+                            f"numbers: the same image): show another part of the subject in some of them")
     return problems
 
 

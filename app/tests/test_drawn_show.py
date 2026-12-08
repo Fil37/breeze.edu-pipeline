@@ -63,8 +63,24 @@ def case_show_problems():
         "4 scenes of zeros": ([scene(i, "ZETA_ZEROS", {"count": i}) for i in range(1, 5)], "in 4 scenes"),
         "3 timelines": ([scene(1, "PRIME_GRID", {"up_to": 100})] + [scene(i, "TIMELINE", dict(TL, n=i)) for i in (2, 4, 6)]
                         + [scene(i, "ZETA_SUM", {"s": 2, "terms": 10 + i}) for i in (3, 5)], "TIMELINE in 3 scenes"),
-        "a long formula": ([scene(1, "TEX_FORMULA", {"latex": "x" * 120})], "90 at most"),
+        "a long formula": ([scene(2, "PRIME_GRID", {"up_to": 50}), scene(1, "TEX_FORMULA", {"latex": "x" * 120})],
+                           "90 at most"),
+        # trial 4 (2026-12-08): 3 scenes of a formula alone, the zeros 3 times with 10, 8, 8 zeros, a hook of nothing
+        "two formulas alone": ([scene(1, "PRIME_GRID", {"up_to": 100}), scene(2, "TEX_FORMULA", {"latex": "a"}),
+                                scene(3, "ZETA_SUM", {"s": 2, "terms": 20}), scene(4, "TEX_FORMULA", {"latex": "b"})],
+                               "TEX_FORMULA in 2 scenes"),
+        "the zeros with other numbers": ([scene(i, "ZETA_ZEROS", {"count": c}) for i, c in ((1, 10), (2, 8), (4, 9))]
+                                         + [scene(3, "ZETA_SUM", {"s": 2, "terms": 20})], "whatever its numbers"),
+        "a hook of a formula": ([scene(1, "TEX_FORMULA", {"latex": "a"}), scene(2, "PRIME_GRID", {"up_to": 100})],
+                                "the hook"),
     }
+    turns = [scene(1, "COMPLEX_PLANE", {"z": [1, 0], "operation": "powers", "w": [0, 1], "n": 4}),
+             scene(2, "COMPLEX_PLANE", {"z": [2, 1], "operation": "multiply", "w": [0, 1]}),
+             scene(3, "COMPLEX_PLANE", {"z": [1, 0], "operation": "roots", "n": 4}),
+             scene(4, "COMPLEX_PLANE", {"z": [3, 2], "operation": "multiply", "w": [0, 2]}),
+             scene(5, "COMPLEX_PLANE", {"z": [3, 4], "operation": "conjugate"})]
+    if show.show_problems(turns, "math"):
+        problems.append(f"the plane with other operations sent back as one picture: {show.show_problems(turns, 'math')}")
     for name, (scenes, want) in bad.items():
         found = show.show_problems(scenes, "math")
         if not any(want in f for f in found):
@@ -195,13 +211,14 @@ def case_storyboard():
 
 STATES = {"PRIME_GRID": {"up_to": 200}, "PRIME_COUNT": {"up_to": 1000, "compare": ["gauss", "li"]},
           "PRIME_BLOCKS": {"block": 1000, "count": 10}, "ZETA_ZEROS": {"count": 10, "trivial": True},
-          "ZETA_SUM": {"s": 2, "terms": 20}, "COMPLEX_PLANE": {"z": [3, 2], "operation": "roots", "n": 5}}
+          "ZETA_SUM": {"s": 2, "terms": 20}, "COMPLEX_PLANE": {"z": [3, 2], "operation": "roots", "n": 5},
+          "COMPLEX_PLANE powers": {"z": [1, 0], "operation": "powers", "w": [0.7071, 0.7071], "n": 8}}
 
 
 def case_text_floor():
     problems = []
     for name, state in STATES.items():
-        piece = DRAWN[name]
+        piece = DRAWN[name.split()[0]]
         drawn = piece.draw(state, *piece.size)
         found = []
 
@@ -219,7 +236,16 @@ def case_text_floor():
             problems.append(f"{name}: no text found to measure")
         elif min(found) < MIN_TEXT:
             problems.append(f"{name}: a text at {min(found)} (under {MIN_TEXT})")
-    return report(f"5. no text of a piece under {MIN_TEXT}: still 17 px at 70 %", problems)
+    from app.pieces.maths import complex_numbers, complex_problem
+    turned = complex_numbers({"z": [1, 0], "operation": "powers", "w": [0, 1], "n": 4})["result"]
+    if [complex(round(c.real, 9), round(c.imag, 9)) for c in turned] != [1j, -1, -1j, 1]:
+        problems.append(f"1 times i again and again: {turned}")
+    texts = json.dumps(DRAWN["COMPLEX_PLANE"].draw(STATES["COMPLEX_PLANE powers"], 1300, 660), ensure_ascii=False)
+    if "1i" in texts.replace("0,7071i", ""):
+        problems.append("« 1i » written for i (w² at 45°)")
+    if complex_problem({"z": [1, 0], "operation": "powers", "w": [0, 3], "n": 4}) is None:
+        problems.append("powers of a w of modulus 3 accepted (the points leave the drawing)")
+    return report(f"5. no text of a piece under {MIN_TEXT}: still 17 px at 70 %; i to the powers 1, 2, 3, 4", problems)
 
 
 if __name__ == "__main__":

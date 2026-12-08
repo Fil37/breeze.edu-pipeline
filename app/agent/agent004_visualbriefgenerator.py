@@ -450,7 +450,8 @@ DRAWN STYLE (this channel: fine lines on black, the user wants the mathematics i
   Re(s) = 1/2 beside ZETA_ZEROS, π²/6 beside ZETA_SUM).
 - Choose the piece from what the sentence is about: the primes themselves PRIME_GRID, how many there are PRIME_COUNT,
   their thinning PRIME_BLOCKS, the zeros ZETA_ZEROS, the series ZETA_SUM; a date or a person: a TIMELINE with one
-  formula. Never the same piece in more than 3 scenes, never the same one twice in a row unchanged.
+  formula. Never the same picture in more than 2 scenes (a piece with the same kind of drawing, whatever its numbers),
+  never the same one twice in a row unchanged.
 - A scene that comes with "show" (the script chose its picture): draw EXACTLY that, its piece with that initial_state
   (a TIMELINE: those events; a TEX_FORMULA: that relation), spawned as "sees" says; you may add one short formula
   above a piece, nothing else. Never another piece, never other values.
@@ -473,7 +474,6 @@ def slide_decks(order, briefs):
     return errors
 
 
-PIECE_SCENES_MAX = 3        # the same drawn piece in more scenes than this: the video says one thing (ZETA_ZEROS in 9 of 12)
 # what a piece already writes beside it: a formula saying it again is an echo (the chalk trial: Re(s) = 1/2 above
 # ZETA_ZEROS, which writes « la droite critique : Re(s) = 1/2 »)
 PIECE_SAYS = {"ZETA_ZEROS": re.compile(r"(?:\\Re|Re)\s*\(?s\)?\s*=\s*(?:\\frac\{1\}\{2\}|1/2|\\tfrac\{1\}\{2\}|0[.,]5)"),
@@ -507,7 +507,7 @@ def piece_problems(order, briefs):
                 if says and says.search(str(f.initial_state.get("latex") or "")):
                     errors.append(f"scene {scene_id}: {f.id} repeats what {piece.id} already writes beside it: "
                                   f"remove it, or show something the piece does not")
-            used.setdefault(piece.type.value, []).append(scene_id)
+            used.setdefault(picture(piece.type.value, piece.initial_state), []).append(scene_id)
         mark = [(p.type.value, json.dumps(p.initial_state, sort_keys=True)) for p in pieces]
         if mark == previous:
             errors.append(f"scene {scene_id}: the same {pieces[0].type.value} as the scene before, unchanged: show "
@@ -518,15 +518,16 @@ def piece_problems(order, briefs):
     if len(timelines) > TIMELINE_SCENES_MAX:
         errors.append(f"scenes {', '.join(timelines)}: a TIMELINE in {len(timelines)} scenes (at most "
                       f"{TIMELINE_SCENES_MAX}): the dates are said; show what was found instead")
-    for kind, scenes in used.items():
+    for (kind, mode), scenes in used.items():
         if len(scenes) > PIECE_SCENES_MAX:
-            errors.append(f"scenes {', '.join(scenes)}: {kind} in {len(scenes)} scenes (at most {PIECE_SCENES_MAX}): the "
+            errors.append(f"scenes {', '.join(scenes)}: {kind}{'' if mode == '{}' else ' ' + mode} in {len(scenes)} scenes "
+                          f"(at most {PIECE_SCENES_MAX}, whatever its numbers): the "
                           f"video says one thing over and over; pick each scene's piece from its sentence (the primes: "
                           f"PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS; the series: ZETA_SUM; a date: a TIMELINE)")
     return errors
 
 
-from app.pieces.show import drawn_channel, shown        # noqa: E402  (the channel's theme draws: chalk)
+from app.pieces.show import PIECE_SCENES_MAX, drawn_channel, picture, shown   # noqa: E402  (the theme draws: chalk)
 TIMELINE_SCENES_MAX = 2     # dates are said; 6 timelines in 12 scenes (trial 3) is a history lesson
 
 

@@ -128,14 +128,15 @@
   "image_gen": {
     "backend": "auto",
     "styles": {
-      "photo_realiste": "photographie éditoriale, éclairage naturel, profondeur de champ, haute définition",
-      "macro": "photographie macro, très gros plan, détails nets, éclairage studio",
-      "illustration_plate": "illustration vectorielle éditoriale, couleurs plates, sans texture, style presse",
-      "portrait_archive": "photographie d'archives, noir et blanc, grain argentique, début du vingtième siècle",
-      "nature_documentaire": "photographie documentaire de nature, plan large, lumière naturelle, style BBC Earth"
+      "photo_realiste": "editorial photograph, natural light, shallow depth of field, high detail",
+      "macro": "macro photograph, extreme close-up, sharp details, studio lighting",
+      "illustration_plate": "editorial vector illustration, flat colours, no texture, magazine style",
+      "portrait_archive": "archival photograph, black and white, film grain, early twentieth century",
+      "nature_documentaire": "nature documentary photograph, wide shot, natural light"
     },
-    "negative_prompt": "texte, watermark, signature, logo, basse résolution, flou, déformé, visage déformé, mains",
+    "negative_prompt": "text, watermark, signature, logo, low resolution, blurry, deformed, deformed face, extra fingers",
     "cache_dir": "image_cache",
+    "pollinations": {"token_env": "POLINATION_API_KEY", "model": "z-image-turbo", "size": 1024, "timeout_s": 180, "cost": 0.0},
     "horde": {"api_key_env": "STABLE_HORDE_API_KEY", "anonymous_key": "0000000000", "models": ["stable_diffusion"],
               "steps": 25, "cfg_scale": 7, "sampler": "k_euler", "size": 512, "timeout_s": 900, "poll_interval_s": 10},
     "hf": {"token_env": "HUGGING_FACE_API_KEY", "model": "black-forest-labs/FLUX.1-schnell", "provider_model": "fal-ai/flux/schnell", "size": "1024x1024",

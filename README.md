@@ -253,7 +253,10 @@ refuses anything over 576×576 (403 KudosUpfront: `size` is 512); a TO-92 or an 
 a generated "archive portrait" of G. H. Hardy shows a face that is not his. The Hugging Face route answered 402
 (no credit on the account). **Decision**: a named object, a person, a device or a historical place comes from a
 real photo (Wikimedia Commons, its licence noted, as Pixabay clips); generation is kept for generic pictures, with
-prompts in English. Nothing in the pipeline calls image_gen yet.
+prompts in English. Nothing in the pipeline calls image_gen yet. Then, the same day, Pollinations
+(`POLINATION_API_KEY`, model Z-Image Turbo, 3 to 4 s an image) became the first backend: the stamp and the eye are
+good (the lens missing), the TO-92 and the 4004 still wrong (a generic chip), which confirms the decision. The
+styles and the negative prompt in `settings.json` are in English.
 
 **Real photos from Wikimedia Commons** (2026-12-10): `app/render/commons.py` searches Commons (public API, no key,
 only the query sent), keeps the search's order, and offers only images at least 300 px wide (archive portraits are

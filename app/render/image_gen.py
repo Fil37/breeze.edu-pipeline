@@ -1,19 +1,23 @@
 """
 Image generation for breeze's ILLUSTRATION entities.
 
-Two free backends, tried in this order when settings.image_gen.backend is "auto":
-  1. Stable Horde  (anonymous, no account, unlimited, queue of a few minutes)
-  2. Hugging Face Inference  (FLUX.1-schnell, ~80 images/month with the free tier; HUGGING_FACE_API_KEY in .env)
+Backends, tried in this order when settings.image_gen.backend is "auto":
+  1. Pollinations  (gen.pollinations.ai, Z-Image Turbo, 3-4 s an image, paid in "pollen"; POLINATION_API_KEY in .env)
+  2. Stable Horde  (free, 512×512 at most without kudos, 20-110 s an image; STABLE_HORDE_API_KEY in .env)
+  3. Hugging Face Inference  (FLUX.1-schnell through fal-ai; HUGGING_FACE_API_KEY in .env; 402 without credit)
+
+Write the prompt in English (the test of 2026-12-10: French prompts gave pictures off the subject), and never for a
+named object or a real person: those are real photos (app/render/commons.py).
 
 The image is cached on disk by sha256(prompt + style + seed), like voice_cache and
 render_cache. An unchanged scene never calls the API twice.
 
-BREEZE_OFFLINE=1, or both backends failing, returns None: the caller (agent010)
+BREEZE_OFFLINE=1, or every backend failing, returns None: the caller (agent010)
 draws the entity's Lucide icon instead, and the render goes on.
 
 Only the prompt (and the style's words) is sent to the backends.
 
-  .venv/bin/python app/render/image_gen.py     # the 5 pilot prompts
+  .venv/bin/python app/render/image_gen.py     # the pilot prompts
 """
 
 from __future__ import annotations
@@ -108,6 +112,22 @@ def _horde(prompt: str, suffix: str, negative: str, seed: int, cfg: dict, timeou
     return base64.b64decode(field), "webp", 0.0
 
 
+def _pollinations(prompt: str, suffix: str, seed: int, cfg: dict):
+    from urllib.parse import quote
+    token = (os.environ.get(cfg["token_env"]) or "").strip()
+    if not token:
+        raise RuntimeError(f"{cfg['token_env']} missing")
+    full = f"{prompt}, {suffix}" if suffix else prompt
+    r = requests.get(f"https://gen.pollinations.ai/image/{quote(full)}",
+                     params={"model": cfg["model"], "width": cfg["size"], "height": cfg["size"], "seed": seed},
+                     headers={"Authorization": f"Bearer {token}"}, timeout=cfg["timeout_s"])
+    r.raise_for_status()
+    kind = r.headers.get("content-type", "")
+    if not kind.startswith("image/"):
+        raise RuntimeError(f"Pollinations: {kind}: {r.text[:200]}")
+    return r.content, "png" if "png" in kind else "jpg", cfg.get("cost", 0.0)
+
+
 def _hf(prompt: str, suffix: str, seed: int, cfg: dict):
     token = os.environ.get(cfg["token_env"])
     if not token:
@@ -160,12 +180,14 @@ def generate_image(prompt: str, style: str, seed: int, *, channel: str | None = 
 
     suffix = s["styles"][style]
     negative = s.get("negative_prompt", "")
-    order = {"auto": ["horde", "hf"], "horde": ["horde"], "hf": ["hf"]}[s.get("backend", "auto")]
+    order = {"auto": ["pollinations", "horde", "hf"]}.get(s.get("backend", "auto"), [s.get("backend")])
 
     errors = []
     for name in order:
         try:
-            if name == "horde":
+            if name == "pollinations":
+                data, ext, cost = _pollinations(prompt, suffix, seed, s["pollinations"])
+            elif name == "horde":
                 data, ext, cost = _horde(prompt, suffix, negative, seed, s["horde"], s["horde"]["timeout_s"])
             else:
                 data, ext, cost = _hf(prompt, suffix, seed, s["hf"])
@@ -190,17 +212,15 @@ if __name__ == "__main__":
         load_dotenv(HERE.parent.parent / ".env")
     except ImportError:
         pass
-    # Test mode: the 5 pilot prompts from the real storyboards.
-    TESTS = [
-        ("timbre-poste ancien vu à travers une loupe, image agrandie occupant tout le cadre, fibres du papier visibles",
+    # Test mode: the pilot prompts from the real storyboards.
+    TESTS = [      # in English; G. H. Hardy left out: a real person is a real photo (commons.py)
+        ("an old postage stamp seen through a magnifying glass, magnified, filling the frame, paper fibres visible",
          "photo_realiste", 1214, "video_4"),
-        ("transistor TO-92 en gros plan posé sur un circuit imprimé vert, trois pattes métalliques, marquage sérigraphié",
+        ("a TO-92 transistor close-up on a green printed circuit board, three metal legs, printed marking",
          "macro", 4004, "video_2"),
-        ("microprocesseur Intel 4004 en céramique blanche et capot doré, posé sur fond gris neutre",
+        ("Intel 4004 microprocessor, white ceramic package with gold lid, on a neutral grey background",
          "macro", 1971, "video_2"),
-        ("portrait de Godfrey Harold Hardy, mathématicien anglais, costume trois-pièces, photographie d'archives, Cambridge 1914",
-         "portrait_archive", 1877, "video_1"),
-        ("œil humain vu de profil derrière une lentille biconvexe en verre, cils nets, lumière naturelle douce",
+        ("human eye seen in profile behind a biconvex glass lens, sharp eyelashes, soft natural light",
          "macro", 2024, "video_4"),
     ]
     total = 0.0

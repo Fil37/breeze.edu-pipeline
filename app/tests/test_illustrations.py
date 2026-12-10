@@ -7,6 +7,8 @@ picture for a generic one, in place of the icon), offline (Commons and the image
      (none approved, a backend down) leaves the icon and lists the object as missing; a generated picture gets a
      seed from its prompt when it has none
   3. the page: the photo is drawn in its card, inside the frame, the icon not drawn
+  4. agent007: one credit line per picture (a Commons photo: title, author, licence, page; generated: said so); a
+     CC BY-SA photo puts the video under CC BY-SA 4.0, said once
 Prints PASS or FAIL per case. Case 3 needs Playwright + Chromium (as agent010).
 
   .venv/bin/python app/tests/test_illustrations.py
@@ -138,7 +140,36 @@ def case_page():
     return report("3. page: the photos drawn in their cards, inside the frame; the icon where none", problems)
 
 
+def case_credits():
+    """agent007: one line per Commons photo (title, author, licence, page), one for generated pictures; a CC BY-SA
+    photo puts the video under CC BY-SA 4.0, said once (the Fritzing line's own "3.0" sentence dropped)."""
+    from app.agent import agent007_metadatagenerator as agent007
+    from app.render import commons
+    hardy = {"title": "File:Godfrey Harold Hardy 1.jpg", "page_url": "https://commons.wikimedia.org/wiki/File:Godfrey_Harold_Hardy_1.jpg",
+             "licence": "Public domain"}
+    rendered = [{"illustrations": [{"source": "commons", "line": commons.credit(PHOTO), "share_alike": True},
+                                   {"source": "generated", "backend": "pollinations"}]},
+                {"illustrations": [{"source": "commons", "line": commons.credit(hardy)},
+                                   {"source": "commons", "line": commons.credit(PHOTO), "share_alike": True}]}]
+    storyboard = {"scenes": [{"visual_brief": {"entities": [{"type": "REAL_PART", "initial_state": {"part": "resistor"}}]}}]}
+    lines = agent007.all_credits(rendered, storyboard)
+    text = "\n".join(lines)
+    problems = []
+    if text.count("MaltaGC") != 1 or "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)" not in text or PHOTO["page_url"] not in text:
+        problems.append("the Busicom photo: author, licence, page, once")
+    if "« Godfrey Harold Hardy 1 », domaine public" not in text or "générées par IA (pollinations)" not in text:
+        problems.append("Hardy (public domain) or the generated pictures")
+    if text.count("Cette vidéo") != 1 or not lines[-1].startswith("Cette vidéo est donc proposée sous licence CC BY-SA 4.0") or "BY-SA 3.0 :" in text:
+        problems.append("the video's licence: CC BY-SA 4.0, said once")
+    alone = agent007.all_credits([{"illustrations": [{"source": "commons", "line": commons.credit(hardy)}]}], storyboard)
+    if not any("CC BY-SA 3.0 :" in line for line in alone):
+        problems.append("without a CC BY-SA photo, Fritzing's own 3.0 kept")
+    if problems:
+        problems.append(text)
+    return report("4. agent007: each picture credited, the video under CC BY-SA 4.0 with a CC BY-SA photo", problems)
+
+
 if __name__ == "__main__":
     stub()
-    results = [case_schema(), case_data(), case_page()]
+    results = [case_schema(), case_data(), case_page(), case_credits()]
     sys.exit(0 if all(results) else 1)

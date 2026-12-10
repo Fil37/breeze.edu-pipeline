@@ -289,10 +289,13 @@ def reject(title, why):
 
 def credit(photo):
     """The line for the video's description (agent007), as for a Pixabay clip."""
+    # title, author, source, licence (what CC BY asks); public domain: the source is enough
     who = photo.get("artist") or photo.get("credit") or "auteur inconnu"
+    name = os.path.splitext(photo["title"].removeprefix("File:"))[0]
     if photo.get("licence", "").lower().startswith(("public domain", "pd", "cc0")):
-        return f"Image : {photo['title'].removeprefix('File:')}, domaine public (Wikimedia Commons, {photo['page_url']})"
-    return f"Image : {who}, {photo['licence']} ({photo.get('licence_url') or photo['page_url']}), via Wikimedia Commons"
+        return f"Image : « {name} », domaine public, Wikimedia Commons ({photo['page_url']})"
+    licence = photo["licence"] + (f" ({photo['licence_url']})" if photo.get("licence_url") else "")
+    return f"Image : « {name} » par {who}, {licence}, Wikimedia Commons ({photo['page_url']})"
 
 
 def review(query, get=None):

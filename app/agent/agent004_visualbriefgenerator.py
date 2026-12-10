@@ -3681,7 +3681,7 @@ def story_section(script):
 
 def narration_mark(narration, duration):
     """What a storyboard scene was drawn for: its words and its length (time_to_cues times its actions on both)."""
-    return hashlib.sha1(json.dumps([str(narration or ""), duration], ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps([str(narration or ""), duration], ensure_ascii=False).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def kept_scenes(previous, scenes_for_prompt):

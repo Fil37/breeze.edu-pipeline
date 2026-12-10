@@ -140,5 +140,6 @@
               "steps": 25, "cfg_scale": 7, "sampler": "k_euler", "size": 512, "timeout_s": 900, "poll_interval_s": 10},
     "hf": {"token_env": "HUGGING_FACE_API_KEY", "model": "black-forest-labs/FLUX.1-schnell", "provider_model": "fal-ai/flux/schnell", "size": "1024x1024",
            "timeout_s": 120, "cost": 0.0012}
-  }
+  },
+  "commons": {"max_candidates": 20, "min_width": 300}
 }

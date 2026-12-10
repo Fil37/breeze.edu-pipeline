@@ -13,3 +13,6 @@ app/schemas/rows.json
 app/assets/footage/*.mp4
 app/assets/footage/*.part
 app/assets/footage/local/
+# Commons photos (app/assets/commons/): fetched again from Commons; index.json (approvals, licences) is kept
+app/assets/commons/*
+!app/assets/commons/index.json

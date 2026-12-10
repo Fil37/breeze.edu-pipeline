@@ -255,6 +255,18 @@ a generated "archive portrait" of G. H. Hardy shows a face that is not his. The 
 real photo (Wikimedia Commons, its licence noted, as Pixabay clips); generation is kept for generic pictures, with
 prompts in English. Nothing in the pipeline calls image_gen yet.
 
+**Real photos from Wikimedia Commons** (2026-12-10): `app/render/commons.py` searches Commons (public API, no key,
+only the query sent), keeps the search's order, and offers only images at least 300 px wide (archive portraits are
+small: G. H. Hardy's are 312 to 645 px) under public domain, CC0, CC BY or CC BY-SA (CC BY-SA: the video is then
+offered under the same licence); NC, ND, GFDL alone, fair use or no licence: never. A person chooses the first
+time: `python app/render/commons.py search "Godfrey Harold Hardy"` lists the candidates with numbered thumbnails
+in `app/media/commons_review/`, `python app/render/commons.py approve "Godfrey Harold Hardy" 2` keeps one;
+`photo_for(query)` then gives that photo (fetched again if missing), and nothing for a query never approved (listed
+by `python app/render/commons.py pending`). `app/assets/commons/index.json` keeps approvals, licences and authors
+(the photos are not in git); `credit(photo)` is the description's line. Search with the full name: "G. H. Hardy"
+finds the wrestler Jeff Hardy first. A 429 (too many requests) waits and tries again. Not called by the pipeline
+yet (the `illustration` field, agent004 and agent005 come next). Check: `python app/tests/test_commons.py`.
+
 Run a single agent on one channel (it reads the previous agent's file from `app/instance/<channel>/`):
 
 ```bash

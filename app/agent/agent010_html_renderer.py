@@ -76,6 +76,8 @@ VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 from app.render import fluent3d, fritzing
 from app.render.asset_resolver import BASE_DIR, AssetResolver
 from app.render import footage as film
+from app.render import commons as commons_photos
+from app.render import image_gen
 from app.render.subtitles import srt, subtitle_cues
 from app.render.fonts import font_face_css
 from app.breadboard import breadboard_data
@@ -939,6 +941,68 @@ LATEX_SIGNS = {"\\leftarrow": "←", "\\rightarrow": "→", "\\to": "→", "\\ti
                "\\,": " "}
 
 
+PHOTO_MAX_PX = 900          # an illustration is put in the page at most this wide or high (the page stays light)
+
+
+@functools.lru_cache(maxsize=64)
+def illustration_picture(key):
+    """An OBJECT's "illustration" (its JSON, the cache's key) -> {"uri": data: URI, "credit": {...}}, or None when
+    there is no picture (no photo approved for the query, offline, every backend down): the icon is then drawn.
+    A real photo from Wikimedia Commons (app/render/commons.py) or a generated picture (app/render/image_gen.py)."""
+    illustration = json.loads(key)
+    try:
+        if illustration.get("source") == "commons":
+            photo = commons_photos.photo_for(illustration["query"], illustration.get("title"))
+            if not photo:
+                return None
+            path = photo["path"]
+            credit = {"source": "commons", "query": illustration["query"], "title": photo["title"], "page_url": photo["page_url"],
+                      "licence": photo["licence"], "licence_url": photo.get("licence_url"), "artist": photo.get("artist"),
+                      "share_alike": photo.get("share_alike", False), "line": commons_photos.credit(photo)}
+        elif illustration.get("source") == "generate":
+            seed = illustration.get("seed")
+            if seed is None:                   # the same prompt, the same picture (and the cache's)
+                seed = int(hashlib.sha256(illustration["prompt"].encode("utf-8")).hexdigest()[:7], 16)
+            made = image_gen.generate_image(illustration["prompt"], illustration["style"], seed)
+            if not made:
+                return None
+            path = str(made["path"])
+            credit = {"source": "generated", "backend": made["source"], "prompt": illustration["prompt"],
+                      "line": "Image générée par IA (" + made["source"] + ")"}
+        else:
+            return None
+        from PIL import Image
+        import io
+        with Image.open(path) as image:
+            image = image.convert("RGB")
+            image.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
+            out = io.BytesIO()
+            image.save(out, "JPEG", quality=88)
+        return {"uri": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii"), "credit": credit}
+    except Exception as exc:              # a picture is never worth a failed render: the icon instead
+        print(f"WARNING agent010: no picture for {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return None
+
+
+def illustration_of(entity):
+    illustration = (entity.get("initial_state") or {}).get("illustration")
+    if entity.get("type") != "OBJECT" or not isinstance(illustration, dict):
+        return None, None
+    key = json.dumps(illustration, sort_keys=True, ensure_ascii=False)
+    return key, illustration_picture(key)
+
+
+def illustration_credits(brief):
+    """The pictures a scene shows (render_manifest.json: agent007 writes their credit in the description), and the
+    OBJECTs whose picture was missing (drawn with their icon)."""
+    shown, missing = [], []
+    for entity in (brief or {}).get("entities") or []:
+        key, picture = illustration_of(entity)
+        if key:
+            (shown.append({"id": entity["id"], **picture["credit"]}) if picture else missing.append(entity["id"]))
+    return shown, missing
+
+
 def entity_data(entity, entities_by_id, ink="#0F172A", part_ink="#334155"):
     state = entity.get("initial_state") or {}
     if entity["type"] == "REAL_PART" and fritzing.band_colours_named(state.get("label")) and fritzing.resistor_bands(state.get("value")):
@@ -961,7 +1025,10 @@ def entity_data(entity, entities_by_id, ink="#0F172A", part_ink="#334155"):
         data["icon"] = icon_data_uri(ICON_STANDINS[entity["type"]], ink)
     if entity["type"] == "OBJECT":                # any concrete thing: its icon from OBJECT_ICONS, like the icon types
         data["icon"] = icon_data_uri(state.get("icon", DEFAULT_OBJECT_ICON), ink)
-        if state.get("icon") in SPHERES:          # a planet, a moon, the Sun: drawn as a lit sphere, not an icon card
+        _key, picture = illustration_of(entity)
+        if picture:                               # a real photo or a generated picture, in the icon's frame
+            data["photo"] = picture["uri"]
+        if state.get("icon") in SPHERES and not picture:          # a planet, a moon, the Sun: drawn as a lit sphere, not an icon card
             data["sphere"] = SPHERES[state["icon"]]
     if entity["type"] == "SEESAW":                # a beam on a pivot, a load at each end
         data["seesaw"] = {side: {"label": plain_math((state.get(side) or {}).get("label")),
@@ -1724,6 +1791,8 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .formula { font-size:2.2rem; padding:22px 36px; white-space:nowrap; max-width:none; }
   .formula.plain { font-family:"DejaVu Sans Mono", monospace; }
   .icon { width:110px; height:110px; padding:20px; min-width:0; } .icon img { width:100%; height:100%; display:block; }
+  .photo { padding:10px; min-width:0; max-width:none; } .photo img { display:block; max-width:480px; max-height:360px; border-radius:12px; }
+  .compact .photo img { max-width:200px; max-height:150px; }
   .compact .icon { width:60px; height:60px; padding:12px; } .compact .label { margin-top:6px; font-size:24px; }   /* in a graph, or riding */
   .passenger .pop { flex-direction:row; } .passenger .label { margin:0 0 0 8px; }   /* its label on its side: the host's is below */
   .passenger.flip .pop { flex-direction:row-reverse; } .passenger.flip .label { margin:0 8px 0 0; }   /* left of its host: label on the left */
@@ -4590,6 +4659,10 @@ for (const ent of D.entities) {
   else if (ent.breadboard) shape = buildBreadboard(ent);
   else if (ent.logic) shape = buildLogic(ent);
   else if (ent.fpga) shape = buildFpga(ent);
+  else if (ent.photo) {               // a real photo (Commons) or a generated picture, in a card the icon's place
+    shape = el("div", "card photo");
+    const img = el("img"); img.src = ent.photo; img.alt = ""; shape.append(img);
+  }
   else if (ent.sphere) shape = el("div", `sphere ${ent.sphere}`);
   else if (ent.icon) {
     shape = el("div", "card icon");
@@ -6641,6 +6714,7 @@ FOCUS_STYLE = ROW_STYLE + """  .focus-light { position:absolute; left:50%; top:5
                  background:radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 16%, transparent) 0%,
                  color-mix(in srgb, var(--accent) 5%, transparent) 45%, transparent 70%); pointer-events:none; }
   #stage[data-layout="focus"] .icon { width:210px; height:210px; padding:28px; }
+  #stage[data-layout="focus"] .photo img, #stage[data-layout="analogy_fullscreen"] .photo img { max-width:900px; max-height:560px; }
   #stage[data-layout="focus"] .label { font-size:38px; max-width:520px; }
   #stage[data-layout="focus"] .formula { font-size:3.6rem; padding:30px 52px; }
 """
@@ -7004,6 +7078,13 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                 job["entry"]["footage"] = film.credit(clip)
             except Exception as exc:       # no clip found, network, ffmpeg: the scene keeps its drawing alone
                 warnings.append(f"{job['name']}: no footage for {wanted!r}: {exc}")
+        for job in jobs:                   # the pictures shown in place of icons (an OBJECT's "illustration"): their credit
+            shown, missing = illustration_credits((job.get("scene") or {}).get("visual_brief"))
+            if shown:
+                job["entry"]["illustrations"] = shown
+            if missing:
+                job["entry"]["illustrations_missing"] = missing
+                warnings.append(f"{job['name']}: no picture for {missing}, drawn with their icon")
         mark = watermark((sound or {}).get("watermark"), warnings)
         # 2. Pictures: one page per scene, one screenshot per frame.
         with sync_playwright() as playwright:

@@ -267,8 +267,15 @@ in `app/media/commons_review/`, `python app/render/commons.py approve "Godfrey H
 `photo_for(query)` then gives that photo (fetched again if missing), and nothing for a query never approved (listed
 by `python app/render/commons.py pending`). `app/assets/commons/index.json` keeps approvals, licences and authors
 (the photos are not in git); `credit(photo)` is the description's line. Search with the full name: "G. H. Hardy"
-finds the wrestler Jeff Hardy first. A 429 (too many requests) waits and tries again. Not called by the pipeline
-yet (the `illustration` field, agent004 and agent005 come next). Check: `python app/tests/test_commons.py`.
+finds the wrestler Jeff Hardy first. Photos are fetched only at Wikimedia's standard thumbnail widths (120 to 1920 px, the largest not wider
+than the original), 1.5 s apart: any other width, or an original asked for directly, is refused (429, "use thumbnail
+steps"; on 2026-12-10, a series of 429 and a 10-minute block before this). A 429 waits and tries again. Not called by the pipeline
+by agent004 yet: an OBJECT shows a picture when its brief says so (`"illustration": {"source": "commons",
+"query": "Intel 4004"}` or `{"source": "generate", "prompt": "<in English>", "style": "macro"}`; the schema refuses
+a French prompt, an empty query, an illustration on anything but an OBJECT). agent010 puts the picture in the icon's
+card (position, anchors, moves unchanged), the icon when there is none (none approved, offline, a backend down: a
+render warning), and lists each picture's credit in render_manifest.json ("illustrations"). Check:
+`python app/tests/test_illustrations.py`. Check: `python app/tests/test_commons.py`.
 
 Run a single agent on one channel (it reads the previous agent's file from `app/instance/<channel>/`):
 

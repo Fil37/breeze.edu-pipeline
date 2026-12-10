@@ -1,0 +1,32 @@
+{
+  "approved": {
+    "godfrey harold hardy": [
+      "File:Godfrey Harold Hardy 1.jpg"
+    ]
+  },
+  "photos": {
+    "File:Godfrey Harold Hardy 1.jpg": {
+      "title": "File:Godfrey Harold Hardy 1.jpg",
+      "page_url": "https://commons.wikimedia.org/wiki/File:Godfrey_Harold_Hardy_1.jpg",
+      "mime": "image/jpeg",
+      "width": 500,
+      "height": 500,
+      "thumb_url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Godfrey_Harold_Hardy_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "licence": "Public domain",
+      "licence_url": "",
+      "artist": "Unknown author Unknown author",
+      "credit": "Unknown source Unknown source",
+      "description": "Photographie von Godfrey Harold Hardy (1877-1947) in seiner Blütezeit. \"Um so sitzen zu können, muß man in einer Public School erzogen worden sein.\" [Public School = privates Internat]. Quelle unbekannt. Siehe auch: Robert Kanigel: Der das Unendliche Kannte. Das Leben des genialen Mathematikers Srin",
+      "file": "Godfrey_Harold_Hardy_1.jpg",
+      "query": "godfrey harold hardy",
+      "share_alike": false,
+      "approved_at": "2026-12-10T22:44:10Z"
+    }
+  },
+  "pending": {},
+  "rejected": {
+    "File:City Cemetery, Brighton 20201022 124205 (50520148946).jpg": "tombe d'un homonyme : Driver G H Hardy, Royal Field Artillery, pas le mathématicien",
+    "File:Intel 4004 Clock - 25th Anniversary of the Microprocessor.jpg": "horloge commémorative Intel (1996), pas la puce",
+    "File:Intel 4004 Clock - 25th Anniversary of the Microprocessor 1996.jpg": "horloge commémorative Intel (1996), pas la puce"
+  }
+}

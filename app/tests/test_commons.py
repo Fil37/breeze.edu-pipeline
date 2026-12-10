@@ -6,8 +6,10 @@ Check app/render/commons.py (real photos from Wikimedia Commons, 2026-12-10), of
      by an image model ("OpenAI ChatGPT", seen on Commons) left out; the
      author's HTML made plain text
   3. a query nobody approved gives nothing and waits under "pending"; approved, the photo is fetched and its
-     credit line names author and licence (public domain: no author needed)
+     credit line names author and licence (public domain: no author needed); several views may be approved for
+     one query; a rejected photo leaves the approvals
   4. a 429 waits (Retry-After) and tries again
+  5. a photo is fetched at a standard thumbnail width, never its original nor another width (Wikimedia's 429)
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_commons.py
@@ -48,10 +50,16 @@ PAGES = [page("File:B.jpg", licence="Public domain"), page("File:Small.jpg", wid
 ORDER = ["File:A.jpg", "File:Small.jpg", "File:Doc.pdf", "File:NC.jpg", "File:Bad.jpg", "File:AI.jpg", "File:B.jpg"]
 
 
+ASKED = []
+
+
 def fake_get(url, params=None, headers=None, timeout=None):
     assert headers and "User-Agent" in headers
     if url != commons.API:
         return Answer(content=b"photo")
+    if params.get("iiurlwidth") and "|" not in params["titles"] and params.get("iiprop") == "url":
+        ASKED.append(int(params["iiurlwidth"]))
+        return Answer(data={"query": {"pages": [{"imageinfo": [{"thumburl": f"https://upload.wikimedia.org/thumb/{params['iiurlwidth']}px"}]}]}})
     if params.get("list") == "search":
         return Answer(data={"query": {"search": [{"title": t} for t in ORDER]}})
     return Answer(data={"query": {"pages": PAGES}})          # by page id, not the search's order
@@ -81,21 +89,37 @@ def case_approval():
     problems = []
     with tempfile.TemporaryDirectory() as tmp:
         commons.PHOTOS_DIR, commons.INDEX_PATH = tmp, os.path.join(tmp, "index.json")
-        if commons.photo_for("G. H.  Hardy", fake_get) is not None:
+        if commons.photo_for("G. H.  Hardy", get=fake_get) is not None:
             problems.append("a photo nobody approved")
         if "g. h. hardy" not in commons.load_index()["pending"]:
             problems.append("the query not pending")
         chosen = commons.approve("G. H. Hardy", "File:B.jpg", fake_get)
-        photo = commons.photo_for("g. h. hardy", fake_get)
+        photo = commons.photo_for("g. h. hardy", get=fake_get)
         if not photo or not os.path.exists(photo["path"]) or chosen["title"] != "File:B.jpg":
             problems.append(f"approved photo: {photo}")
         if commons.load_index()["pending"]:
             problems.append("still pending once approved")
+        commons.approve("G. H. Hardy", "File:A.jpg", fake_get)
+        both = [p["title"] for p in commons.photos_for("G. H. Hardy", fake_get)]
+        if both != ["File:B.jpg", "File:A.jpg"] or commons.photo_for("G. H. Hardy", "File:A.jpg", fake_get)["title"] != "File:A.jpg":
+            problems.append(f"two views of one thing: {both}")
+        commons.reject("File:A.jpg", "a namesake")
+        if [p["title"] for p in commons.photos_for("G. H. Hardy", fake_get)] != ["File:B.jpg"]:
+            problems.append("a rejected photo still approved")
         pd = commons.credit(photo)
         by = commons.credit({**chosen, "title": "File:A.jpg", "licence": "CC BY-SA 4.0", "artist": "Jane"})
         if "domaine public" not in pd or "Jane" not in by or "CC BY-SA 4.0" not in by:
             problems.append(f"credits: {pd!r} / {by!r}")
     return report("3. nothing before a person approves; then the photo and its credit", problems)
+
+
+def case_steps():
+    """Wikimedia refuses (429) a direct request at a width not in its standard steps, an original included
+    (David Hilbert, 1907: 1185 px wide, refused)."""
+    sizes = {w: commons.step_for(w) for w in (1185, 1636, 500, 312, 5000, 90)}
+    problems = [] if sizes == {1185: 960, 1636: 1280, 500: 500, 312: 250, 5000: 1920, 90: 120} else [f"steps {sizes}"]
+    problems += [] if ASKED and all(w in commons.STEPS for w in ASKED) else [f"widths asked {ASKED}"]
+    return report("5. photos fetched only at Wikimedia's standard thumbnail widths", problems)
 
 
 def case_retry():
@@ -106,5 +130,5 @@ def case_retry():
 
 
 if __name__ == "__main__":
-    results = [case_licences(), case_candidates(), case_approval(), case_retry()]
+    results = [case_licences(), case_candidates(), case_approval(), case_retry(), case_steps()]
     sys.exit(0 if all(results) else 1)

@@ -7,11 +7,14 @@ The same pattern as footage.py (Pixabay clips): search, a licence filter, files 
 photo's source and licence (the licence's trace), a credit line for the video's description.
 
 The first time, a person chooses (the user's decision, 2026-12-10): a photo is real, but it may be the wrong one, a
-group, badly framed. `search` lists the candidates with a thumbnail each; `approve` keeps one for the query. A query
+group, badly framed, a namesake (a soldier "G H Hardy" buried in Brighton, found for the mathematician). `search`
+lists the candidates with a thumbnail each; `approve` keeps one or several for the query. A query
 never approved gives nothing (the caller draws its icon) and is listed under "pending" in the index, to review.
 
   python app/render/commons.py search "G. H. Hardy"     # candidates, thumbnails in app/media/commons_review/
-  python app/render/commons.py approve "G. H. Hardy" 2  # keep candidate 2 for this query
+  python app/render/commons.py approve "G. H. Hardy" 2  # keep candidate 2 for this query (several may be kept:
+                                                        # other views of the same thing, the scene takes one)
+  python app/render/commons.py reject "File:X.jpg" "a namesake's grave"   # never offered again
   python app/render/commons.py pending                  # the queries waiting for a choice
 
 Licences: public domain, CC0, CC BY and CC BY-SA (any version, any port). CC BY-SA: the video is then offered
@@ -19,7 +22,7 @@ under the same licence, as with the Seeed Studio and KiCad parts. NonCommercial,
 or no licence: never. Only the query's words are sent to Commons (a public API, no key).
 
 index.json (app/assets/commons/, kept in git; the photos themselves are fetched again from Commons):
-  "approved": {query: file title}, "photos": {file title: page, licence, artist, ...},
+  "approved": {query: [file titles]}, "photos": {file title: page, licence, artist, ...},
   "pending": {query: when it was asked}, "rejected": {file title: why} (never offered again)
 """
 
@@ -43,8 +46,12 @@ API = "https://commons.wikimedia.org/w/api.php"
 HEADERS = {"User-Agent": "breeze-educational-videos/0.1 (python-requests)"}
 TIMEOUT_SEC = 30
 MAX_BYTES = 25 * 1024 * 1024
-WIDTH = 1920                      # the size fetched for the video (Commons scales it down)
-REVIEW_WIDTH = 480                # the thumbnails shown to choose
+# Wikimedia serves only standard thumbnail widths to direct requests; any other width, or an original asked
+# for directly, is refused with a 429 ("use thumbnail steps", https://www.mediawiki.org/wiki/Common_thumbnail_sizes,
+# read 2026-12-10). A photo is fetched at the largest standard width that is not wider than the original.
+STEPS = (120, 250, 330, 500, 960, 1280, 1920)
+WIDTH = 1920                      # the most fetched for the video
+REVIEW_WIDTH = 330                # the thumbnails shown to choose
 MIMES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
 # "Public domain", "PD-US", "CC0", "CC BY 4.0", "CC BY-SA 3.0 de", "CC-BY-SA-2.5"...
@@ -160,10 +167,35 @@ def candidates(query, get=None, width=WIDTH):
     return out
 
 
+def step_for(width, most=WIDTH):
+    """The largest standard thumbnail width not over the original's (nor over `most`)."""
+    fitting = [s for s in STEPS if s <= min(width or most, most)]
+    return fitting[-1] if fitting else STEPS[0]
+
+
+def thumb_url(title, width, get=None, most=WIDTH):
+    """The URL of the file's thumbnail at a standard width (asked of the API, never built by hand)."""
+    pages = api({"action": "query", "titles": title, "prop": "imageinfo", "iiprop": "url",
+                 "iiurlwidth": str(step_for(width, most))}, get).get("query", {}).get("pages", [])
+    info = (pages[0].get("imageinfo") or [{}])[0] if pages else {}
+    url = info.get("thumburl")
+    if not url:
+        raise CommonsError(f"no thumbnail for {title}")
+    return url
+
+
+DOWNLOAD_GAP_SEC = 1.5            # between two downloads from Commons: a scene after another never makes a burst
+_last_download = [0.0]
+
+
 def download(url, path, get=None):
     if get is None:
         import requests
         get = requests.get
+        wait = _last_download[0] + DOWNLOAD_GAP_SEC - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_download[0] = time.monotonic()
     response = polite(get, url, timeout=60)
     if response.status_code != 200:
         raise CommonsError(f"download: HTTP {response.status_code}")
@@ -179,17 +211,13 @@ def file_name(title, mime):
     return os.path.splitext(stem)[0] + MIMES.get(mime, ".jpg")
 
 
-def photo_for(query, get=None):
-    """The photo approved for this query, on disk: {"path", **its index entry}; None when nobody chose one yet
-    (the query is then listed under "pending") or offline (BREEZE_OFFLINE=1 and the file not on disk)."""
-    index = load_index()
-    key = norm_query(query)
-    title = index["approved"].get(key)
-    if not title:
-        index["pending"].setdefault(key, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        save_index(index)
-        return None
-    photo = index["photos"][title]
+def approved_titles(index, key):
+    titles = index["approved"].get(key) or []
+    return [titles] if isinstance(titles, str) else list(titles)
+
+
+def on_disk(photo, get=None):
+    """The photo's file, fetched again from Commons when missing; None offline."""
     path = os.path.join(PHOTOS_DIR, photo["file"])
     if not os.path.exists(path):
         if os.environ.get("BREEZE_OFFLINE") == "1":
@@ -199,8 +227,29 @@ def photo_for(query, get=None):
     return {**photo, "path": path}
 
 
+def photos_for(query, get=None):
+    """Every photo approved for this query (a query may have several: other views of the same thing, the user,
+    2026-12-10), on disk, each {"path", **its index entry} with its Commons description, so the scene can take
+    the one that fits. [] when nobody chose one yet (the query is then listed under "pending")."""
+    index = load_index()
+    key = norm_query(query)
+    titles = approved_titles(index, key)
+    if not titles:
+        index["pending"].setdefault(key, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        save_index(index)
+        return []
+    return [p for p in (on_disk(index["photos"][t], get) for t in titles) if p]
+
+
+def photo_for(query, title=None, get=None):
+    """One approved photo: the one named by its file title, else the first approved; None if none."""
+    found = photos_for(query, get)
+    return next((p for p in found if title in (None, p["title"])), None)
+
+
 def approve(query, choice, get=None):
-    """Keep one candidate for the query: its number in `search`'s list (1, 2...) or its file title."""
+    """Add one candidate to the query's approved photos: its number in `search`'s list (1, 2...) or its file
+    title. Approving another keeps the first ones."""
     found = candidates(query, get)
     if str(choice).isdigit():
         if not 1 <= int(choice) <= len(found):
@@ -212,16 +261,30 @@ def approve(query, choice, get=None):
             raise CommonsError(f"{choice!r} is not a candidate for {query!r}")
     index = load_index()
     key = norm_query(query)
-    photo = {**photo, "file": file_name(photo["title"], photo["mime"]), "query": key,
+    photo = {**photo, "thumb_url": thumb_url(photo["title"], photo["width"], get),
+             "file": file_name(photo["title"], photo["mime"]), "query": key,
              "share_alike": share_alike(photo["licence"]),
              "approved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     os.makedirs(PHOTOS_DIR, exist_ok=True)
     download(photo["thumb_url"], os.path.join(PHOTOS_DIR, photo["file"]), get)
     index["photos"][photo["title"]] = photo
-    index["approved"][key] = photo["title"]
+    titles = approved_titles(index, key)
+    index["approved"][key] = titles + [photo["title"]] * (photo["title"] not in titles)
     index["pending"].pop(key, None)
     save_index(index)
     return photo
+
+
+def reject(title, why):
+    """Never offer this file again (a namesake, a group, a logo): rejected, and taken off every approval."""
+    index = load_index()
+    title = title if title.startswith("File:") else f"File:{title}"
+    index["rejected"][title] = why
+    for key in list(index["approved"]):
+        index["approved"][key] = [t for t in approved_titles(index, key) if t != title]
+        if not index["approved"][key]:
+            del index["approved"][key]
+    save_index(index)
 
 
 def credit(photo):
@@ -240,9 +303,7 @@ def review(query, get=None):
     for i, photo in enumerate(found, 1):
         path = os.path.join(folder, f"{i:02d}{MIMES[photo['mime']]}")
         try:
-            if i > 1:
-                time.sleep(1)               # one thumbnail a second: Commons limits bursts (429)
-            download(photo["thumb_url"], path, get)
+            download(thumb_url(photo["title"], photo["width"], get, most=REVIEW_WIDTH), path, get)
         except CommonsError as e:
             path = f"({e})"
         print(f"{i:2d}. {photo['title'].removeprefix('File:')[:70]}\n    {photo['width']}×{photo['height']}  "
@@ -258,6 +319,9 @@ if __name__ == "__main__":
     elif len(args) == 3 and args[0] == "approve":
         chosen = approve(args[1], args[2])
         print(f"approved for {args[1]!r}: {chosen['title']}\n{credit(chosen)}")
+    elif len(args) == 3 and args[0] == "reject":
+        reject(args[1], args[2])
+        print(f"rejected: {args[1]}")
     elif args == ["pending"]:
         for query, since in load_index()["pending"].items():
             print(f"{since}  {query}")

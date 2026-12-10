@@ -341,6 +341,46 @@ OBJECT_ICONS = {
 OBJECT_ICON_NAMES = tuple(name for names in OBJECT_ICONS.values() for name in names)
 DEFAULT_OBJECT_ICON = "box"
 
+# An OBJECT may show a picture instead of its icon (2026-12-10): initial_state "illustration".
+#   {"source": "commons", "query": "Intel 4004"}: a real photo from Wikimedia Commons, for a named object, a person,
+#     a device, an invention, a historical place (app/render/commons.py: a person approves it the first time;
+#     "title": "File:..." picks one of several approved views)
+#   {"source": "generate", "prompt": "<in English>", "style": "macro"}: a generated picture, for a generic thing
+#     only (a magnifying glass, an eye, a landscape; app/render/image_gen.py; "seed" optional)
+# With no picture (none approved, offline, a backend down), the icon is drawn as before.
+ILLUSTRATION_STYLES = ("photo_realiste", "macro", "illustration_plate", "portrait_archive", "nature_documentaire")
+# The test of 2026-12-10: a prompt in French gave a picture off the subject (Stable Horde and Z-Image alike).
+FRENCH_WORDS = re.compile(r"\b(?:le|la|les|une|des|du|avec|sur|dans|pour|sous|devant|derrière|cette|ces|qui|que|"
+                          r"dont|est|sont|vu|vue|posé|posée|très|ancien|ancienne)\b|[éèêàùç]", re.I)
+
+
+def illustration_problem(illustration):
+    """What is wrong with an OBJECT's "illustration", or None."""
+    if not isinstance(illustration, dict):
+        return f'"illustration" is {{"source": "commons", "query": ...}} or {{"source": "generate", "prompt": ..., "style": ...}}; got {illustration!r}'[:300]
+    source = illustration.get("source")
+    if source == "commons":
+        if set(illustration) - {"source", "query", "title"}:
+            return f'a commons illustration takes "query" (and "title"), got {sorted(illustration)}'
+        query = illustration.get("query")
+        if not isinstance(query, str) or not 2 <= len(query.strip()) <= 80:
+            return f'a commons illustration needs "query", the thing\'s precise name ("Intel 4004", "David Hilbert"); got {query!r}'
+        return None
+    if source == "generate":
+        if set(illustration) - {"source", "prompt", "style", "seed"}:
+            return f'a generated illustration takes "prompt", "style" (and "seed"), got {sorted(illustration)}'
+        prompt = illustration.get("prompt")
+        if not isinstance(prompt, str) or len(prompt.split()) < 5 or len(prompt) > 300:
+            return f'a generated illustration needs "prompt", 5 words or more in English; got {prompt!r}'
+        if FRENCH_WORDS.search(prompt):
+            return f'a generated illustration\'s "prompt" must be in English (a French prompt gives a picture off the subject); got {prompt!r}'
+        if illustration.get("style") not in ILLUSTRATION_STYLES:
+            return f'"style" is one of {list(ILLUSTRATION_STYLES)}, got {illustration.get("style")!r}'
+        if "seed" in illustration and not (isinstance(illustration["seed"], int) and 0 <= illustration["seed"] < 2 ** 31):
+            return f'"seed" is a whole number, got {illustration["seed"]!r}'
+        return None
+    return f'"illustration" "source" is "commons" (a named thing: a real photo) or "generate" (a generic thing); got {source!r}'
+
 
 # LANES: queues side by side, the analogy of parallel branches (lanes at a toll, checkouts in a shop):
 # each lane delimited, its label on its left, its vehicles or people (one "icon", of LANE_ICONS) rolling
@@ -1501,6 +1541,13 @@ class VisualEntity(StrictModel):
                              f'got {self.initial_state["tone"]!r} on a {self.type.value}')
         if self.type == ComponentType.CURVE_PLOT:
             check_curve(self.initial_state)
+        if "illustration" in self.initial_state:
+            if self.type != ComponentType.OBJECT:
+                raise ValueError(f'{self.id}: only an OBJECT takes an "illustration" (a picture of a concrete thing), '
+                                 f'not a {self.type.value}; drop it')
+            problem = illustration_problem(self.initial_state["illustration"])
+            if problem:
+                raise ValueError(f"{self.id}: {problem}")
         if self.type == ComponentType.OBJECT and self.initial_state.get("icon", DEFAULT_OBJECT_ICON) not in OBJECT_ICON_NAMES:
             raise ValueError(f"{self.id}: OBJECT icon must be one of {list(OBJECT_ICON_NAMES)}, "
                              f"got {self.initial_state.get('icon')!r}")

@@ -245,6 +245,16 @@ entrances. Check: `python app/tests/test_drawn_pieces.py`, `python app/tests/tes
 by `app/render/kicad3d.py` (no Blender needed) into 12 views around it; `{"turn": true}` turns it round. Render
 again: `python app/render/kicad3d.py`. Check: `python app/tests/test_kicad3d.py`.
 
+**Generated images, test of 2026-12-10: verdict no.** `app/render/image_gen.py` (Stable Horde, then FLUX.1-schnell
+through Hugging Face, cached by prompt + style + seed; `python app/render/image_gen.py` runs the 5 pilot prompts).
+Of the 5 real prompts from the storyboards, one was usable (a stamp under a magnifying glass). What was found:
+prompts in French give pictures off the subject (always write them in English); Stable Horde without kudos
+refuses anything over 576×576 (403 KudosUpfront: `size` is 512); a TO-92 or an Intel 4004 is not known to the model;
+a generated "archive portrait" of G. H. Hardy shows a face that is not his. The Hugging Face route answered 402
+(no credit on the account). **Decision**: a named object, a person, a device or a historical place comes from a
+real photo (Wikimedia Commons, its licence noted, as Pixabay clips); generation is kept for generic pictures, with
+prompts in English. Nothing in the pipeline calls image_gen yet.
+
 Run a single agent on one channel (it reads the previous agent's file from `app/instance/<channel>/`):
 
 ```bash

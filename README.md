@@ -261,7 +261,7 @@ styles and the negative prompt in `settings.json` are in English.
 **Real photos from Wikimedia Commons** (2026-12-10): `app/render/commons.py` searches Commons (public API, no key,
 only the query sent), keeps the search's order, and offers only images at least 300 px wide (archive portraits are
 small: G. H. Hardy's are 312 to 645 px) under public domain, CC0, CC BY or CC BY-SA (CC BY-SA: the video is then
-offered under the same licence); NC, ND, GFDL alone, fair use or no licence: never. A person chooses the first
+offered under the same licence); NC, ND, GFDL alone, fair use or no licence: never. A picture signed by an image model (ChatGPT, DALL-E, Midjourney..., seen on Commons for the Intel 4004) is never offered. A person chooses the first
 time: `python app/render/commons.py search "Godfrey Harold Hardy"` lists the candidates with numbered thumbnails
 in `app/media/commons_review/`, `python app/render/commons.py approve "Godfrey Harold Hardy" 2` keeps one;
 `photo_for(query)` then gives that photo (fetched again if missing), and nothing for a query never approved (listed

@@ -51,6 +51,12 @@ MIMES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 SAFE_LICENCE = re.compile(r"^(?:public domain|pd(?:[-\s].*)?|cc0(?:\s+1\.0)?|cc[-\s]by(?:[-\s]sa)?[-\s]\d(?:\.\d)?(?:[-\s]\S+)?)$")
 
 
+# A picture made by an image model, even on Commons (a "public domain" Intel 4004 diagram signed "OpenAI ChatGPT",
+# 2026-12-10): exactly what a real photo is here to avoid.
+MADE_BY_AI = re.compile(r"chatgpt|openai|dall[-\s·]?e|midjourney|stable diffusion|ai[-\s]generated|generated (?:by|with) (?:an? )?ai"
+                        r"|image generator|gemini|imagen|firefly", re.I)
+
+
 class CommonsError(Exception):
     pass
 
@@ -133,7 +139,7 @@ def describe(page):
 
 def candidates(query, get=None, width=WIDTH):
     """Commons' files for the query, in its order of relevance, that the video may use: an image (JPEG, PNG,
-    WebP), at least min_width wide, a safe licence, not rejected by hand."""
+    WebP), at least min_width wide, a safe licence, not made by an image model, not rejected by hand."""
     s, index = settings(), load_index()
     found = api({"action": "query", "list": "search", "srsearch": f"{query} filetype:bitmap", "srnamespace": "6",
                  "srlimit": s["max_candidates"]}, get)
@@ -148,7 +154,8 @@ def candidates(query, get=None, width=WIDTH):
         if title not in by_title or title in index["rejected"]:
             continue
         photo = describe(by_title[title])
-        if photo["mime"] in MIMES and photo["width"] >= s["min_width"] and licence_ok(photo["licence"]):
+        made_by_ai = MADE_BY_AI.search(" ".join((photo["artist"], photo["credit"], photo["description"], title)))
+        if photo["mime"] in MIMES and photo["width"] >= s["min_width"] and licence_ok(photo["licence"]) and not made_by_ai:
             out.append(photo)
     return out
 

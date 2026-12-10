@@ -2,7 +2,8 @@
 Check app/render/commons.py (real photos from Wikimedia Commons, 2026-12-10), offline (the web stubbed):
   1. the licence filter: public domain, CC0, CC BY, CC BY-SA (any version, any port) kept; NC, ND, GFDL, fair
      use, none refused
-  2. candidates: the search's order kept, too small, a PDF, a rejected file or a refused licence left out; the
+  2. candidates: the search's order kept, too small, a PDF, a rejected file, a refused licence or a picture made
+     by an image model ("OpenAI ChatGPT", seen on Commons) left out; the
      author's HTML made plain text
   3. a query nobody approved gives nothing and waits under "pending"; approved, the photo is fetched and its
      credit line names author and licence (public domain: no author needed)
@@ -42,8 +43,9 @@ def page(title, width=1200, licence="CC BY-SA 4.0", mime="image/jpeg", artist="<
 
 
 PAGES = [page("File:B.jpg", licence="Public domain"), page("File:Small.jpg", width=200), page("File:Doc.pdf", mime="application/pdf"),
-         page("File:NC.jpg", licence="CC BY-NC-SA 4.0"), page("File:A.jpg"), page("File:Bad.jpg")]
-ORDER = ["File:A.jpg", "File:Small.jpg", "File:Doc.pdf", "File:NC.jpg", "File:Bad.jpg", "File:B.jpg"]
+         page("File:NC.jpg", licence="CC BY-NC-SA 4.0"), page("File:A.jpg"), page("File:Bad.jpg"),
+         page("File:AI.jpg", licence="Public domain", artist="OpenAI ChatGPT (GPT-6)")]
+ORDER = ["File:A.jpg", "File:Small.jpg", "File:Doc.pdf", "File:NC.jpg", "File:Bad.jpg", "File:AI.jpg", "File:B.jpg"]
 
 
 def fake_get(url, params=None, headers=None, timeout=None):
@@ -72,7 +74,7 @@ def case_candidates():
     problems = [] if titles == ["File:A.jpg", "File:B.jpg"] else [f"candidates {titles}"]
     if found and found[0]["artist"] != "Jane & Co":
         problems.append(f"artist {found[0]['artist']!r}")
-    return report("2. candidates: search order, size, type, licence, rejected", problems)
+    return report("2. candidates: search order, size, type, licence, made by AI, rejected", problems)
 
 
 def case_approval():

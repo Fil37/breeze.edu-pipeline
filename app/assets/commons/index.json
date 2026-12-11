@@ -2,6 +2,12 @@
   "approved": {
     "godfrey harold hardy": [
       "File:Godfrey Harold Hardy 1.jpg"
+    ],
+    "david hilbert": [
+      "File:David Hilbert, 1907.jpg"
+    ],
+    "intel 4004": [
+      "File:Intel 4004 on Busicom calculator circuit board.jpg"
     ]
   },
   "photos": {
@@ -21,6 +27,40 @@
       "query": "godfrey harold hardy",
       "share_alike": false,
       "approved_at": "2026-12-10T22:44:10Z"
+    },
+    "File:David Hilbert, 1907.jpg": {
+      "title": "File:David Hilbert, 1907.jpg",
+      "page_url": "https://commons.wikimedia.org/wiki/File:David_Hilbert,_1907.jpg",
+      "mime": "image/jpeg",
+      "width": 1185,
+      "height": 1695,
+      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/David_Hilbert%2C_1907.jpg/960px-David_Hilbert%2C_1907.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "licence": "Public domain",
+      "licence_url": "",
+      "artist": "Unknown author Unknown author",
+      "credit": "[Photograph]: David Hilbert. (1907). American Journal of Mathematics, 29(1). Retrieved from https://www.jstor.org/stable/2369910",
+      "description": "David Hilbert",
+      "file": "David_Hilbert_1907.jpg",
+      "query": "david hilbert",
+      "share_alike": false,
+      "approved_at": "2026-12-10T22:59:01Z"
+    },
+    "File:Intel 4004 on Busicom calculator circuit board.jpg": {
+      "title": "File:Intel 4004 on Busicom calculator circuit board.jpg",
+      "page_url": "https://commons.wikimedia.org/wiki/File:Intel_4004_on_Busicom_calculator_circuit_board.jpg",
+      "mime": "image/jpeg",
+      "width": 1636,
+      "height": 1420,
+      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Intel_4004_on_Busicom_calculator_circuit_board.jpg/1280px-Intel_4004_on_Busicom_calculator_circuit_board.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "artist": "MaltaGC",
+      "credit": "Own work",
+      "description": "Intel 4004 cpu and associated chips on the circuit board from a Busicom calculator. This also shows the 4001, 256-byte 4-bit ROM; the 4002, DRAM with four 20-nibble registers; the 4003, I/O with a 10-bit static shift register with serial and parallel outputs. The board is from a National Cash Regist",
+      "file": "Intel_4004_on_Busicom_calculator_circuit_board.jpg",
+      "query": "intel 4004",
+      "share_alike": true,
+      "approved_at": "2026-12-10T22:59:08Z"
     }
   },
   "pending": {},

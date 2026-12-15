@@ -225,7 +225,7 @@ def prompt_section(domain):
     if not lines:
         return ""
     return ('\nWORKED EXAMPLES: a program can work these out exactly. When one of them shows what a beat teaches, add to your answer '
-            f'"computed": [{{"beat": <the beat\'s place, from 1>, "compute_id": "...", "inputs": {{...}}}}] ({MAX_COMPUTED} at most, small '
+            f'"computed": [{{"beat": <the beat\'s place, from 1>, "compute_id": "...", "inputs": {{...}}}}] ({MAX_COMPUTED} at most, each compute_id once, small '
             "values easy to follow, none when nothing fits). Never write a result yourself:\n" + "\n".join(lines) + "\n")
 
 
@@ -236,6 +236,8 @@ def resolve(requests, beats):
         try:
             if not isinstance(request, dict) or isinstance(request.get("beat"), bool) or request.get("beat") not in range(1, beats + 1):
                 raise ValueError(f"no such beat: {request!r}"[:200])
+            if any(d["compute_id"] == request.get("compute_id") for d in done):
+                raise ValueError(f"{request.get('compute_id')} is already worked out for another beat: the same count told twice bores")
             if len(done) == MAX_COMPUTED:
                 raise ValueError(f"more than {MAX_COMPUTED} examples")
             done.append({"beat": int(request["beat"]), "compute_id": request.get("compute_id"), "inputs": request.get("inputs"),

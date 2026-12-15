@@ -165,6 +165,8 @@ Basel sum, Euler's product, counting primes, zeros of zeta, interest, purchasing
 RC); their results are calculated before agent003 writes, then given to the storyboard and the QA (`computed` in
 `outline.json` and `script.json`). `app/channel_profiles.py` holds each domain's way of telling, for agents 002, 003 and
 004. To add an example: one function and one line of `CATALOG`. Check: `python app/tests/test_compute_and_style.py`.
+Each calculation is told once per video. The texts of a TIMELINE, the formulas' cards, stacked points and scenes of badges alone
+are checked on real pages: `python app/tests/test_frame_limits.py`.
 
 **Visual quality** (roadmap P0.3, `app/render/quality.py`): agent010 writes `visual_quality` in
 `render_manifest.json` (score out of 100, per-scene density, actions, conflicts, longest still time, template and

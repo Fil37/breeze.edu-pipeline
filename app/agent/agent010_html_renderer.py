@@ -49,6 +49,7 @@ import json
 import math
 import os
 import re
+import textwrap
 import shutil
 import subprocess
 import sys
@@ -454,6 +455,16 @@ def shares(values):
     return out
 
 
+TIMELINE_EDGE = 150        # from the piece's side to its first and last dates: half a label
+TIMELINE_LETTER = 13.5     # px, a letter of a label (26 px)
+
+
+def two_lines(text, width):
+    """A timeline label on two lines at most, cut at a word, each within `width` px."""
+    lines = textwrap.wrap(str(text), max(8, int(width / TIMELINE_LETTER))) or [""]
+    return lines if len(lines) <= 2 else [lines[0], lines[1].rstrip(" ,;:") + "…"]
+
+
 def simple_data(kind, state, generators=None):
     """The simple catalogue pieces, worked out here (positions, shares, products, equilibria): the page
     only draws them. Texts from the brief go through plain_math and are shown as text only."""
@@ -462,16 +473,19 @@ def simple_data(kind, state, generators=None):
     if kind == "TIMELINE":
         events = state["events"]
         years = [int(e["date"]) if str(e["date"]).strip().lstrip("-").isdigit() else None for e in events]
-        x0, x1 = 90, width - 90
+        x0, x1 = TIMELINE_EDGE, width - TIMELINE_EDGE
         if all(y is not None for y in years) and max(years) > min(years):
             xs = [x0 + (x1 - x0) * (y - min(years)) / (max(years) - min(years)) for y in years]
         else:
             xs = None
         # to scale only if it stays readable: -300, 1735, 1737, 1859 would pile three dates up (labels alternate above
         # and below the line, so it is every other one that can touch)
-        if xs is None or any(b - a < 45 for a, b in zip(xs, xs[1:])) or any(b - a < 170 for a, b in zip(xs, xs[2:])):
+        if xs is None or any(b - a < 45 for a, b in zip(xs, xs[1:])) or any(b - a < 2 * TIMELINE_EDGE for a, b in zip(xs, xs[2:])):
             xs = [x0 + (x1 - x0) * i / (len(events) - 1) for i in range(len(events))]
-        out["events"] = [{"date": plain_math(str(e["date"])), "label": plain_math(e["label"]), "x": round(x, 1)} for e, x in zip(events, xs)]
+        # the texts stay inside the piece (the Riemann run of 2026-12-15: « vers 300 av. J.-C. » half out of the frame)
+        room = min([2 * TIMELINE_EDGE - 10] + [b - a - 14 for a, b in zip(xs, xs[2:])])
+        out["events"] = [{"date": plain_math(str(e["date"])), "label": plain_math(e["label"]), "lines": two_lines(plain_math(e["label"]), room),
+                          "x": round(x, 1)} for e, x in zip(events, xs)]
     elif kind == "FRACTION_BAR":
         total, parts = state["total"], state["parts"]
         out.update(total=total, parts=[{"n": p["n"], "label": plain_math(p.get("label") or f"{p['n']}/{total}"),
@@ -1622,6 +1636,9 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .pill { background:var(--card); border:1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); padding:8px 16px; border-radius:9999px;
           box-shadow:0 4px 10px rgba(0, 0, 0, 0.12); font-size:19px; font-weight:600; color:var(--text); white-space:nowrap; }   /* readable on a phone */
   #side .pill { white-space:normal; }
+  #stage[data-alone] #side { left:160px !important; right:160px !important; top:300px !important; bottom:150px !important; width:auto !important;
+                             flex-direction:column !important; flex-wrap:nowrap !important; justify-content:center !important; align-items:center !important; gap:44px; }
+  #stage[data-alone] #side .pill { font-size:60px; line-height:1.25; padding:26px 56px; border-radius:32px; text-align:center; }
   .telemetry { box-sizing:border-box; min-width:0; max-width:none; padding:14px 24px; text-align:left; }
   .telemetry .t-label { font-size:24px; font-weight:600; color:var(--muted); }
   .telemetry .t-value { font-size:48px; font-weight:700; white-space:nowrap; }
@@ -2779,13 +2796,15 @@ function buildSimple(ent) {
   const ink = {stroke: "var(--ink)", "stroke-width": 4, fill: "none", "stroke-linecap": "round"};
   if (z.layers) buildLayers(ent, z, s, p);
   else if (z.kind === "TIMELINE") {
-    sv("line", {x1: 40, y1: 150, x2: z.width - 30, y2: 150, ...ink}, s);
-    sv("path", {d: `M${z.width - 30} 150 l-18 -10 v20 Z`, fill: "var(--ink)"}, s);
+    const Y = z.height / 2;
+    sv("line", {x1: 40, y1: Y, x2: z.width - 30, y2: Y, ...ink}, s);
+    sv("path", {d: `M${z.width - 30} ${Y} l-18 -10 v20 Z`, fill: "var(--ink)"}, s);
     z.events.forEach((ev, i) => { const g = sv("g", {opacity: 0}, s), up = i % 2 === 0;
-      sv("circle", {cx: ev.x, cy: 150, r: 12, fill: "var(--accent)"}, g);
-      sv("line", {x1: ev.x, y1: 150, x2: ev.x, y2: up ? 96 : 204, stroke: "var(--muted)", "stroke-width": 2}, g);
-      txt(g, ev.x, up ? 80 : 232, ev.date, "middle", "big").style.fontSize = "30px";
-      txt(g, ev.x, up ? 44 : 268, ev.label, "middle", "note");
+      sv("circle", {cx: ev.x, cy: Y, r: 12, fill: "var(--accent)"}, g);
+      sv("line", {x1: ev.x, y1: Y, x2: ev.x, y2: up ? Y - 46 : Y + 46, stroke: "var(--muted)", "stroke-width": 2}, g);
+      txt(g, ev.x, up ? Y - 58 : Y + 82, ev.date, "middle", "big").style.fontSize = "34px";
+      ev.lines.forEach((line, k) => {
+        txt(g, ev.x, up ? Y - 100 - 30 * (ev.lines.length - 1 - k) : Y + 116 + 30 * k, line, "middle", "note").style.fontSize = "26px"; });
       p.items.push(g); });
   } else if (z.kind === "FRACTION_BAR") {
     const x0 = 60, w = z.width - 120, cell = w / z.total;
@@ -4460,6 +4479,9 @@ const SIDE = D.entities.some(e => e.instrument || (e.annotation && e.annotation.
 //   analogy_fullscreen  one large visual across the frame, annotations over it.
 // Outside "circuit" there is no column: status badges and counters make a row under the titles,
 // and the diagram uses the full width below it (CONTENT_TOP, set once the fonts are in).
+// Nothing but status badges (the opening of 2026-12-15: two small labels under the title, the rest empty for 12 s): they
+// ARE the picture, shown large in the middle.
+if (D.entities.length && !hasCounter && D.entities.every(e => e.annotation && e.annotation.status)) stage.dataset.alone = "1";
 const LAYOUT = stage.dataset.layout || "circuit", ROW = LAYOUT !== "circuit";
 const MAIN_RIGHT = SIDE && !ROW ? Math.round(D.width * 0.75) : D.width;
 const PANEL_HEAD = 56;
@@ -5201,6 +5223,7 @@ function shrink(e, k) {
     Object.assign(wrap.style, {width: `${e.shape.offsetWidth}px`, height: `${e.shape.offsetHeight}px`});
     e.shape.replaceWith(wrap); wrap.append(e.shape);
     Object.assign(e.shape.style, {transformOrigin: "0 0"});
+    if (e.shape.classList.contains("formula")) e.shape.style.width = "max-content";   // else its card shrinks twice (2026-12-15)
     e.shape = wrap;
   }
   const inner = e.shape.firstElementChild, scale = (parseFloat(inner.style.scale) || 1) * k;
@@ -5209,15 +5232,17 @@ function shrink(e, k) {
 }
 // A formula wider than its card (a panel narrows the card, the maths run of 2026-12-05: « 30° + 20° = 5( »): the
 // formula's type shrinks until it fits, never cut.
+function formulaRoom(e) {           // [the formula, its card's inner width, its own]; offsetWidth: an inline box's scrollWidth is 0
+  const card = e.shape.classList.contains("formula") ? e.shape : e.shape.querySelector(".formula"), k = card && card.querySelector(".katex");
+  if (!k) return [null, 0, 0];
+  const css = getComputedStyle(card);
+  return [k, card.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), k.offsetWidth];
+}
 function fitFormulas() {
   for (const e of Object.values(E)) {
     if (e.data.type !== "TEX_FORMULA" || !e.shape) continue;
-    const k = e.shape.querySelector(".katex");
-    if (!k) continue;
-    const css = getComputedStyle(e.shape);
-    const room = e.shape.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-    const need = k.scrollWidth;
-    if (room > 0 && need > room + 1) k.style.fontSize = `${(1.21 * room / need).toFixed(3)}em`;
+    const [k, room, need] = formulaRoom(e);
+    if (k && room > 0 && need > room + 1) k.style.fontSize = `${(1.21 * room / need).toFixed(3)}em`;
   }
 }
 function shrinkToFit() {
@@ -5468,8 +5493,19 @@ function makeRoom() {
     if (sx || sy) place(host, host.data.xy[0] + sx, host.data.xy[1] + sy);
   }
 }
+// Points close together on one graph (three zeros on the critical line, 2026-12-15): their names on the right, where the
+// one under a point does not cover the next.
+const NAME_ROOM = [130, 110];
+function nameBeside() {
+  const spots = Object.values(E).map(e => [e, (e.data.body && e.data.body.anchor) || e.data.placed])
+    .filter(([e, a]) => a && e.box && anchorPoint(a)).map(([e, a]) => ({e, host: anchorHost(a), at: anchorPoint(a)}));
+  for (const p of spots) if (spots.some(q => q !== p && q.host === p.host && Math.abs(q.at[0] - p.at[0]) < NAME_ROOM[0]
+                                           && Math.abs(q.at[1] - p.at[1]) < NAME_ROOM[1]
+                                           && Math.abs(q.at[1] - p.at[1]) > Math.abs(q.at[0] - p.at[0]))) p.e.box.classList.add("passenger");
+}
 function anchorVectors() {
   makeRoom();
+  nameBeside();
   for (const e of Object.values(E)) {        // bodies and objects first: on their curve's or graph's point
     const anchor = (e.data.body && e.data.body.anchor) || e.data.placed, point = anchor && e.box && anchorPoint(anchor);
     if (!point) continue;
@@ -6479,11 +6515,31 @@ window.seek = function (t) {
 function cutTexts() {
   const found = [];
   for (const e of Object.values(E)) {
+    if (e.box && e.data && e.data.type === "TEX_FORMULA" && e.shape) {
+      const [k, room, need] = formulaRoom(e);
+      if (k && need > room + 3) found.push(`${e.data.id} is wider than its card: a shorter formula`);
+    }
     if (!e.box || !e.data || e.data.type !== "TABLE") continue;
     e.box.querySelectorAll(".tbl > div").forEach(d => {
       if (d.hidden) return;
       if (d.scrollWidth > d.clientWidth + 1 || d.scrollHeight > d.clientHeight + 1)
         found.push(`${e.data.id} cuts the text "${d.textContent.slice(0, 40)}": shorter cells (a few words each)`); });
+  }
+  return found;
+}
+// A drawing's texts may reach past its box (the svg overflows): their real place in the frame.
+function textsOutside() {
+  const found = [];
+  for (const e of Object.values(E)) {
+    if (!e.box || !e.data || !e.data.simple || e.inSide) continue;
+    const svg = e.shape.querySelector("svg"), s = shapeOf(e), k = (s.r - s.l) / e.data.simple.width;
+    if (!svg) continue;
+    for (const node of svg.querySelectorAll("text")) {
+      const b = node.getBBox(), m = node.getCTM();
+      if (!m || !b.width) continue;
+      const l = s.l + (m.a * b.x + m.e) * k, r = s.l + (m.a * (b.x + b.width) + m.e) * k;
+      if (l < -0.5 || r > D.width + 0.5) { found.push(`${e.data.id} leaves the frame`); break; }
+    }
   }
   return found;
 }
@@ -6680,7 +6736,7 @@ function buildTimeline() {
 }
 document.fonts.ready.then(() => {
   locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
-  window.layoutConflicts = [...layoutConflicts(), ...wireProblems(), ...cutTexts()];
+  window.layoutConflicts = [...new Set([...layoutConflicts(), ...textsOutside(), ...wireProblems(), ...cutTexts()])];
   buildCamera();
   portraitLayout();
   buildTimeline();

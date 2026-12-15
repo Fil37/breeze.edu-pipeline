@@ -2108,6 +2108,9 @@ def coherence_problems(brief, narration, duration=None) -> list:
     themes, labels one thing with another's name, or moves a body past the scene's end (`duration`).
     Messages for the LLM's retry."""
     where, errors = f"scene {brief.scene_id}", []
+    if len(brief.entities) > 1 and all(e.type == ComponentType.ARROW_ANNOTATION for e in brief.entities):
+        errors.append(f"{where}: only badges, nothing drawn: draw what the narration is about (an OBJECT, a TABLE, a graph, a "
+                      f"TIMELINE...), and keep one badge at most beside it")
     for action in brief.actions:
         kind = action.get("action")
         if kind in MOTIONS and duration and isinstance(action.get("at"), (int, float)):
@@ -3685,7 +3688,9 @@ COMPUTED_NOTE = """
 
 WORKED EXAMPLES, already calculated by a program: {computed}
 In the scene that tells one ("scene_ids", else the one whose narration gives its result), draw THAT example with EXACTLY these
-values ("data": its steps, its table or its points; "show": the line to write), never figures of your own."""
+values ("data": its steps, its table or its points; "show": the line to write), never figures of your own.
+zeta_zeros on a graph: AXES_GRAPH with x from 0 to 1 and y from 0 a little past the last height, the graph being the largest
+thing of its scene (no table nor formula beside it repeating the same heights)."""
 
 
 def computed_section(script):

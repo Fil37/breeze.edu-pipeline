@@ -9,6 +9,8 @@ offline: the web and the LLM stubbed.
   3. agent002 plans a story (its own prompt, the timeline carried), agent003 allows a longer video,
      agent004 draws act 1 on one TIMELINE, the QA checks the timeline's dates
   4. the orchestrator's --story and the site's "Histoire" box
+  5-8. the story's contract (app/story_contract.py, 2026-12-15): phases, order, quotes, the retry, script.json on disk,
+     one timeline per act, dates that stay readable
 Prints PASS or FAIL per case.
 
   .venv/bin/python app/tests/test_story_mode.py
@@ -22,21 +24,33 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+from app import story_contract as contract                              # noqa: E402
 from app import web_research                                           # noqa: E402
 from app.agent import agent001_conceptresearcher as agent001            # noqa: E402
 from app.agent import agent002_curriculumsimplifier as agent002         # noqa: E402
 from app.agent import agent003_scriptwriter as agent003                 # noqa: E402
 from app.agent import agent004_visualbriefgenerator as agent004         # noqa: E402
 from app.agent import agent005_educationqa as agent005                  # noqa: E402
+from app.agent import agent010_html_renderer as agent010                # noqa: E402
 
 ARTICLE = ("La fonction zêta est une fonction.\n\n== Définition ==\nUne série.\n\n"
            "== Histoire ==\nEn 1859, Riemann publie son mémoire.\n\n== Applications ==\nLes nombres premiers.")
 PAGE = {"title": "Hypothèse de Riemann", "url": "https://fr.wikipedia.org/wiki/Hypoth%C3%A8se_de_Riemann", "lang": "fr",
-        "text": "En 1859, Riemann publie son mémoire. En 1737, Euler relie la série aux nombres premiers."}
-TIMELINE = [{"when": "1737", "who": "Euler", "label": "Produit d'Euler", "event": "Euler relie la série aux premiers.",
-             "source": PAGE["url"]},
-            {"when": "1859", "who": "Riemann", "label": "Mémoire de Riemann", "event": "Riemann publie.", "source": PAGE["url"]},
-            {"when": "1900", "who": "Hilbert", "label": "8e problème de Hilbert", "event": "Hilbert la liste.", "source": PAGE["url"]}]
+        "text": "Vers 300 av. J.-C., Euclide démontre que les nombres premiers sont infinis. En 1737, Euler relie la série "
+                "aux nombres premiers. En 1859, Riemann publie son mémoire. En 1900, Hilbert la place dans sa liste de problèmes."}
+QUOTES = [q.strip() + "." for q in PAGE["text"].replace("av. J.-C.", "av# J#-C#").split(".") if q.strip()]
+QUOTES = [q.replace("#", ".") for q in QUOTES]
+TIMELINE = [{"when": when, "who": who, "label": label, "event": event, "phase": phase, "opens_question": None,
+             "source": PAGE["url"], "quote": quote} for when, who, label, event, phase, quote in (
+    ("vers 300 av. J.-C.", "Euclide", "Infinité des premiers", "Euclide montre qu'ils sont infinis.", "origin", QUOTES[0]),
+    ("1737", "Euler", "Produit d'Euler", "Euler relie la série aux premiers.", "origin", QUOTES[1]),
+    ("1859", "Riemann", "Mémoire de Riemann", "Riemann publie.", "turning_point", QUOTES[2]),
+    ("1900", "Hilbert", "8e problème de Hilbert", "Hilbert la liste.", "after", QUOTES[3]))]
+NUMBERED = [{**e, "id": f"t{n}"} for n, e in enumerate(TIMELINE, 1)]
+BEATS = [{"phase": phase, "timeline_refs": refs, "text": text} for phase, refs, text in (
+    ("hook", [], "La question"), ("origin", ["t1"], "Euclide"), ("origin", ["t2"], "Euler"),
+    ("turning_point", ["t3"], "Riemann"), ("explanation", [], "Ce qu'elle dit"), ("after", ["t4"], "Hilbert"),
+    ("closing", [], "La réponse"))]
 
 
 def report(label, problems):
@@ -78,7 +92,7 @@ def case_ground():
     research, dossier = agent001.ground(draft, None, True, gather=gather, ask=ask)
     if not asked or PAGE["text"] not in asked[0] or "STORY MODE" not in asked[0] or "never a date from memory" not in asked[0]:
         problems.append("the live pages and the story rules not in the rewrite's prompt")
-    if research.get("timeline") != TIMELINE or research.get("novelty") != {"verdict": "new"}:
+    if research.get("timeline") != NUMBERED or research.get("novelty") != {"verdict": "new"}:
         problems.append(f"the grounded research: {research}")
     asked.clear()
     kept, dossier = agent001.ground(draft, None, False, gather=lambda *a, **k: {"queried_at": "t", "queries": [],
@@ -97,7 +111,7 @@ def case_agent001_run():
                     json.dumps({"concept": "L'hypothèse de Riemann", "misconceptions": ["x"], "facts": [],
                                 "sources": [{"title": PAGE["title"], "url": PAGE["url"]},
                                             {"title": "Zêta", "url": "https://fr.wikipedia.org/wiki/Zeta"}],
-                                "timeline": TIMELINE * 4, "story_hook": {"text": "h", "source": PAGE["url"]}})])
+                                "timeline": TIMELINE, "story_hook": {"text": "h", "source": PAGE["url"]}})])
     with tempfile.TemporaryDirectory() as folder:
         stubs = {"channel_dir": lambda c: folder, "load_json": lambda p: None, "past_topics": lambda c: [],
                  "llm_call": lambda prompt: next(answers), "save_json": lambda p, d: saved.update(d),
@@ -128,8 +142,8 @@ def case_agent001_run():
     live = saved.get("live_research") or {}
     if saved.get("story_hook") != "h":
         problems.append(f"story_hook not a sentence: {saved.get('story_hook')!r}")
-    if saved.get("format") != "story" or len(saved.get("timeline", [])) != 8:
-        problems.append(f"research.json: format {saved.get('format')!r}, {len(saved.get('timeline', []))} timeline steps (8 at most)")
+    if saved.get("format") != "story" or saved.get("timeline") != NUMBERED or saved.get("story_schema_version") != 2:
+        problems.append(f"research.json: format {saved.get('format')!r}, {len(saved.get('timeline', []))} timeline steps")
     if live.get("verified") != 2 or live.get("pages", [{}])[0].get("url") != PAGE["url"]:
         problems.append(f"live_research: {live}")
     if any(s["url"] == "https://memoire.example" for s in saved.get("sources", [])):
@@ -142,10 +156,10 @@ def case_agent001_run():
 def case_downstream():
     problems = []
     asked, saved = [], {}
-    research = {"concept": "Riemann", "format": "story", "timeline": TIMELINE, "story_hook": "h", "facts": []}
+    research = {"concept": "Riemann", "format": "story", "story_schema_version": 2, "timeline": NUMBERED, "story_hook": "h", "facts": []}
     with tempfile.TemporaryDirectory() as folder:
         stubs = {"channel_dir": lambda c: folder, "load_json": lambda p: research,
-                 "llm_call": lambda prompt: asked.append(prompt) or '{"learning_outline": ["a", "b", "c", "d"], "aha_moment": "x"}',
+                 "llm_call": lambda prompt: asked.append(prompt) or json.dumps({"beats": BEATS, "aha_moment": "x"}),
                  "save_json": lambda p, d: saved.update(d), "find_route": lambda r, c: {"target_age_band": "16+"},
                  "finish": lambda *a, **k: None}
         old = {k: getattr(agent002, k) for k in stubs}
@@ -160,8 +174,10 @@ def case_downstream():
             for k, v in old.items():
                 setattr(agent002, k, v)
             agent002.provenance.check_inputs, agent002.provenance.register_artifact = old_p
-    if not asked or "TELLS THE STORY" not in asked[0] or saved.get("format") != "story" or saved.get("timeline") != TIMELINE:
+    if not asked or "TELLS THE STORY" not in asked[0] or saved.get("format") != "story" or saved.get("timeline") != NUMBERED:
         problems.append(f"agent002 did not plan a story: {saved}")
+    if (saved.get("story_beats"), saved.get("turning_point_beat_id"), saved.get("scene_count_target")) != (4, "b4", 7):
+        problems.append(f"the beats' counts: {saved}")
     if agent003.STORY_WORDS[1] <= agent003.MAX_WORDS or agent003.STORY_MAX_SEC <= 200:
         problems.append("agent003 does not allow a longer video for a story")
     if "never one from memory" not in agent003.STORY_RULES or "{least}" not in agent003.STORY_RULES:
@@ -194,6 +210,141 @@ def case_wiring():
     return report("4. --story in the orchestrator, the Histoire box on the site", problems)
 
 
+def case_contract():
+    problems = []
+    years = {"1859": 1859, "20 novembre 2026": 2026, "1921-1942": 1921, "années 1980": 1980, "vers 300 av. J.-C.": -300,
+             "−300": -300, "IIIe siècle av. J.-C.": -300, "XVIIIe siècle": 1700, "jadis": None}
+    problems += [f"year_of({w!r}) = {contract.year_of(w)}, not {y}" for w, y in years.items() if contract.year_of(w) != y]
+    origin, euler, riemann, hilbert = NUMBERED
+    for label, timeline, word in (("no origin", [riemann, hilbert], "origin"), ("no turning point", [origin, euler, hilbert], "turning_point"),
+                                  ("not chronological", [euler, origin, riemann], "chronological"),
+                                  ("after first", [origin, euler, hilbert, riemann], "order"),
+                                  ("origins of the same year", [{**origin, "when": "1859"}, {**euler, "when": "1859"}, riemann], "before the year"),
+                                  ("no phase", [{**origin, "phase": None}, euler, riemann], "phase")):
+        if not any(word in p for p in contract.timeline_problems(timeline)):
+            problems.append(f"timeline, {label}: not refused ({contract.timeline_problems(timeline)})")
+    if contract.timeline_problems(NUMBERED):
+        problems.append(f"a good timeline refused: {contract.timeline_problems(NUMBERED)}")
+    many, left = contract.trimmed([dict(origin, label=str(i)) for i in range(8)] + [riemann] + [hilbert] * 7)
+    if len(many) != 12 or left[:2] != ["0", "1"] or [e["id"] for e in many] != [f"t{n}" for n in range(1, 13)]:
+        problems.append(f"trimmed: {len(many)} events, {left} left out")
+    beats = contract.prepared_beats(BEATS)
+    if contract.outline_problems(beats, NUMBERED):
+        problems.append(f"a good outline refused: {contract.outline_problems(beats, NUMBERED)}")
+    early = contract.prepared_beats(BEATS[:4] + [BEATS[5], BEATS[4], BEATS[6]])       # the run of 2026-12-07
+    for label, bad in (("after before the explanation", early), ("an event left out", beats[:5] + beats[6:]),
+                       ("an event told twice", beats[:3] + [dict(beats[2])] + beats[3:]),
+                       ("an after event told as an origin", [dict(beats[1], timeline_refs=["t1", "t4"]) if b is beats[1] else b for b in beats])):
+        if not contract.outline_problems(bad, NUMBERED):
+            problems.append(f"outline, {label}: not refused")
+    scenes = [{"scene_id": n, "beat_id": b["id"]} for n, b in enumerate(beats, 1)]
+    if contract.script_problems(scenes, beats) or contract.script_problems(contract.stamp_scenes([{"scene_id": n} for n in range(1, 8)], beats), beats):
+        problems.append("a good script refused")
+    if not contract.script_problems(scenes[:4] + [scenes[5], scenes[4], scenes[6]], beats) or not contract.script_problems(scenes[:-1], beats):
+        problems.append("a script out of order, or with a beat missing: not refused")
+    last = NUMBERED + [{"when": "novembre 2026", "who": "Levent Alpöge", "label": "Preuve formelle en Lean", "event": "x", "phase": "after"}]
+    for text, found in (("La série, puis un record et la preuve formelle en Lean.", True), ("En 2026, tout change.", True),
+                        ("Alpöge répond enfin.", True), ("En 1900, Hilbert dresse sa liste.", False),
+                        ("D'où vient la question, puis ce qu'elle est devenue.", False)):
+        if bool(contract.gives_away(text, last)) != found:
+            problems.append(f"gives_away({text!r}) = {contract.gives_away(text, last)!r}")
+    told = [dict(s, narration_text="En 2026, la preuve." if s["scene_id"] in (1, 6) else "") for s in scenes]
+    if [p.split(" gives")[0] for p in contract.ending_problems(told, {"narration": "la preuve formelle"}, beats, last)] != ["the plan", "scene 1"]:
+        problems.append(f"ending_problems: {contract.ending_problems(told, {'narration': 'la preuve formelle'}, beats, last)}")
+    kept, dropped = web_research.verify_timeline([TIMELINE[1], {**TIMELINE[1], "when": "1735"}, {**TIMELINE[1], "quote": "Euler a tout fait, dit-on partout."}],
+                                                 {"pages": [PAGE]})
+    if len(kept) != 1 or len(dropped) != 2:
+        problems.append(f"verify_timeline: {len(kept)} kept, {dropped}")
+    return report("5. the contract: phases, order, every event told once, quotes proven", problems)
+
+
+def case_refused():
+    """A timeline or an outline refused is asked once more, told why; refused again, the agent stops."""
+    problems = []
+    gather = lambda query, **kw: {"queried_at": "t", "queries": [query], "pages": [dict(PAGE)], "error": None}
+    good, bad = ({"concept": "c", "facts": [], "sources": [], "timeline": t} for t in (TIMELINE, TIMELINE[2:]))
+    asked, answers = [], [dict(bad), dict(good)]
+    research, _ = agent001.ground({"concept": "c"}, None, True, gather=gather, ask=lambda p: asked.append(p) or answers[len(asked) - 1])
+    if len(asked) != 2 or "was refused" not in asked[1] or research["timeline"] != NUMBERED or research["story_problems"]:
+        problems.append(f"agent001: {len(asked)} call(s), {research}")
+    early = BEATS[:4] + [BEATS[5], BEATS[4], BEATS[6]]
+    old = agent002.llm_call
+    try:
+        for replies, works in (([early, BEATS], True), ([early, early], False)):
+            calls = []
+            agent002.llm_call = lambda p: calls.append(p) or json.dumps({"beats": replies[len(calls) - 1]})
+            try:
+                agent002.story_outline("P", NUMBERED)
+                done = True
+            except ValueError:
+                done = False
+            if done != works or len(calls) != 2 or "was refused" not in calls[1]:
+                problems.append(f"agent002: done {done}, expected {works}, {len(calls)} call(s)")
+    finally:
+        agent002.llm_call = old
+    return report("6. refused once: asked again with the reason; twice: stopped", problems)
+
+
+def case_script_file():
+    """script.json, read back from the disk, carries the story: agent004 reads it there (it was added after the file was
+    written until 2026-12-15, and no video ever had its timeline)."""
+    problems, rows = [], []
+    beats = contract.prepared_beats(BEATS)
+    outline = {"format": "story", "story_schema_version": 2, "timeline": NUMBERED, "beats": beats,
+               "learning_outline": [b["text"] for b in beats]}
+    order = list(range(7))
+    script = lambda: json.dumps({"scenes": [{"scene_id": n, "beat_id": beats[i]["id"], "duration_sec": 30,
+                                             "narration_text": "Les nombres premiers avancent sans règle visible. " * 13}
+                                            for n, i in enumerate(order, 1)]})
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "outline.json"), "w", encoding="utf-8") as f:
+            json.dump(outline, f)
+        stubs = {"channel_dir": lambda c: folder, "llm_call": lambda p: script(), "copy_edit": lambda a, *x: (a, "no edit"),
+                 "find_route": lambda r, c: {"domain": "math"}, "feedback_section": lambda *a: ("", None),
+                 "finish": lambda *a, **k: rows.append((a, k)) or {"status": a[3]}}
+        old = {k: getattr(agent003, k) for k in stubs}
+        old_p = agent003.provenance.check_inputs, agent003.provenance.register_artifact
+        path = os.path.join(folder, "script.json")
+        try:
+            for k, v in stubs.items():
+                setattr(agent003, k, v)
+            agent003.provenance.check_inputs = lambda *a: "run"
+            agent003.provenance.register_artifact = lambda *a: None
+            agent003.run("breeze_(math)", {}, [])
+            with open(path, encoding="utf-8") as f:
+                saved = json.load(f)
+            os.remove(path)
+            order[4], order[5] = 5, 4                  # Hilbert told before the explanation, twice in a row
+            agent003.run("breeze_(math)", {}, [])
+            if os.path.exists(path) or rows[-1][0][3] != "critical":
+                problems.append(f"an event told before the explanation went through: {rows[-1]}")
+        finally:
+            for k, v in old.items():
+                setattr(agent003, k, v)
+            agent003.provenance.check_inputs, agent003.provenance.register_artifact = old_p
+    if not agent004.script_is_story(saved) or saved.get("timeline") != NUMBERED or saved.get("beats") != beats:
+        problems.append(f"script.json on disk: format {saved.get('format')!r}, {len(saved.get('timeline') or [])} event(s)")
+    else:
+        note = agent004.story_section(saved)
+        before, after = note.split("AFTER, what came of it:")
+        if "Hilbert" in before or "Mémoire de Riemann" not in after or 'scene 2: BEFORE, {"step": 1, "focus": 0}' not in note \
+                or 'scene 6: AFTER, {"step": 2, "focus": 1}' not in note or "scene 5:" in note:
+            problems.append(f"agent004's timelines: {note}")
+    return report("7. script.json on disk carries the story, its order held; one timeline per act", problems)
+
+
+def case_spacing():
+    problems = []
+    xs = lambda dates: [e["x"] for e in agent010.simple_data("TIMELINE", {"events": [{"date": d, "label": "x"} for d in dates]})["events"]]
+    gaps = [b - a for a, b in zip(xs(["-300", "1735", "1737", "1859"]), xs(["-300", "1735", "1737", "1859"])[1:])]
+    if max(gaps) - min(gaps) > 1:
+        problems.append(f"-300 to 1859: dates piled up ({gaps})")
+    scaled = xs(["1900", "1950", "2000", "2026"])
+    if abs((scaled[1] - scaled[0]) - (scaled[2] - scaled[1])) > 1 or scaled[3] - scaled[2] > scaled[1] - scaled[0]:
+        problems.append(f"readable years no longer to scale ({scaled})")
+    return report("8. the TIMELINE keeps its scale only when the dates stay readable", problems)
+
+
 if __name__ == "__main__":
-    results = [case_web_research(), case_ground(), case_agent001_run(), case_downstream(), case_wiring()]
+    results = [case_contract(), case_refused(), case_script_file(), case_spacing(), case_web_research(), case_ground(), case_agent001_run(), case_downstream(), case_wiring()]
     sys.exit(0 if all(results) else 1)

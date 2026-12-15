@@ -3,11 +3,13 @@ INPUT:  app/instance/{channel_id}/research.json + app/schemas/routes.json (targe
 OUTPUT: app/instance/{channel_id}/outline.json = {learning_outline[], aha_moment, prerequisites[],
         visual_metaphors[], scene_count_target}
 NOTES:  Builds the pedagogical arc only, rewritten for the age band.
-        Story mode (research "format": "story"): act 1 the chronology up to the subject (one beat per
-        timeline step), act 2 the explanation; outline.json carries "timeline" and "story_hook".
+        Story mode (research "format": "story"): act 1 the origins and the turning point, act 2 the
+        explanation, then what came after; outline.json carries "beats" (id, phase, timeline_refs; checked by
+        app/story_contract.py), "timeline" and "story_hook".
         Never writes narration. Never picks visuals or renderers.
 HEALTH: not_healthy if aha_moment is empty;
-        critical if research.json is missing, llm_call fails, or fewer than 3 beats.
+        critical if research.json is missing, llm_call fails, fewer than 3 beats, or a story's beats break
+        the contract after one retry.
 """
 
 import os
@@ -17,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
-from app import provenance
+from app import provenance, story_contract
 
 AGENT = "agent002"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -84,19 +86,53 @@ Answer with JSON only:
 # history that leads to the subject, in order, from the research's live "timeline", THEN the explanation.
 STORY_PROMPT = """You are a curriculum designer. This video TELLS THE STORY that leads to a subject, then explains
 it, for age {age}. Research: {research}
-The learning outline has two acts, in this order:
-  ACT 1, the story: first the research's "story_hook" (the human moment that makes the viewer want the rest), then
-  ONE beat per step of the research's "timeline", in chronological order, none invented, none left out unless two
-  are the same idea: when, who, what they found or asked, and what it left open for the next one. Each beat says
-  what problem the next step answers, so the history leads, step by step, to the subject itself.
-  ACT 2, the explanation: the subject explained as the story left it (what it says, the key idea built step by
-  step, an example worked through), then where it stands today, and a closing beat.
+The outline is a list of "beats", in this order and no other:
+  ACT 1, the story:
+  - ONE "hook" beat: the research's "story_hook", the human moment that ends on the question the video answers;
+  - the "origin" events of the research's "timeline", in order: what was asked or found, shown on a small example
+    easy to follow, and the question it left open ("opens_question") that the next one takes up;
+  - ONE "turning_point" beat: the hook's question comes back, and the subject itself is born. Act 1 stops there.
+  ACT 2, the explanation:
+  - 2 to 4 "explanation" beats: what the subject says in plain words, what it does NOT say when people commonly
+    confuse it, the key idea built step by step, an example worked through;
+  - then the "after" events, in order: what came of it, up to where it stands today;
+  - ONE "closing" beat, which answers the hook.
+Every event of the timeline is told exactly once, by a beat of its own phase: its id in "timeline_refs" (two events
+of one phase may share a beat when they are the same idea). NEVER say or hint at an "after" event before the
+explanation: the viewer would learn how it ends before knowing what it is about.
 Never a date, a name or an event the research does not give. The aha moment is in act 2: the idea that the whole
 story was leading to, understood.
 IMPORTANT: The target audience is French. You MUST write all your output in PERFECT FRENCH (JSON keys in English).
 Answer with JSON only:
-{{"learning_outline": ["beat 1", "beat 2", "..."], "story_beats": <how many beats are act 1>, "aha_moment": "...",
-  "prerequisites": ["..."], "visual_metaphors": ["..."], "scene_count_target": 10}}"""
+{{"beats": [{{"phase": "hook|origin|turning_point|explanation|after|closing", "timeline_refs": ["t1"],
+              "text": "<what this beat teaches or tells>"}}],
+  "aha_moment": "...", "prerequisites": ["..."], "visual_metaphors": ["..."]}}"""
+STORY_RETRY = """
+
+Your previous outline was refused:
+{problems}
+Answer again in full, corrected."""
+
+
+def story_outline(prompt, timeline):
+    """The outline of a story, asked once more if it breaks the contract (app/story_contract.py); ValueError if it still
+    does. Its beats get their ids; learning_outline, story_beats and scene_count_target are worked out from them."""
+    note = ""
+    for _ in range(2):
+        outline = parse_llm_json(llm_call(prompt + note))
+        beats = story_contract.prepared_beats(outline.get("beats"))
+        problems = story_contract.outline_problems(beats, timeline)
+        if not problems:
+            break
+        print(f"--- {AGENT}: the story's outline breaks its contract: {problems}", file=sys.stderr, flush=True)
+        note = STORY_RETRY.format(problems="\n".join(f"- {p}" for p in problems))
+    else:
+        raise ValueError(("the story's outline breaks its contract: " + "; ".join(problems))[:600])
+    outline.update(beats=beats, learning_outline=[b["text"] for b in beats], scene_count_target=len(beats),
+                   story_beats=sum(b["phase"] in ("hook", "origin", "turning_point") for b in beats),
+                   turning_point_beat_id=next(b["id"] for b in beats if b["phase"] == "turning_point"),
+                   story_schema_version=story_contract.STORY_SCHEMA_VERSION)
+    return outline
 
 
 # A language channel (route "domain": "language"): every video is one exam error taken apart, in five acts
@@ -170,7 +206,13 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                     right=episode["right_example"], type_note=TYPE_NOTES.get(episode.get("type"), TYPE_NOTES["error"]),
                     act4=LEVEL_ACT4.get(level, "La version B2"), act4_note=ACT4_NOTES.get(level, ACT4_NOTES["B2"]))
                     .replace("{", "{{").replace("}", "}}") + "\nAnswer with JSON only", 1)
-        outline = parse_llm_json(llm_call(prompt.format(age=route["target_age_band"], research=research)))
+        if kind == "story" and not story_contract.is_contract(research):      # before 2026-12-15: no phases to plan with
+            raise ValueError("this story's research has no phases (made before 2026-12-15): run agent001 again")
+        told = research if kind != "story" else {       # what failed its proof is never offered to the story
+            k: v for k, v in research.items() if k not in ("unsourced_events", "unsourced_facts", "story_problems")}
+        prompt = prompt.format(age=route["target_age_band"], research=told)
+        outline = (story_outline(prompt, research.get("timeline") or []) if kind == "story"
+                   else parse_llm_json(llm_call(prompt)))
         if kind == "story":                # the chronology the script tells and the storyboard draws (TIMELINE)
             outline["timeline"] = research.get("timeline") or []
             outline["story_hook"] = research.get("story_hook", "")

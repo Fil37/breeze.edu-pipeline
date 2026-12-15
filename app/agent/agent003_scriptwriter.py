@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
-from app import provenance
+from app import provenance, story_contract
 from app.qa_feedback import feedback_section, targeted_scenes
 
 AGENT = "agent003"
@@ -192,17 +192,21 @@ This video is a COURSE on several things, not one idea from one angle:
 # Story mode (outline "format": "story"): the history up to the subject, then the explanation; longer allowed.
 STORY_RULES = """
 This video TELLS THE STORY that leads to the subject, then explains it (the viewer asked for the history):
-- The hook is the outline's "story_hook": a human moment of the history (a person, a year, a question they
-  could not answer), told as a story, ending on the question the video answers.
-- Act 1: ONE scene per step of the outline's "timeline", in chronological order: say the year and the person,
-  what they were trying to do, what they found, and what it left open: each scene hands a question to the
-  next. Only the dates, names and events of the timeline: never one from memory. Make the people alive (what
-  they wanted, what blocked them) without inventing quotes or anecdotes.
-- One scene, the turning point, arrives at the subject itself: "et c'est là que naît ...".
-- Act 2: the subject explained as the story left it: what it says in plain words, the key idea built step by
-  step, an example worked through, then where it stands today, and a last scene that closes the video and
-  ties the story and the explanation together.
-- The plan announces the two acts ("D'où vient la question", "Ce qu'elle dit vraiment", ...).
+- Follow the outline's "beats", in their order: ONE scene per beat (two for a rich one), none left out, each scene
+  with "beat_id": the id of the beat it tells ("b1", "b2"...).
+- "hook": a human moment of the history (a person, a year, a question they could not answer), told as a story,
+  ending on the question the video answers. Never its answer.
+- "origin" and "turning_point": say the year and the person, what they were trying to do, what they found, shown
+  on a small example the viewer can follow, and what it left open: each scene hands a question to the next. Only
+  the dates, names and events of the timeline: never one from memory. Make the people alive (what they wanted,
+  what blocked them) without inventing quotes or anecdotes, and never give an ancient author a modern method.
+- "turning_point" brings the hook's question back, then arrives at the subject itself: "et c'est là que naît ...".
+- "explanation": what the subject says in plain words, what it does not say, the key idea, an example worked through.
+- "after": what came of it, only now. NEVER say or hint at one of these events in an earlier scene: not a proof, a
+  prize or how it ends. An announcement stays an announcement: say "annonce", not "a prouvé", unless the event says so.
+- "closing": answers the hook and ties the story and the explanation together.
+- The plan announces three parts at most, not the scenes: where the question comes from, what it really says, what
+  became of it ("puis ce qu'elle est devenue"). It names no event that comes after the explanation, nor the ending.
 - This video is LONGER than the usual ones: {least} to {most} words in all. Take the time the story needs.
 """
 STORY_WORDS = (520, 950)      # about 3 to 5 minutes at the usual pace (agent003's 280-520 for the others)
@@ -400,13 +404,24 @@ def bare_digits(scenes, plan=None):
             for where, text in texts for m in BARE_DIGIT.finditer(text)]
 
 
+def story_problems(scenes, outline):
+    """A story's scenes against the outline's beats (app/story_contract.py); nothing for the other videos."""
+    if not story_contract.is_contract(outline):
+        return []
+    beats = outline.get("beats") or []
+    return story_contract.script_problems(story_contract.stamp_scenes(scenes, beats), beats)
+
+
 def script_problems(answer, domain=None, acts=None, outline=None):
     """(problems: acronyms used before being said in full, a language channel's repeated examples and acts;
     the scenes' word count): what a retry is asked to fix."""
     scenes = answer.get("scenes") or []
     return (undefined_acronyms(scenes, answer.get("plan")) + bare_digits(scenes, answer.get("plan"))
             + (repeated_examples(scenes) if domain == "language" else [])
-            + acts_problems(scenes, acts) + episode_problems(scenes, outline or {}), word_count(scenes))
+            + acts_problems(scenes, acts) + episode_problems(scenes, outline or {})
+            + story_problems(scenes, outline)
+            + (story_contract.ending_problems(scenes, answer.get("plan"), outline.get("beats") or [], outline.get("timeline"))
+               if story_contract.is_contract(outline) else []), word_count(scenes))
 
 
 # The copy-edit (2026-12-06, the user on the German video of 2026-12-05: "les maladresses du texte français":
@@ -618,6 +633,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if kept:
         print(f"--- {AGENT}: targeted revision: scene(s) {', '.join(kept)} kept word for word", file=sys.stderr, flush=True)
 
+    broken = story_problems(scenes, outline)
+    if broken:                             # an event told before the subject is explained: never drawn, never voiced
+        return finish(channel_id, AGENT, "script", "critical", output_path,
+                      error=("the story's script breaks its contract: " + "; ".join(broken))[:600])
+
     # Totals are computed here, never trusted from the LLM.
     script = {
         "scenes": scenes,
@@ -629,12 +649,15 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     for key in ("episode", "next_episode", "level_change"):    # the storyboard and the ending read them (agent004, agent010)
         if outline.get(key) is not None:
             script[key] = outline[key]
+    if outline.get("format") == "story":   # before the file is written: agent004 reads them there (2026-12-15)
+        script["format"] = "story"
+        script["timeline"] = outline.get("timeline") or []
+        for key in ("story_schema_version", "beats"):
+            if outline.get(key) is not None:
+                script[key] = outline[key]
     save_json(output_path, script)
     provenance.register_artifact(run_id, channel_id, "script.json", AGENT)
 
-    if outline.get("format") == "story":
-        script["format"] = "story"
-        script["timeline"] = outline.get("timeline") or []
     longest = STORY_MAX_SEC if outline.get("format") == "story" else 200
     status = "healthy" if 60 <= script["total_duration_sec"] <= longest and not acronyms and words >= least else "not_healthy"
     short = [s.get("scene_id") for s in scenes if len(str(s.get("narration_text", "")).split()) < MIN_SCENE_WORDS]

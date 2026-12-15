@@ -47,6 +47,7 @@ import html as html_lib
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote as url_quote, unquote, urlparse
@@ -73,7 +74,12 @@ HISTORY_TITLES = re.compile(r"histo|origine|découverte|chronolog|history|origin
 
 def _get(url, params=None):
     import requests
-    response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
+    for attempt in range(3):                     # 429: too many requests; wait what the site asks, 30 s at most
+        response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
+        if response.status_code != 429 or attempt == 2:
+            break
+        asked = str(response.headers.get("Retry-After") or "")
+        time.sleep(min(int(asked) if asked.isdigit() else 5 * (attempt + 1), 30))
     response.raise_for_status()
     return response
 
@@ -619,6 +625,21 @@ def fact_problem(fact, dossier):
     if missing:
         return f"figures not in its quote: {', '.join(sorted(missing))}"
     return None
+
+
+def verify_timeline(timeline, dossier):
+    """A story's events, held to the same proof as the facts: the quote is in the page cited, with the date's figures
+    and the event's. Returns (kept, dropped with "why_dropped")."""
+    kept, dropped = [], []
+    for event in timeline or []:
+        if not isinstance(event, dict):
+            continue
+        problem = fact_problem({**event, "fact": f"{event.get('when')} {event.get('event')}"}, dossier)
+        if problem:
+            dropped.append({**event, "why_dropped": problem})
+        else:
+            kept.append(event)
+    return kept, dropped
 
 
 def verify_facts(research, dossier):

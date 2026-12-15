@@ -152,11 +152,13 @@ and French Wiktionary entries of its German words (a false friend's real meaning
 facts with their quotes, `quote_check` checks them.
 Check: `python app/tests/test_render_gate.py`.
 
-**Story mode** (`--story`, the "Histoire" box of "Start a run"): the video first tells the chronology that leads to
-the subject (agent001 reads the history sections and writes a `timeline` of 5 to 8 dated steps, each with its live
-source, and a `story_hook`), then explains it. agent002 plans the two acts, agent003 writes 520 to 950 words (3 to 5
-minutes), agent004 draws act 1 on one `TIMELINE` that fills up scene by scene, the QA checks the dates against the
-timeline. `python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic "L'hypothèse de Riemann" --story`.
+**Story mode** (`--story`, the "Histoire" box of "Start a run"): the video tells where the subject comes from, explains
+it, and only then says what came of it. agent001 writes a `timeline` of at most 12 events, each with its phase (2 or more
+`origin`, exactly one `turning_point`, then `after`), its live source and the quote that proves it, and a `story_hook`.
+agent002 plans `beats` from those phases, agent003 writes one scene per beat (520 to 950 words, 3 to 5 minutes), agent004
+draws one TIMELINE per act. `app/story_contract.py` checks each step by code (order, every event told once, the ending not
+given away): an answer that breaks it is asked again with the reason, then the run stops.
+`python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic "L'hypothèse de Riemann" --story`.
 
 **Visual quality** (roadmap P0.3, `app/render/quality.py`): agent010 writes `visual_quality` in
 `render_manifest.json` (score out of 100, per-scene density, actions, conflicts, longest still time, template and

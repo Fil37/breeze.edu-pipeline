@@ -22,11 +22,11 @@ NOTES:  Never states a fact without a source URL. Never picks a topic listed in
         Live research (2026-12-05, app/web_research.py): the LLM's draft is rewritten from Wikipedia articles
         read at the time of the run, every cited URL is opened, and "live_research" records the queries, the
         pages read and the sources verified. Story mode (LBREEZE_STORY=1, --story): the history sections are
-        read first and research.json gets "format": "story", a "timeline" and a "story_hook".
-HEALTH: not_healthy if fewer than 2 sources verified live, if the live research failed, if a story has
-        fewer than 3 timeline steps, if an imposed topic repeats one already made,
+        read first and research.json gets "format": "story", a "timeline" (each event with its phase and its quote,
+        app/story_contract.py) and a "story_hook".
+HEALTH: not_healthy if fewer than 2 sources verified live, if the live research failed, if an imposed topic repeats one already made,
         or if the novelty check could not run (LLM error);
-        critical if llm_call fails, the answer is not valid JSON, the topic it chose is saturated, or
+        critical if a story's timeline breaks its contract after one retry, llm_call fails, the answer is not valid JSON, the topic it chose is saturated, or
         every answer repeats a topic already made.
 """
 
@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
                        load_json, parse_llm_json, run_standalone, save_json, skill_active)
-from app import provenance
+from app import provenance, story_contract
 from app import web_research
 
 AGENT = "agent001"
@@ -115,13 +115,32 @@ the quote; a fact that fails is dropped and never said. Prefer an official page 
 {story}
 IMPORTANT: all VALUES in PERFECT FRENCH, the JSON keys in English.
 Answer with JSON only, the same keys as the draft{story_keys}."""
-STORY_GROUND = """STORY MODE: the video tells the HISTORY that leads to this subject before explaining it. Add
-"timeline": 5 to 8 steps in chronological order, from the first origins of the question to the subject itself
-(and where it stands today), each {{"when": "<year or period>", "who": "<the people>", "label": "<3 to 5 words for a timeline, 32 characters
-at most>", "event": "<what was found,
-asked or tried, and why it mattered for what comes next, one or two sentences>", "source": "<live source URL>"}}.
-Only dates, names and events the live sources give: never a date from memory. Then "story_hook": the one
-human moment of that history that makes a viewer want to know the rest (one sentence)."""
+# The phases are checked by app/story_contract.py, the quotes by web_research.verify_timeline.
+STORY_GROUND = """STORY MODE: the video tells the HISTORY that leads to this subject, explains it, then says what came of
+it. Add "timeline": 6 to 12 events in chronological order (fewer if the sources give fewer: never one added to
+reach a number), each {"when": "<year or period, as the source writes it>", "who": "<the people>", "label": "<3 to 5 words for
+a timeline, 32 characters at most>", "event": "<what was found, asked or tried, one or two sentences>",
+"phase": "origin" | "turning_point" | "after", "opens_question": "<the question it leaves open for the next event, or null>",
+"source": "<live source URL>", "quote": "<the sentence of that source, or two sentences in a row, copied word for word>"}.
+The phases, in this order:
+- "origin": 2 to 6 events from BEFORE the subject existed, the older questions and discoveries it grew out of;
+- "turning_point": exactly ONE, when the subject itself is stated, found or born;
+- "after": up to 5, what came of it (progress, recognition, prizes, where it stands today).
+A program checks each quote: it must be in the source, with the year of "when" and every figure of "event" in it;
+an event that fails is dropped. Only dates, names and events the live sources give: never a date from memory. An
+announcement is said as an announcement, never as a settled result unless the source says it is settled.
+Then "story_hook": the one human moment of that history that makes a viewer want to know the rest, ending on the
+question the video answers (one or two sentences). It never says the last "after" event nor how the story ends."""
+STORY_TERMS = """
+This video tells the HISTORY that leads to the subject. "search_terms": up to 5 exact titles of French Wikipedia
+articles: the FIRST is the subject's own; the 3 or 4 others are NOT about the subject nor its author, but about what is
+OLDER than it: the first question people asked (often centuries before), the problems and discoveries it grew out of,
+each by its own article (for the transistor: "Galène (radio)", "Tube électronique", "Semi-conducteur")."""
+STORY_RETRY = """
+
+Your previous answer's timeline was refused:
+{problems}
+Answer again in full, with a timeline that corrects this, from the live sources only."""
 STORY_ENV = "LBREEZE_STORY"      # "1": story mode (the orchestrator's --story, the site's "Histoire" button)
 # What each domain covers: the concept stays inside it (a "math" channel never gets the seasons).
 DOMAIN_SCOPES = {
@@ -363,19 +382,37 @@ def story_mode():
     return os.environ.get(STORY_ENV, "").strip() in ("1", "true", "yes")
 
 
+def settle_timeline(research, dossier):
+    """The story's timeline proven by its quotes, cut to the limits, its events numbered; the ones dropped kept apart
+    with why. Sets and returns research["story_problems"], what still breaks the contract (app/story_contract.py)."""
+    kept, dropped = web_research.verify_timeline(research.get("timeline"), dossier)
+    research["timeline"], left_out = story_contract.trimmed(kept)
+    research["unsourced_events"] = dropped
+    if left_out:
+        print(f"--- {AGENT}: {len(left_out)} event(s) over the timeline's limits left out: {left_out}", file=sys.stderr, flush=True)
+    contract = story_contract.timeline_problems(research["timeline"])
+    research["story_problems"] = contract + ([
+        f'{e.get("when")} "{e.get("label")}" was dropped: {e["why_dropped"]}' for e in dropped] if contract else [])
+    hook = research.get("story_hook")
+    found = story_contract.gives_away(hook.get("text") if isinstance(hook, dict) else hook, research["timeline"])
+    if found:                                          # asked again, but not a reason to stop: agent003 is held to it too
+        research["story_problems"].append(f'"story_hook" gives the ending away ({found!r}): tell the question, not how it ends')
+    return research["story_problems"]
+
+
 def ground(research, topic, story, gather=None, ask=None, domain=None, config=None):
     """The research rewritten from live sources: (research, live_research summary). The dossier is searched
     with the LLM's search_terms (Wikipedia titles), else the topic, else the concept. No page found (offline,
     nothing on Wikipedia): the draft is kept as it is, and the summary says why."""
     gather = gather or web_research.gather
     ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
-    terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:2]
+    terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:5 if story else 2]
     query = terms[0] if terms else (topic or str(research.get("concept") or ""))
     wider = skill_active("wider_sources")
     config = {**(config or {}), "crossref": skill_active("publication_status"), "wikidata": skill_active("story_dates")}
     dossier = gather(query, story=story, domain=domain, config=config, extras=wider)
-    if len(terms) > 1 and not dossier.get("error"):
-        extra = gather(terms[1], story=story, max_pages=2, domain=domain, config=config, extras=False)
+    for term in terms[1:] if not dossier.get("error") else []:
+        extra = gather(term, story=story, max_pages=1 if story else 2, domain=domain, config=config, extras=False)
         known = {p["url"] for p in dossier["pages"]}
         dossier["pages"] += [p for p in extra.get("pages", []) if p["url"] not in known]
         dossier["queries"] += extra.get("queries", [])
@@ -383,9 +420,17 @@ def ground(research, topic, story, gather=None, ask=None, domain=None, config=No
         dossier["error"] = dossier.get("error") or f"no live page found for {query!r}"
         return research, dossier
     draft = {k: v for k, v in research.items() if k not in ("search_terms", "novelty")}
-    grounded = ask(GROUND_PROMPT.format(
+    prompt = GROUND_PROMPT.format(
         draft=draft, queried_at=dossier["queried_at"], dossier=web_research.dossier_text(dossier),
-        story=STORY_GROUND if story else "", story_keys=', plus "timeline" and "story_hook"' if story else ""))
+        story=STORY_GROUND if story else "", story_keys=', plus "timeline" and "story_hook"' if story else "")
+    grounded = ask(prompt)
+    if story and isinstance(grounded, dict) and grounded.get("concept"):
+        problems = settle_timeline(grounded, dossier)
+        if problems:                                   # once more, told what
+            print(f"--- {AGENT}: the story's timeline asked again: {problems}", file=sys.stderr, flush=True)
+            again = ask(prompt + STORY_RETRY.format(problems="\n".join(f"- {p}" for p in problems)))
+            if isinstance(again, dict) and again.get("concept") and len(settle_timeline(again, dossier)) <= len(grounded["story_problems"]):
+                grounded = again
     if not isinstance(grounded, dict) or not grounded.get("concept"):
         dossier["error"] = "the rewrite from the live sources came back empty: the draft is kept"
         return research, dossier
@@ -446,7 +491,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             choice += "\n" + REJECTED.format(rejected=[f"{r['concept']} ({r['reason']})" for r in rejected])
         prompt = PROMPT.format(name=route["name"], domain=route["domain"], scope=DOMAIN_SCOPES.get(route["domain"], ""),
                                age=route["target_age_band"],
-                               persona=route["persona"], choice=choice)
+                               persona=route["persona"], choice=choice + (STORY_TERMS if story_mode() else ""))
         try:
             research = parse_llm_json(llm_call(prompt))
         except (RuntimeError, ValueError) as exc:
@@ -494,18 +539,23 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     hook = research.get("story_hook")
     if isinstance(hook, dict):                         # {"text", "source"} instead of a sentence: the sentence
         research["story_hook"] = str(hook.get("text") or hook.get("event") or "")
-    if story and isinstance(research.get("timeline"), list):
-        research["timeline"] = research["timeline"][:8]           # the TIMELINE piece draws 8 events at most
     if story:                                          # the chronology first, then the explanation (agent002, 003)
         research["story_of"] = research.get("format")
         research["format"] = "story"
+        research["story_schema_version"] = story_contract.STORY_SCHEMA_VERSION
+        problems = story_contract.timeline_problems(research.get("timeline"))
+        if problems:                                   # no origins or no turning point: no story to tell
+            save_json(output_path, research)           # kept to be read; the next agents do not run
+            return finish(channel_id, AGENT, "research", "critical", output_path,
+                          data={"concept": research.get("concept"), "story": True, "live_error": dossier.get("error"),
+                                "events_dropped": len(research.get("unsourced_events") or [])},
+                          error=("the story's timeline breaks its contract: " + "; ".join(problems))[:600])
     kept, dropped = stamp_sources(research, dossier)
     save_json(output_path, research)
     provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
 
     live = research["live_research"]
-    timeline_ok = not story or len(research.get("timeline") or []) >= 3
-    status = ("healthy" if live["verified"] >= 2 and not live["error"] and check["verdict"] == "new" and timeline_ok
+    status = ("healthy" if live["verified"] >= 2 and not live["error"] and check["verdict"] == "new"
               and (kept >= 3 or not dropped) else "not_healthy")   # most facts unproven: said
     return finish(channel_id, AGENT, "research", status, output_path,
                   data={"concept": research.get("concept"), "source_count": len(research["sources"]),

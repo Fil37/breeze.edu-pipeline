@@ -466,6 +466,10 @@ def simple_data(kind, state, generators=None):
         if all(y is not None for y in years) and max(years) > min(years):
             xs = [x0 + (x1 - x0) * (y - min(years)) / (max(years) - min(years)) for y in years]
         else:
+            xs = None
+        # to scale only if it stays readable: -300, 1735, 1737, 1859 would pile three dates up (labels alternate above
+        # and below the line, so it is every other one that can touch)
+        if xs is None or any(b - a < 45 for a, b in zip(xs, xs[1:])) or any(b - a < 170 for a, b in zip(xs, xs[2:])):
             xs = [x0 + (x1 - x0) * i / (len(events) - 1) for i in range(len(events))]
         out["events"] = [{"date": plain_math(str(e["date"])), "label": plain_math(e["label"]), "x": round(x, 1)} for e, x in zip(events, xs)]
     elif kind == "FRACTION_BAR":

@@ -51,7 +51,7 @@ import numpy as np
 from pydantic import TypeAdapter, ValidationError
 
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
-from app import costs, provenance
+from app import costs, provenance, story_contract
 from app.linear_system import linear_equations
 from app.language_examples import QUESTION_WORDS, SUBORDINATORS, foreign_quotes, order_problem, tokens
 from app.qa_feedback import QA_FEEDBACK_ENV, feedback_section, targeted_scenes   # noqa: F401  (the variable's name, for tests)
@@ -3665,17 +3665,44 @@ STORY MODE: this video first tells the history leading to the subject, then expl
   the full TIMELINE again to tie the story to the explanation."""
 
 
+# The story told by phases (app/story_contract.py, 2026-12-15): one timeline per act, each scene's place on it given.
+STORY_PHASES_NOTE = """
+
+STORY MODE: this video tells where the subject comes from, explains it, then says what came of it. Its two chronologies:
+BEFORE, the events that lead to the subject:
+{act1}
+AFTER, what came of it:
+{after}
+- Each scene listed here draws ONE TIMELINE with EXACTLY the events of its chronology (same dates, same labels, same
+  order) and the set_state given: {steps}
+- Next to it, ONE visual of what that event found, on the example the narration gives (a grid, a table, a curve, a
+  formula with its numbers, an object): the example is the main thing on screen, never a CARD_SCENE alone.
+- The other scenes (the hook, the explanation) draw no timeline: the usual pieces, as for any other video. Never show
+  an AFTER event, its date or its result in a scene before the explanation."""
+
+
 def script_is_story(script):
     return isinstance(script, dict) and script.get("format") == "story"
 
 
 def story_section(script):
-    """The storyboard rules of a story, with the chronology's events (date and short label) to draw."""
+    """The storyboard rules of a story, with the chronology's events (date and short label) to draw and, for a story told
+    by phases, the place of each scene on its timeline."""
     def short(text, size=36):
         text = " ".join(str(text or "").split())
         return text if len(text) <= size else text[:size].rsplit(" ", 1)[0]
-    events = [{"date": short(e.get("when"), 20), "label": short(e.get("label") or e.get("event"))}
-              for e in (script.get("timeline") or []) if isinstance(e, dict)][:8]
+    def drawn(timeline):
+        events = [{"date": short(e.get("when"), 20), "label": short(e.get("label") or e.get("event"))}
+                  for e in (timeline or []) if isinstance(e, dict)]
+        return events[:story_contract.TIMELINE_PIECE_MAX]
+    if story_contract.is_contract(script):
+        lines = story_contract.scene_steps(script)
+        steps = "; ".join(f'scene {s["scene_id"]}: {"AFTER" if s["act"] == "after" else "BEFORE"}, '
+                          f'{{"step": {s["step"]}, "focus": {s["focus"]}}}' for s in lines["steps"])
+        return STORY_PHASES_NOTE.format(act1=json.dumps(drawn(lines["act1"]), ensure_ascii=False),
+                                        after=json.dumps(drawn(lines["after"]), ensure_ascii=False) if len(lines["after"]) > 1 else "(none)",
+                                        steps=steps)
+    events = drawn(script.get("timeline"))
     return STORY_NOTE.format(events=json.dumps(events, ensure_ascii=False))
 
 

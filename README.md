@@ -160,6 +160,12 @@ draws one TIMELINE per act. `app/story_contract.py` checks each step by code (or
 given away): an answer that breaks it is asked again with the reason, then the run stops.
 `python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic "L'hypothèse de Riemann" --story`.
 
+**Worked examples and style** (every mode): agent002 may pick examples in a closed list (`app/compute_catalog.py`: sieve,
+Basel sum, Euler's product, counting primes, zeros of zeta, interest, purchasing power, free fall, pendulum, Ohm, divider,
+RC); their results are calculated before agent003 writes, then given to the storyboard and the QA (`computed` in
+`outline.json` and `script.json`). `app/channel_profiles.py` holds each domain's way of telling, for agents 002, 003 and
+004. To add an example: one function and one line of `CATALOG`. Check: `python app/tests/test_compute_and_style.py`.
+
 **Visual quality** (roadmap P0.3, `app/render/quality.py`): agent010 writes `visual_quality` in
 `render_manifest.json` (score out of 100, per-scene density, actions, conflicts, longest still time, template and
 transition variety), shown under the QA's scores. `manifest.json` records the code's commit (`pipeline_version`) and

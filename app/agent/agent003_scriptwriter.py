@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
-from app import provenance, story_contract
+from app import channel_profiles, compute_catalog, provenance, story_contract
 from app.qa_feedback import feedback_section, targeted_scenes
 
 AGENT = "agent003"
@@ -197,13 +197,13 @@ This video TELLS THE STORY that leads to the subject, then explains it (the view
 - "hook": a human moment of the history (a person, a year, a question they could not answer), told as a story,
   ending on the question the video answers. Never its answer.
 - "origin" and "turning_point": say the year and the person, what they were trying to do, what they found, shown
-  on a small example the viewer can follow, and what it left open: each scene hands a question to the next. Only
+  on a small example the viewer can follow, and what it left open for the next: a question at 3 or 4 turns of the story, a plain link elsewhere. Only
   the dates, names and events of the timeline: never one from memory. Make the people alive (what they wanted,
   what blocked them) without inventing quotes or anecdotes, and never give an ancient author a modern method.
 - "turning_point" brings the hook's question back, then arrives at the subject itself: "et c'est là que naît ...".
 - "explanation": what the subject says in plain words, what it does not say, the key idea, an example worked through.
 - "after": what came of it, only now. NEVER say or hint at one of these events in an earlier scene: not a proof, a
-  prize or how it ends. An announcement stays an announcement: say "annonce", not "a prouvé", unless the event says so.
+  prize or how it ends. An announcement stays an announcement: say "annonce", not "a prouvé", unless the event says so. Never talk about "the sources": tell the fact.
 - "closing": answers the hook and ties the story and the explanation together.
 - The plan announces three parts at most, not the scenes: where the question comes from, what it really says, what
   became of it ("puis ce qu'elle est devenue"). It names no event that comes after the explanation, nor the ending.
@@ -412,6 +412,33 @@ def story_problems(scenes, outline):
     return story_contract.script_problems(story_contract.stamp_scenes(scenes, beats), beats)
 
 
+COMPUTED_RULES = """
+- Worked examples: the outline's "computed" gives examples already calculated by a program. "beat" is the place of its beat in
+  "learning_outline" (from 1): follow the example in that beat's scene, from its inputs to its result, and say the
+  result with the figure of "say", in words: two decimals at most are said ("un virgule cinquante-cinq"), the screen shows the
+  others. These results are exact: never change one, never calculate another in its place. "data" gives the steps you may mention.
+"""
+UNSAID = "the worked example"     # how compute_catalog.unsaid's lines start
+SOFT = (UNSAID, "style:")         # asked again once, but not a reason to hold the video
+ABOUT_SOURCES = re.compile(r"\b(?:les|la|nos|des|cette|ces) sources?(?: \w+)? (?:rapport|indiqu|précis|consult|dis|affirm|présent)\w*", re.IGNORECASE)
+
+
+def style_problems(scenes):
+    """A story that ends nearly every scene on a question (the Riemann trial of 2026-12-15: 13 of 15), or that talks to the
+    viewer about its sources."""
+    asking = [s.get("scene_id") for s in scenes if str(s.get("narration_text") or "").rstrip(" »\"").endswith("?")]
+    problems = [] if len(scenes) < 6 or len(asking) <= len(scenes) / 2 else [
+        f"style: {len(asking)} scenes of {len(scenes)} end on a question ({', '.join(str(a) for a in asking)}): keep it for the hook and "
+        "3 or 4 turns of the story; the others end on their result or on a plain link to the next scene"]
+    return problems + [f"style: scene {s.get('scene_id')} talks about its sources (« {m.group(0)} »): say the fact itself, as a storyteller"
+                       for s in scenes for m in [ABOUT_SOURCES.search(str(s.get("narration_text") or ""))] if m]
+
+
+def style_rules(outline, domain):
+    """The channel's way of telling (app/channel_profiles.py) and the results already calculated."""
+    return channel_profiles.section(domain, "script") + (COMPUTED_RULES if outline.get("computed") else "")
+
+
 def script_problems(answer, domain=None, acts=None, outline=None):
     """(problems: acronyms used before being said in full, a language channel's repeated examples and acts;
     the scenes' word count): what a retry is asked to fix."""
@@ -420,6 +447,8 @@ def script_problems(answer, domain=None, acts=None, outline=None):
             + (repeated_examples(scenes) if domain == "language" else [])
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {})
             + story_problems(scenes, outline)
+            + (style_problems(scenes) if story_contract.is_contract(outline) else [])
+            + compute_catalog.unsaid((outline or {}).get("computed"), [s.get("narration_text") for s in scenes])
             + (story_contract.ending_problems(scenes, answer.get("plan"), outline.get("beats") or [], outline.get("timeline"))
                if story_contract.is_contract(outline) else []), word_count(scenes))
 
@@ -589,7 +618,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             factor = pace / WORDS_PER_SEC
             least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
-        rules = qa_section + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
+        rules = qa_section + style_rules(outline, domain) + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
         answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace) if qa_feedback else None
         if answer:
             print(f"--- {AGENT}: targeted revision: only scene(s) {', '.join(sorted(targeted_scenes()))} asked again",
@@ -601,6 +630,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             + (LANGUAGE_RULES if (find_route(routes, channel_id) or {}).get("domain") == "language" else "")
             + (EXAM_ERROR_RULES if outline.get("format") == "exam_error" else "")
             + episode_rules(outline)
+            + style_rules(outline, domain)
             + (STORY_RULES.format(least=least, most=most) if story else "")
             + "\nAnswer with JSON only", 1)
         targeted = bool(answer)
@@ -633,6 +663,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if kept:
         print(f"--- {AGENT}: targeted revision: scene(s) {', '.join(kept)} kept word for word", file=sys.stderr, flush=True)
 
+    soft = [a for a in acronyms if a.startswith(SOFT)]
+    acronyms = [a for a in acronyms if not a.startswith(SOFT)]
+    if soft:
+        print(f"--- {AGENT}: left as it is: {soft}", file=sys.stderr, flush=True)
     broken = story_problems(scenes, outline)
     if broken:                             # an event told before the subject is explained: never drawn, never voiced
         return finish(channel_id, AGENT, "script", "critical", output_path,
@@ -649,6 +683,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     for key in ("episode", "next_episode", "level_change"):    # the storyboard and the ending read them (agent004, agent010)
         if outline.get(key) is not None:
             script[key] = outline[key]
+    if outline.get("computed"):            # the storyboard draws these values, the QA checks against them
+        beat_ids = {n: b.get("id") for n, b in enumerate(outline.get("beats") or [], 1)}
+        script["computed"] = [{**c, "scene_ids": [s.get("scene_id") for s in scenes if s.get("beat_id") and s["beat_id"] == beat_ids.get(c["beat"])]}
+                              for c in outline["computed"]]
     if outline.get("format") == "story":   # before the file is written: agent004 reads them there (2026-12-15)
         script["format"] = "story"
         script["timeline"] = outline.get("timeline") or []

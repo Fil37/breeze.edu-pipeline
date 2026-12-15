@@ -1,7 +1,7 @@
 """
 INPUT:  app/instance/{channel_id}/research.json + app/schemas/routes.json (target_age_band)
 OUTPUT: app/instance/{channel_id}/outline.json = {learning_outline[], aha_moment, prerequisites[],
-        visual_metaphors[], scene_count_target}
+        visual_metaphors[], scene_count_target, computed[] (worked examples and their results)}
 NOTES:  Builds the pedagogical arc only, rewritten for the age band.
         Story mode (research "format": "story"): act 1 the origins and the turning point, act 2 the
         explanation, then what came after; outline.json carries "beats" (id, phase, timeline_refs; checked by
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
-from app import provenance, story_contract
+from app import channel_profiles, compute_catalog, provenance, story_contract
 
 AGENT = "agent002"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -210,9 +210,18 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             raise ValueError("this story's research has no phases (made before 2026-12-15): run agent001 again")
         told = research if kind != "story" else {       # what failed its proof is never offered to the story
             k: v for k, v in research.items() if k not in ("unsourced_events", "unsourced_facts", "story_problems")}
-        prompt = prompt.format(age=route["target_age_band"], research=told)
+        domain = route.get("domain")
+        prompt = prompt.format(age=route["target_age_band"], research=told).replace(
+            "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
+            + "\nAnswer with JSON only", 1)
         outline = (story_outline(prompt, research.get("timeline") or []) if kind == "story"
                    else parse_llm_json(llm_call(prompt)))
+        # the worked examples, calculated now: the script is written with their results (app/compute_catalog.py)
+        computed, dropped = compute_catalog.resolve(outline.pop("computed", None), len(outline.get("learning_outline") or []))
+        if computed:
+            outline["computed"] = computed
+        if dropped:
+            print(f"--- {AGENT}: {len(dropped)} worked example(s) dropped: {dropped}", file=sys.stderr, flush=True)
         if kind == "story":                # the chronology the script tells and the storyboard draws (TIMELINE)
             outline["timeline"] = research.get("timeline") or []
             outline["story_hook"] = research.get("story_hook", "")
@@ -243,7 +252,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
 
     status = "healthy" if str(outline.get("aha_moment", "")).strip() else "not_healthy"
     return finish(channel_id, AGENT, "outline", status, output_path,
-                  data={"beats": len(beats), "aha_moment": outline.get("aha_moment", "")})
+                  data={"beats": len(beats), "computed": [c["compute_id"] for c in outline.get("computed") or []], "aha_moment": outline.get("aha_moment", "")})
 
 
 if __name__ == "__main__":

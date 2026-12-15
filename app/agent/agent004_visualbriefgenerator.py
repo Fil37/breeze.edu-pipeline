@@ -51,7 +51,7 @@ import numpy as np
 from pydantic import TypeAdapter, ValidationError
 
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
-from app import costs, provenance, story_contract
+from app import channel_profiles, costs, provenance, story_contract
 from app.linear_system import linear_equations
 from app.language_examples import QUESTION_WORDS, SUBORDINATORS, foreign_quotes, order_problem, tokens
 from app.qa_feedback import QA_FEEDBACK_ENV, feedback_section, targeted_scenes   # noqa: F401  (the variable's name, for tests)
@@ -3681,6 +3681,20 @@ AFTER, what came of it:
   an AFTER event, its date or its result in a scene before the explanation."""
 
 
+COMPUTED_NOTE = """
+
+WORKED EXAMPLES, already calculated by a program: {computed}
+In the scene that tells one ("scene_ids", else the one whose narration gives its result), draw THAT example with EXACTLY these
+values ("data": its steps, its table or its points; "show": the line to write), never figures of your own."""
+
+
+def computed_section(script):
+    """The storyboard rules for the script's worked examples; "" without any."""
+    computed = [{"scene_ids": c.get("scene_ids") or [], "example": c["compute_id"], "inputs": c["inputs"],
+                 "show": c["result"]["show"], "data": c["result"]["data"]} for c in script.get("computed") or []]
+    return COMPUTED_NOTE.format(computed=json.dumps(computed, ensure_ascii=False)) if computed else ""
+
+
 def script_is_story(script):
     return isinstance(script, dict) and script.get("format") == "story"
 
@@ -3848,6 +3862,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     qa_section, qa_feedback = qa_feedback_section()
     if script_is_story(load_json(os.path.join(folder, "script.json"))):
         qa_section = story_section(load_json(os.path.join(folder, "script.json"))) + qa_section
+    style = channel_profiles.section((find_route(routes, channel_id) or {}).get("domain"), "visual")
+    qa_section = ("\n" + style.rstrip("\n") if style else "") + computed_section(load_json(os.path.join(folder, "script.json")) or {}) + qa_section
     if qa_feedback:
         print(f"--- {AGENT}: QA feedback (revision {qa_feedback['revision']}): {qa_feedback['blocking_issues']} "
               f"blocking issue(s){', with rejection notes' if qa_feedback['rejection_notes'] else ''}: added to the prompt",

@@ -193,7 +193,8 @@ probe), "target_pin_b": "<id>.<port>" (black probe), "value": volts, "unit": "V"
 
 TASK:
 1. Score from 0 to 10: accuracy (claims match the research and the domain rules; every real-world figure
-   said or shown is in the research's "facts" (or, for a story, its "timeline": dates, people, events), an example respects them: a figure out of nowhere, or an
+   said or shown is in the research's "facts" (or, for a story, its "timeline": dates, people, events) or in its "computed" (worked out by a program: these results are exact, what is said and shown
+   must match them), an example respects them: a figure out of nowhere, or an
    example that contradicts them (a fortune under the tax's threshold), scores accuracy 5 at most and
    rejects to agent003; a computed result shown without the formula and values that give it ("-4 V"
    alone instead of "V_s = -R_2/R_1 × V_e = -2 × 2 = -4 V") lowers clarity and is fixed by a
@@ -748,7 +749,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     route = find_route(routes, channel_id) or {}
     domains = DOMAIN_GROUPS.get(route.get("domain"), list(DOMAIN_RULES))
     prompt = PROMPT.format(rules="\n\n".join(DOMAIN_RULES[d] for d in domains),
-                           research=json.dumps(research, ensure_ascii=False),
+                           research=json.dumps({**research, **({"computed": [{"example": c["compute_id"], "inputs": c["inputs"],
+                                                                                "result": c["result"]["show"]} for c in script["computed"]]}
+                                                               if script.get("computed") else {})}, ensure_ascii=False),
                            script=json.dumps(script.get("scenes"), ensure_ascii=False),
                            plan=json.dumps([{"scene_id": p.get("scene_id"), "text": p.get("text")}
                                             for p in (script.get("plan") or {}).get("parts") or []], ensure_ascii=False),

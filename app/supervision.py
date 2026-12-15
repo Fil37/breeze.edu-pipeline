@@ -407,7 +407,13 @@ class SupervisionStore:
 
     def skills(self) -> list[dict]:
         with self.connect() as c:
-            return [dict(r) for r in c.execute("SELECT * FROM skills ORDER BY agent_id, skill_id, version")]
+            rows = [dict(r) for r in c.execute("SELECT * FROM skills ORDER BY agent_id, skill_id, version")]
+        rows = sorted(({**r, "version_key": self.version_key(r["version"])} for r in rows),
+                      key=lambda r: (r["agent_id"], r["skill_id"], r["version_key"]))
+        for before, r in zip([None] + rows, rows):           # "added": what this version says that the one before did not
+            text, known = r["summary"] or "", (before["summary"] or "").rstrip(". ") if before and before["skill_id"] == r["skill_id"] else ""
+            r["added"] = text[len(known):].lstrip(";,. ") if known and text.startswith(known) else text
+        return rows
 
     def propose_skill_activations(self) -> int:
         """One approval 'activate_skill' per skill that is not active yet (the user decides on the Supervision page)."""

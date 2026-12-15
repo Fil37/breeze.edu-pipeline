@@ -143,11 +143,13 @@
     {% set old_skills = supervision.skills | selectattr('status', 'equalto', 'retired') | list %}
     <div class="scroll-box"><table>
       <thead><tr><th>{{ _('Skill') }}</th><th>Agent</th><th>{{ _('Status') }}</th></tr></thead>
-      <tbody>{% for k in supervision.skills if k.status != 'retired' %}<tr><td><strong>{{ k.skill_id }}</strong> v{{ k.version }}<br><span class="small faint">{{ k.objective or '' }}</span></td>
+      <tbody>{% for k in supervision.skills if k.status != 'retired' %}<tr><td><strong>{{ k.skill_id }}</strong>
+        {% set earlier = old_skills | selectattr('skill_id', 'equalto', k.skill_id) | list %}
+        {% if earlier and k.status == 'active' %}<details class="versions"><summary>v{{ k.version }}</summary>
+          <ol>{% for o in (earlier + [k]) | sort(attribute='version_key') %}<li{% if o.version == k.version %} class="now"{% endif %}><b>v{{ o.version }}</b>{% if o.version == k.version %} · {{ _('active') }}{% endif %}{% if o.added %}<br><span class="faint">{{ o.added }}</span>{% endif %}</li>{% endfor %}</ol></details>
+        {% else %}v{{ k.version }}<br>{% endif %}<span class="small faint">{{ k.objective or '' }}</span></td>
         <td>{{ k.agent_id }}</td><td><span class="badge {{ 'active' if k.status == 'active' else ('proposed' if k.status in ('proposed', 'validated') else 'plain') }}">{{ _(k.status) }}</span></td></tr>{% endfor %}</tbody>
     </table></div>
-    {% if old_skills %}<details class="small"><summary>{{ _('Earlier versions') }} ({{ old_skills | length }})</summary>
-      <ul>{% for k in old_skills %}<li>{{ k.skill_id }} v{{ k.version }} · {{ k.updated_at[:10] }}</li>{% endfor %}</ul></details>{% endif %}
   </section>
 
   <section class="panel">

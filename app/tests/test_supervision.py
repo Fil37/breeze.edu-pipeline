@@ -159,6 +159,8 @@ def test_an_approved_version_retires_the_earlier_ones():
     assert state() == {"1.9": "retired", "1.10": "active"}
     s.register_skills("agent002", [{"skill_id": "SK", "version": "1.9"}])
     assert state()["1.9"] == "retired" and s.propose_skill_activations() == 0
+    s.register_skills("agent002", [{"skill_id": "SK", "version": "1.9", "summary": "Frames."}, {"skill_id": "SK", "version": "1.10", "summary": "Frames; a cache."}])
+    assert [k["added"] for k in s.skills()] == ["Frames.", "a cache."]
 
 
 def test_skills_and_their_approval():

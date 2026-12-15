@@ -326,11 +326,11 @@ def case_script_file():
         problems.append(f"script.json on disk: format {saved.get('format')!r}, {len(saved.get('timeline') or [])} event(s)")
     else:
         note = agent004.story_section(saved)
-        before, after = note.split("AFTER, what came of it:")
-        if "Hilbert" in before or "Mémoire de Riemann" not in after or 'scene 2: BEFORE, {"step": 1, "focus": 0}' not in note \
-                or 'scene 6: AFTER, {"step": 2, "focus": 1}' not in note or "scene 5:" in note:
-            problems.append(f"agent004's timelines: {note}")
-    return report("7. script.json on disk carries the story, its order held; one timeline per act", problems)
+        told = {line.split(":")[0].strip(): line for line in note.splitlines() if line.startswith("  scene ")}
+        if "NEVER draw a TIMELINE" not in note or "Hilbert" not in told.get("scene 6", "") or "scene 5" in told \
+                or "Mémoire de Riemann" in told.get("scene 2", "") or "scene 2" not in told:
+            problems.append(f"agent004's events, scene by scene: {note}")
+    return report("7. script.json on disk carries the story, its order held; each scene its event", problems)
 
 
 def case_spacing():

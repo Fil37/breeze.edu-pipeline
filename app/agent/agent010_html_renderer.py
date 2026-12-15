@@ -63,6 +63,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 
 from app.agent import channel_dir, finish, load_json, run_standalone, save_json, utc_now
 from app import provenance
+from app import story_contract
 from app.render.quality import longest_still, visual_quality, words_between
 from app.render import schematic_symbols
 from app import signals
@@ -1620,6 +1621,17 @@ PAGE_TEMPLATE = r"""<!doctype html>
   #subtitle.code { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:32px; letter-spacing:2px; color:var(--accent);
                    text-transform:uppercase; }
   #subtitle.caps { font-size:32px; font-weight:600; letter-spacing:3px; color:var(--accent); text-transform:uppercase; }
+  /* The story's dates (D.strip), over every scene from the first one on: the title under them, smaller. */
+  #strip { position:absolute; left:0; top:0; width:100%; height:108px; }
+  #strip .track { position:absolute; height:3px; border-radius:2px; background:color-mix(in srgb, var(--muted) 45%, transparent); }
+  #strip .stop { position:absolute; transform:translateX(-50%); white-space:nowrap; text-align:center; font-weight:700; color:var(--muted); }
+  #strip .stop i { position:absolute; left:50%; width:16px; height:16px; margin-left:-8px; border-radius:50%; background:var(--muted); }
+  #strip .stop.turning i { box-shadow:0 0 0 5px var(--bg), 0 0 0 8px var(--accent); background:var(--accent); }
+  #strip .stop.now { color:var(--accent); }
+  #strip .stop.now i { background:var(--accent); width:22px; height:22px; margin:-3px 0 0 -11px; }
+  #strip .told { position:absolute; white-space:nowrap; font-size:30px; font-weight:600; color:var(--text); }
+  .with-strip > #title { top:112px; font-size:44px; }
+  body.portrait .with-strip > #title { top:150px; }
   #wires { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; }
   @keyframes popIn { from { opacity:0; transform:scale(0.9); } to { opacity:1; transform:scale(1); } }
   .entity { position:absolute; transform:translate(-50%, -50%); }
@@ -2678,7 +2690,7 @@ function buildLayers(ent, z, s, p) {
     }
     return markers[color];
   };
-  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = [];
+  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = [];
   z.layers.forEach((L, i) => {
     const g = sv("g", {opacity: 0}, s), layer = {g, fade_after: L.fade_after, hide: L.hide};
     if (L.clip) {                      // the layer kept inside a box (x, y, w, h)
@@ -2696,7 +2708,7 @@ function buildLayers(ent, z, s, p) {
         if (it.fill) node.style.fillOpacity = it.op ?? 1;
         if (it.arrow) node.setAttribute("marker-end", marker(it.c));
         if (it.dash) node.setAttribute("stroke-dasharray", "12 9");
-        else if (it.draw) p.draws.push({node, layer: i});
+        else if (it.draw) p.draws.push({node, layer: i, delay: it.delay || 0});
         if (it.flow) { node.setAttribute("stroke-dasharray", "4 22"); p.draws.push({node, layer: i, flow: it.flow}); }
       } else if (it.k === "morph") {
         node = sv("path", {"stroke-width": it.w, "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
@@ -2740,6 +2752,8 @@ function buildLayers(ent, z, s, p) {
         p.waves.push({it, rings, dot});
       }
       if (node && it.from) p.slides.push({node, layer: i, from: it.from});
+      // "delay": s after its layer; "until": j, gone when layer j comes (a bar replaced by the next one)
+      if (node && ((it.delay && !it.draw) || Number.isInteger(it.until))) p.turns.push({node, layer: i, delay: it.delay || 0, until: it.until, op: it.op ?? 1});
     }
     p.layers.push(layer);
   });
@@ -2764,13 +2778,17 @@ function seekLayers(e, t, z, p, ease) {
   for (const d of p.draws) {
     if (d.len === undefined) d.len = d.node.getTotalLength ? d.node.getTotalLength() : 0;
     if (d.flow) { d.node.setAttribute("stroke-dashoffset", -((t * d.flow) % 26)); continue; }
-    const k = easeInOut(ease(layerAt(e, d.layer), 0.9));
+    const k = easeInOut(ease(layerAt(e, d.layer) + (d.delay || 0), 0.9));
     d.node.setAttribute("stroke-dasharray", `${d.len} ${d.len}`);
     d.node.setAttribute("stroke-dashoffset", d.len * (1 - k));
   }
   for (const sl of p.slides) {
     const k = easeInOut(ease(layerAt(e, sl.layer), 0.9));
     sl.node.setAttribute("transform", k < 1 ? `translate(${sl.from[0] * (1 - k)} ${sl.from[1] * (1 - k)})` : "");
+  }
+  for (const u of p.turns) {
+    const gone = Number.isInteger(u.until) ? ease(layerAt(e, u.until) + 0.3) : 0;
+    u.node.style.opacity = u.op * (u.delay ? ease(layerAt(e, u.layer) + u.delay, 0.3) : 1) * (1 - gone);
   }
   for (const m of p.morphs) {          // from its first shape to its second, over 1.4 s once its layer is in
     const k = easeInOut(ease(layerAt(e, m.layer) + 0.3, 1.4));
@@ -4600,7 +4618,8 @@ function oneLine(node, smallest) {
 if (D.progress && D.progress.total > 0) {        // a class: body.portrait's own padding still wins on a phone
   TITLE.style.setProperty("--progress-room", `${40 + 32 * D.progress.total + 24}px`); TITLE.classList.add("clear-progress");
 }
-oneLine(TITLE, 40); oneLine(SUBTITLE, 22);
+if (D.strip) stage.classList.add("with-strip");
+oneLine(TITLE, D.strip ? 34 : 40); oneLine(SUBTITLE, 22);
 // The plan: one row per chapter, PLAN_PAGE rows a page; the next page takes the place of the last one
 // when its first chapter is named (ten chapters no longer run over the titles).
 const PLAN = [], PLAN_PAGE = 6;
@@ -4630,6 +4649,34 @@ if (D.progress && D.progress.total > 0) {
   box.append(el("div", "count", `${String(D.progress.current).padStart(2, "0")} / ${String(D.progress.total).padStart(2, "0")}`), bars);
   for (let i = 1; i <= D.progress.total; i++) bars.append(el("i", i < D.progress.current ? "done" : (i === D.progress.current ? "now" : "")));
   stage.append(box); PROGRESS = box;
+}
+// The story's dates told so far, at equal distances (from Euclid to today, a true scale would pile up the last ones).
+// On a phone: the last STRIP_TALL ones, under the title.
+let STRIP = null;
+const STRIP_TALL = 4;
+if (D.strip && D.strip.events.length) {
+  const events = D.strip.events, tall = D.portrait, W = tall ? tall.width : D.width, first = tall ? Math.max(0, events.length - STRIP_TALL) : 0;
+  const places = tall ? Math.min(STRIP_TALL, D.strip.total) : D.strip.total, edge = tall ? 150 : 130;
+  const gap = places > 1 ? (W - 2 * edge) / (places - 1) : 0, longest = Math.max(...events.map(e => e.date.length), 4);
+  const size = Math.min(tall ? 40 : 30, Math.max(20, (gap || 300) * 0.94 / (longest * 0.58)));
+  const box = el("div"), track = el("div", "track"), line = size * 1.2 + 22; box.id = "strip";
+  Object.assign(track.style, {left: `${edge - 40}px`, width: `${W - 2 * edge + 80}px`, top: `${line - 1.5}px`});
+  box.append(track); stage.append(box);
+  STRIP = {box, stops: []};
+  events.forEach((e, i) => {
+    if (i < first) return;
+    const x = edge + gap * (i - first), node = el("div", "stop" + (e.turning ? " turning" : ""), e.date), dot = el("i");
+    Object.assign(node.style, {left: `${x}px`, top: "8px", fontSize: `${size}px`, lineHeight: "1.2"});
+    dot.style.top = `${line - 16}px`; node.append(dot); box.append(node);
+    let told = null;
+    if (e.at !== undefined) {                 // an event of this scene: its name under it, kept inside the frame
+      told = el("div", "told", e.label); box.append(told);
+      if (tall) told.style.fontSize = "38px";
+      const half = told.offsetWidth / 2;
+      Object.assign(told.style, {left: `${clamp(x, half + 24, W - half - 24) - half}px`, top: `${line + 12}px`});
+    }
+    STRIP.stops.push({node, told, at: e.at});
+  });
 }
 const E = {};
 for (const ent of D.entities) {
@@ -5089,7 +5136,7 @@ function route(a, b, ends, placed, net) {
 // ordinary components move half each. Everything stays inside the stage, below the titles.
 const GAP = 20;
 function place(e, x, y) {
-  const w = e.box.offsetWidth, h = e.box.offsetHeight, top = below(D.subtitle ? 200 : 150) + h / 2 + (PANELS ? 12 : 0);
+  const w = e.box.offsetWidth, h = e.box.offsetHeight, top = below(D.subtitle || D.strip ? 200 : 150) + h / 2 + (PANELS ? 12 : 0);
   const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel]     // its panel, the backdrop, or the main area
     : FULL ? [40, D.width - 40] : [0, MAIN_RIGHT];
   // Under the titles (and a comparison's row and panel titles) while it fits; taller than the room, centred.
@@ -5105,7 +5152,7 @@ function place(e, x, y) {
 function layoutZones() {           // outside "circuit": where the diagram starts, under the titles and the row
   if (LAYOUT === "circuit") return;
   const row = SIDE ? side.offsetTop + side.offsetHeight + 24 : 0;
-  CONTENT_TOP = Math.max(D.subtitle ? 200 : 150, row) + (PANELS ? PANEL_HEAD : 0);
+  CONTENT_TOP = Math.max(D.subtitle || D.strip ? 200 : 150, row) + (PANELS ? PANEL_HEAD : 0);
   const titles = Array.isArray(D.panels) && D.panels.length === 2 ? D.panels
     : LAYOUT === "myth_reveal" ? ["Idée reçue", "En réalité"] : [];
   stage.querySelectorAll("[data-panel]").forEach((panel, i) => {
@@ -5440,7 +5487,7 @@ function placePassengers() {
     const host = E[id], s = shapeOf(host), heights = list.map(p => p.box.offsetHeight);
     const right = PANELS && host.panel !== undefined ? PANELS[host.panel][1] : MAIN_RIGHT;
     let y = Math.max((s.t + s.b) / 2 - (heights.reduce((a, b) => a + b, 0) + PASSENGER_GAP * (list.length - 1)) / 2,
-                     below(D.subtitle ? 200 : 150));
+                     below(D.subtitle || D.strip ? 200 : 150));
     // A stack reaching down to the host's label (below its drawing) goes past that label too.
     const label = labelOf(host), low = y + heights.reduce((a, b) => a + b, 0) + PASSENGER_GAP * (list.length - 1);
     const [l, r] = label && low > label.t ? [Math.min(s.l, label.l), Math.max(s.r, label.r)] : [s.l, s.r];
@@ -5474,7 +5521,7 @@ function fitFrame(r, host) {
   const [x, y] = r.data.xy, v = r.vector;
   const [left, right] = PANELS && host.panel !== undefined ? PANELS[host.panel] : [0, MAIN_RIGHT];
   const reach = (p, d, low, high) => d > 1e-9 ? (high - p) / d : d < -1e-9 ? (low - p) / d : Infinity;
-  let room = Math.min(reach(x, v.dx, left, right), reach(y, v.dy, below(D.subtitle ? 200 : 150), FLOOR)) - FRAME_ROOM;
+  let room = Math.min(reach(x, v.dx, left, right), reach(y, v.dy, below(D.subtitle || D.strip ? 200 : 150), FLOOR)) - FRAME_ROOM;
   for (const o of Object.values(E)) {        // where the ray enters another component's box (slab method)
     if (!o.box || o.inSide || o === host || o.data.rides === host.data.id || o.data.annotation || o.data.axes) continue;
     const q = boxOf(o);
@@ -5498,7 +5545,7 @@ function makeRoom() {
     const b = boxOf(host), want = Math.min(r.vector.full, MIN_ARROW) + FRAME_ROOM + 6, {dx, dy} = r.vector;
     const [left, right] = PANELS && host.panel !== undefined ? PANELS[host.panel] : [0, MAIN_RIGHT];
     const sx = dx < -0.5 ? Math.max(0, left + want - b.l) : dx > 0.5 ? -Math.max(0, b.r + want - right) : 0;
-    const sy = dy < -0.5 ? Math.max(0, below(D.subtitle ? 200 : 150) + want - b.t) : dy > 0.5 ? -Math.max(0, b.b + want - FLOOR) : 0;
+    const sy = dy < -0.5 ? Math.max(0, below(D.subtitle || D.strip ? 200 : 150) + want - b.t) : dy > 0.5 ? -Math.max(0, b.b + want - FLOOR) : 0;
     if (sx || sy) place(host, host.data.xy[0] + sx, host.data.xy[1] + sy);
   }
 }
@@ -5632,7 +5679,7 @@ function moveScale(e) {
   const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel] : [0, MAIN_RIGHT];
   const total = [0, 0];
   for (const ev of SHIFTS) if (ev.target === e.data.id) { total[0] += ev.shift[0]; total[1] += ev.shift[1]; }
-  const room = [[left + 10 - g.l, right - 10 - g.r], [below(D.subtitle ? 200 : 150) - g.t, FLOOR - 10 - g.b]];
+  const room = [[left + 10 - g.l, right - 10 - g.r], [below(D.subtitle || D.strip ? 200 : 150) - g.t, FLOOR - 10 - g.b]];
   return total.map((d, i) => {
     const [low, high] = room[i], allowed = clamp(d, Math.min(low, 0), Math.max(high, 0));
     return Math.abs(d) > 1e-6 ? allowed / d : 1;
@@ -5655,7 +5702,7 @@ function curveCentre(curve) {        // the middle of a curve's drawing, stage p
 function placeOutward(host, riders) {
   const c = curveCentre(E[host.data.body.anchor.curve]), s = shapeOf(host), hc = [(s.l + s.r) / 2, (s.t + s.b) / 2];
   const n = Math.hypot(hc[0] - c[0], hc[1] - c[1]) || 1, u = [(hc[0] - c[0]) / n, (hc[1] - c[1]) / n], tg = [-u[1], u[0]];
-  const top = below(D.subtitle ? 200 : 150), graph = host.anchorHost;
+  const top = below(D.subtitle || D.strip ? 200 : 150), graph = host.anchorHost;
   const legend = graph && graph.data.legend && graph.data.legend.offsetHeight ? rectIn(graph, graph.data.legend) : null;
   const hits = (p, q) => Math.min(p.r, q.r) > Math.max(p.l, q.l) && Math.min(p.b, q.b) > Math.max(p.t, q.t);
   const taken = [shapeOf(host), labelOf(host)].filter(Boolean);   // its disc and its label, not the box around both
@@ -5702,7 +5749,7 @@ function orbitBadge(a, host) {
     const half = Math.min(Math.abs(u[0]) > 1e-9 ? w / 2 / Math.abs(u[0]) : Infinity, Math.abs(u[1]) > 1e-9 ? h / 2 / Math.abs(u[1]) : Infinity);
     const tail = [tip[0] + u[0] * arrow, tip[1] + u[1] * arrow];
     const c = [clamp(tail[0] + u[0] * half, w / 2 + 10, MAIN_RIGHT - w / 2 - 10),
-               clamp(tail[1] + u[1] * half, below(D.subtitle ? 200 : 150) + h / 2, FLOOR - h / 2 - 10)];
+               clamp(tail[1] + u[1] * half, below(D.subtitle || D.strip ? 200 : 150) + h / 2, FLOOR - h / 2 - 10)];
     const r = {l: c[0] - w / 2, t: c[1] - h / 2, r: c[0] + w / 2, b: c[1] + h / 2};
     return {u, tip, tail, c, clear: !avoid.some(q => Math.min(r.r, q.r) > Math.max(r.l, q.l) && Math.min(r.b, q.b) > Math.max(r.t, q.t))};
   };
@@ -5802,7 +5849,7 @@ function seekMotion(t) {
     const shift = p => [p[0] + d[0], p[1] + d[1]];
     // Kept under the titles (placed for where its target ends, it may start too high): pushed down,
     // its arrow shorter, its tip still on the target.
-    const top = below(D.subtitle ? 200 : 150), xy = shift(a.annBase.xy), tail = shift(a.annBase.tail);
+    const top = below(D.subtitle || D.strip ? 200 : 150), xy = shift(a.annBase.xy), tail = shift(a.annBase.tail);
     const down = Math.max(0, top - (xy[1] - a.box.offsetHeight / 2));
     setXY(a, [xy[0], xy[1] + down]);
     Object.assign(a.ann, {tip: shift(a.annBase.tip), tail: [tail[0], tail[1] + down], end: shift(a.annBase.end)});
@@ -5821,7 +5868,7 @@ function seekMotion(t) {
 const LABEL_ALONG = [0.5, 0.3, 0.7], LABEL_SHIFTS = [0, 1, -1, 2, -2, 3, -3], STACK_GAP = 8, FAR = 0.3;   // FAR: cost per px moved up or down
 const LABEL_REACH = 80;           // px beyond half the label's width: the farthest a label's centre may sit from its arrow
 function placeVectorLabels() {
-  const header = below(D.subtitle ? 200 : 150), placed = [];
+  const header = below(D.subtitle || D.strip ? 200 : 150), placed = [];
   const overlaps = (p, q) => Math.min(p.r, q.r) > Math.max(p.l, q.l) && Math.min(p.b, q.b) > Math.max(p.t, q.t);
   const shafts = Object.values(E).filter(o => o.vector).map(o => { const [x, y] = o.data.xy, v = o.vector;
     return [[x, y], [x + v.dx * v.length, y + v.dy * v.length]]; });
@@ -5867,7 +5914,7 @@ function placeVectorLabels() {
   }
 }
 function placeAnnotations() {
-  const header = below(D.subtitle ? 200 : 150);
+  const header = below(D.subtitle || D.strip ? 200 : 150);
   const placed = Object.values(E).filter(o => o.vector && o.vector.labelBox).map(o => o.vector.labelBox);   // badges avoid vector labels
   const solids = Object.values(E).filter(o => o.box && !o.inSide && !o.data.annotation);
   const axisTitles = solids.filter(o => o.data.axes).flatMap(h => { const p = plotOf(h);   // every graph's: SVG units are stage pixels
@@ -6117,7 +6164,7 @@ function cableArc(jack, tip) {
   const crossed = Object.values(E).filter(o => o.box && !o.inSide).map(boxOf)
     .filter(r => !(tip[0] >= r.l - 4 && tip[0] <= r.r + 4 && tip[1] >= r.t - 4 && tip[1] <= r.b + 4) && segmentHits(jack, tip, r));
   if (!crossed.length) return null;
-  return Math.max(Math.min(...crossed.map(r => r.t), jack[1], tip[1]) - CABLE_ARC, below(D.subtitle ? 200 : 150));
+  return Math.max(Math.min(...crossed.map(r => r.t), jack[1], tip[1]) - CABLE_ARC, below(D.subtitle || D.strip ? 200 : 150));
 }
 const OHM_BEEP = 30;               // ohms: under this a multimeter in continuity mode beeps
 function ohmReading(v) {           // 470,0 Ω, 1,000 kΩ, 2,200 MΩ: the range a multimeter picks
@@ -6282,7 +6329,7 @@ function enterBy(kind, t) {
 }
 let WORLD = null, CAMERA = [];
 function buildCamera() {
-  const keep = new Set(["bg", "title", "subtitle", "plan", "fade", "subs"]);
+  const keep = new Set(["bg", "strip", "title", "subtitle", "plan", "fade", "subs"]);
   WORLD = el("div"); WORLD.id = "world";
   for (const child of [...stage.children]) if (!keep.has(child.id) && child !== PROGRESS) WORLD.append(child);
   stage.insertBefore(WORLD, document.getElementById("title"));
@@ -6356,6 +6403,12 @@ window.seek = function (t) {
     subtitle.style.opacity = si; subtitle.style.transform = `translateY(${(1 - si) * 20}px)`;
   }
   if (PROGRESS) PROGRESS.style.opacity = si;
+  if (STRIP) STRIP.stops.forEach((s, i) => {            // the new date comes when it is said, its name until the next one
+    if (s.at === undefined) return;
+    const next = STRIP.stops.slice(i + 1).find(o => o.at !== undefined), k = easeInOut(progress(t, s.at, 0.5));
+    s.node.style.opacity = k; s.node.classList.toggle("now", !(next && t >= next.at));
+    s.told.style.opacity = k * (next ? 1 - progress(t, next.at - 0.15, 0.3) : 1);
+  });
   if (FADE) FADE.style.opacity = easeInOut(progress(t, D.ending.at, D.ending.length));
   if (SUBS) {
     const cue = D.subtitles.find(c => t >= c.at && t < c.end), text = cue ? String(cue.text) : "";
@@ -6553,7 +6606,7 @@ function textsOutside() {
   return found;
 }
 function layoutConflicts() {
-  const found = [], header = below(D.subtitle ? 200 : 150);
+  const found = [], header = below(D.subtitle || D.strip ? 200 : 150);
   const items = Object.values(E).filter(e => e.box && !e.inSide && !e.placedForMotion).map(e => ({id: e.data.id, r: boxOf(e),
     shown: [e.spawn ?? 0, e.out ?? Infinity],
     origin: e.ann ? e.ann.tip : (e.anchorHost ? e.data.xy : null), rides: e.data.rides, badge: !!e.ann,
@@ -6710,6 +6763,8 @@ function portraitLayout() {
     subtitle.style.top = `${below + 14}px`;
     below = subtitle.offsetTop + subtitle.offsetHeight;
   }
+  const strip = document.getElementById("strip");
+  if (strip) { strip.style.top = `${below + 24}px`; below += 24 + 130; }
   const area = {l: 40, r: W - 40, t: below + 50, b: H - 390 - 170};     // above the subtitles and TikTok's caption
   // the channel's logo stays a fixed size, top right (the user's choice): never enlarged with the drawing
   const mark = document.getElementById("watermark");
@@ -7036,6 +7091,23 @@ def reveal_hold(brief, voice, planned, spoken):
     return round(min(REVEAL_MAX, max(0.0, last + REVEAL_SEEN - (voice + TAIL_PAUSE))), 2)
 
 
+def strip_data(strip, spoken, duration):
+    """The story's dates over one scene (story_contract.story_strip), each new one timed: the first as the scene opens,
+    the others when the voice says their year."""
+    if not strip:
+        return None
+    events = [dict(e) for e in strip["events"]]
+    words = [(at, word) for at, text in (spoken or []) for _, word in narration_words(text)]
+    last = 0.3
+    for n, i in enumerate(strip["new"]):
+        year = re.search(r"\d{3,4}", events[i]["date"])
+        index = find_cue(words, year.group(0)) if n and year and words else None
+        if n:
+            last = max(last + 1.5, words[index][0] if index is not None else duration * n / len(strip["new"]))
+        events[i]["at"] = round(min(last, max(duration - 1, 0.3)), 2)
+    return {"events": events, "total": strip["total"]}
+
+
 def plan_page_data(plan, spoken, voice, total, style):
     brief = {"entities": [], "actions": [], "connections": [], "text_overlay": {"title": PLAN_TITLE, "subtitle": PLAN_SUBTITLE}}
     data = page_data(brief, total, None, None, DEFAULT_LAYOUT, None, style, 0)
@@ -7118,7 +7190,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             if hold:
                 job["total"] += hold
                 job["entry"]["reveal_hold_sec"] = hold
-        plan = video_plan(script, storyboard)
+        plan = None if story_contract.is_contract(script) else video_plan(script, storyboard)   # a story: its dates are its plan
         if plan:                           # the plan, after the hook
             audio_path = os.path.join(temp_dir, "plan.mp3")
             spoken, engine = [], {}
@@ -7132,6 +7204,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                                                "voice_engine": engine["used"], "voice_fallback": engine["fallback"],
                                                "status": "ok", "error": None}})
         total_chapters = len(storyboard["scenes"])
+        strips = story_contract.story_strip(script)
         jobs[-1]["total"] += END_HOLD      # the video ends: its last picture held, then a fade, not a cut
         # Real film behind a scene (agent004's "footage", the hook): found (app/render/footage.py) and cut
         # into the scene's frames here, before the browser starts. No clip: the scene is drawn without one.
@@ -7222,7 +7295,10 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                         data["footage"] = job["footage"]
                     if job is jobs[-1]:
                         data["ending"] = {"at": round(job["total"] - END_FADE, 2), "length": END_FADE}
-                    if plan and number > PLAN_AFTER:       # where this scene is in the plan
+                    strip = strip_data(strips.get(job["scene"]["scene_id"]), job["spoken"], job["total"])
+                    if strip:                              # a story: its dates say where the scene is
+                        data.update(strip=strip, subtitle="")
+                    elif plan and number > PLAN_AFTER:     # where this scene is in the plan
                         data["progress"] = {"current": number - PLAN_AFTER, "total": total_chapters - PLAN_AFTER}
                     with open(html_path, "w", encoding="utf-8") as f:
                         f.write(build_page(data))

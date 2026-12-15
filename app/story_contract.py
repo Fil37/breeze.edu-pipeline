@@ -195,3 +195,37 @@ def scene_steps(script):
         if here:
             steps.append({"scene_id": scene.get("scene_id"), "act": act, "step": max(here) + 1, "focus": max(here)})
     return {**lines, "steps": steps}
+
+
+def short_date(when):
+    """A date as the strip over the picture writes it: its year ("20 novembre 2026" -> "2026", "vers 300 av. J.-C." ->
+    "−300", "années 1730" -> "vers 1730"); the text itself when it has none, or is a century."""
+    text = " ".join(str(when or "").split())
+    year = year_of(text)
+    if year is None or CENTURY.search(text):
+        return text[:16]
+    if year < 0:
+        return f"−{-year}"
+    return f"vers {year}" if re.search(r"ann[ée]es|\bvers\b|\benviron\b", text, re.IGNORECASE) else str(year)
+
+
+def story_strip(script):
+    """{scene_id: {"events": [{"date", "label", "turning"}], "total", "new": [places in events]}}: the story's dates kept
+    over the picture from the first origin to the end (the user's simulation of 2026-12-12), drawn by agent010 from the
+    script, never by the LLM. A scene shows the events told so far, and no others: what came after the subject never
+    shows before it is told. The hook, before any date, has none; {} for a script that is not a story by phases."""
+    if not is_contract(script):
+        return {}
+    timeline = [e for e in script.get("timeline") or [] if isinstance(e, dict)]
+    ids = [e.get("id") for e in timeline]
+    refs = {b.get("id"): [ids.index(r) for r in b.get("timeline_refs") or [] if r in ids] for b in script.get("beats") or []}
+    told, out = -1, {}
+    for scene in script.get("scenes") or []:
+        new = sorted(i for i in refs.get(scene.get("beat_id"), []) if i > told)
+        told = max([told, *new])
+        if told >= 0:
+            out[scene.get("scene_id")] = {
+                "events": [{"date": short_date(e.get("when")), "label": str(e.get("label") or "")[:48],
+                            "turning": e.get("phase") == "turning_point"} for e in timeline[:told + 1]],
+                "total": len(timeline), "new": new}
+    return out

@@ -129,6 +129,10 @@ class ComponentType(str, Enum):
     ATOM_SPECTRUM = "ATOM_SPECTRUM"          # the hydrogen atom: its levels, the spectral lines of its jumps
     POLYGON = "POLYGON"                      # a polygon: sides, angles, area, perimeter (Pythagoras on a right triangle)
     COMPLEX_PLANE = "COMPLEX_PLANE"          # complex numbers in the plane: modulus, argument, product as a rotation, roots
+    PRIME_SIEVE = "PRIME_SIEVE"              # the numbers to n crossed out prime by prime, the primes left counted
+    ZETA_LINE = "ZETA_LINE"                  # |zeta(1/2 + it)| touching zero, each zero landing on the critical line
+    CONVERGENCE = "CONVERGENCE"              # a bar going step by step towards a value (a series, a goal)
+    SUMMARY_FLOW = "SUMMARY_FLOW"            # a story in one picture: small drawings joined by arrows, its sentence
     MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
     VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin
     SURFACE_3D = "SURFACE_3D"                # a surface z = f(x, y) in perspective, its level curves, its critical point

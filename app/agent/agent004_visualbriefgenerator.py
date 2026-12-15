@@ -865,7 +865,9 @@ STRICT RULES:
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
-    two variables: SURFACE_3D.
+    two variables: SURFACE_3D; the prime numbers up to n: PRIME_SIEVE; the zeros of zeta on the critical line: ZETA_LINE.
+  * Every subject: values going step by step towards one (a sum, a product, a saving towards its goal, a charge towards
+    its voltage): CONVERGENCE; the closing picture of a story, what led to what: SUMMARY_FLOW.
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
     plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
   Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part. Each one
@@ -3668,22 +3670,67 @@ STORY MODE: this video first tells the history leading to the subject, then expl
   the full TIMELINE again to tie the story to the explanation."""
 
 
-# The story told by phases (app/story_contract.py, 2026-12-15): one timeline per act, each scene's place on it given.
+# The story told by phases (app/story_contract.py): its dates are over every scene, drawn by agent010 from the script
+# (story_contract.story_strip), so the whole picture is left to what each event found (the user's simulation, the model
+# since 2026-12-15).
 STORY_PHASES_NOTE = """
 
-STORY MODE: this video tells where the subject comes from, explains it, then says what came of it. Its two chronologies:
-BEFORE, the events that lead to the subject:
-{act1}
-AFTER, what came of it:
-{after}
-- Each scene listed here draws ONE TIMELINE with EXACTLY the events of its chronology (same dates, same labels, same
-  order) and the set_state given: {steps}
-- Next to it, ONE visual of what that event found, on the example the narration gives (a grid, a table, a curve, a
-  formula with its numbers, an object): the example is the main thing on screen, never a CARD_SCENE alone.
-- With a graph or a chart, one after the other: the TIMELINE alone first, large, while the date is said; "fade_out" it on the
-  words that begin the example, then "spawn" the graph: each then has the whole frame. Never both, shrunk, side by side.
-- The other scenes (the hook, the explanation) draw no timeline: the usual pieces, as for any other video. Never show
-  an AFTER event, its date or its result in a scene before the explanation."""
+STORY MODE: this video tells where the subject comes from, explains it, then says what came of it. The program itself draws
+the story's dates along the top of every scene, at the right moment: NEVER draw a TIMELINE. The event of each scene:
+{steps}
+- Each of these scenes shows WHAT THAT EVENT FOUND, worked out on the example the narration gives (a grid, a bar going to its
+  value, a table, a curve, a formula with its numbers): one large drawing in the middle, there from the first words of the
+  scene and filled in as the voice goes on. Never a CARD_SCENE alone, never an empty screen while a date is said.
+- Never show an event, its date or its result in a scene before the one that tells it.
+- The last scene draws the whole story in one picture: SUMMARY_FLOW, its sentence being what the video says in the end.
+{photos}"""
+
+PHOTOS_NOTE = """- REAL PHOTOS of the people of this story, checked by a person: {photos}. In the scene that tells what one of them did, an
+  OBJECT {{"icon": "user", "label": "<the name>", "illustration": {{"source": "commons", "query": "<the name as written here>"}}}}
+  while the voice says who it is, then "fade_out" on the words that begin the example, which then has the whole frame. Nobody
+  else has a photo: never a portrait, nor a "user" icon in place of one, for another name."""
+NO_PHOTOS_NOTE = '- No photo of the people of this story is ready: no portrait, nor a "user" icon in place of one.'
+
+
+def story_people(script):
+    """The people of the story's chronology, by full name: a family name alone finds namesakes on Commons (2026-12-10)."""
+    names = []
+    for event in script.get("timeline") or []:
+        for name in re.split(r"\s*(?:,|;|/|&|\bet\b|\band\b)\s*", str((event or {}).get("who") or "")):
+            name = " ".join(name.split())
+            if 2 <= len(name.split()) <= 5 and name[0].isupper() and name not in names:
+                names.append(name)
+    return names
+
+
+def story_photos(script):
+    """(the people with a photo a person approved, those still waiting for one: listed by `commons.py pending`)."""
+    from app.render import commons
+    ready, waiting = [], []
+    for name in story_people(script):
+        try:
+            (ready if commons.photos_for(name) else waiting).append(name)
+        except Exception as exc:              # noqa: BLE001 - offline, Commons down: the story goes on without it
+            print(f"--- {AGENT}: photo of {name} not available: {str(exc)[:120]}", file=sys.stderr, flush=True)
+    if waiting:
+        print(f"--- {AGENT}: no approved photo yet for {', '.join(waiting)}: python app/render/commons.py search \"<name>\", "
+              "then approve", file=sys.stderr, flush=True)
+    return ready, waiting
+
+
+def story_problems(order, briefs, photos):
+    """What a story by phases must not draw: a TIMELINE (the program's dates are already there), a photo nobody approved."""
+    known, problems = {p.casefold() for p in photos}, []
+    for scene_id in order:
+        for entity in briefs[scene_id].entities:
+            picture = entity.initial_state.get("illustration") or {}
+            if entity.type == ComponentType.TIMELINE:
+                problems.append(f'scene {scene_id}: "{entity.id}" is a TIMELINE: the program already draws the story\'s dates over '
+                                "every scene; draw what the event found instead, large")
+            elif picture.get("source") == "commons" and " ".join(str(picture.get("query")).split()).casefold() not in known:
+                problems.append(f'scene {scene_id}: "{entity.id}" asks for a photo of {picture.get("query")!r}, which is not among '
+                                f'the photos ready ({", ".join(photos) or "none"}): take it out')
+    return problems
 
 
 COMPUTED_NOTE = """
@@ -3691,8 +3738,11 @@ COMPUTED_NOTE = """
 WORKED EXAMPLES, already calculated by a program: {computed}
 In the scene that tells one ("scene_ids", else the one whose narration gives its result), draw THAT example with EXACTLY these
 values ("data": its steps, its table or its points; "show": the line to write), never figures of your own.
-zeta_zeros on a graph: AXES_GRAPH with x from 0 to 1 and y from 0 a little past the last height, the graph being the largest
-thing of its scene (no table nor formula beside it repeating the same heights)."""
+The piece made for each: sieve -> PRIME_SIEVE (the same n, when it is a multiple of 10 up to 100); basel_sum -> CONVERGENCE
+"series": "basel"; euler_product -> CONVERGENCE "series": "euler"; zeta_zeros -> ZETA_LINE; compound_interest, purchasing_power,
+percentage_chain -> CONVERGENCE with your "steps" taken from "data" when there is a value aimed at, else BAR_CHART. That piece is
+the largest thing of its scene, set_state {{"step": n}} on the words that say each value, with no table nor formula beside it
+repeating the same figures."""
 
 
 def computed_section(script):
@@ -3706,9 +3756,9 @@ def script_is_story(script):
     return isinstance(script, dict) and script.get("format") == "story"
 
 
-def story_section(script):
-    """The storyboard rules of a story, with the chronology's events (date and short label) to draw and, for a story told
-    by phases, the place of each scene on its timeline."""
+def story_section(script, photos=()):
+    """The storyboard rules of a story: the chronology's events (date and short label) to draw or, for a story told by
+    phases, the event each scene tells and the people whose photo is ready."""
     def short(text, size=36):
         text = " ".join(str(text or "").split())
         return text if len(text) <= size else text[:size].rsplit(" ", 1)[0]
@@ -3717,12 +3767,10 @@ def story_section(script):
                   for e in (timeline or []) if isinstance(e, dict)]
         return events[:story_contract.TIMELINE_PIECE_MAX]
     if story_contract.is_contract(script):
-        lines = story_contract.scene_steps(script)
-        steps = "; ".join(f'scene {s["scene_id"]}: {"AFTER" if s["act"] == "after" else "BEFORE"}, '
-                          f'{{"step": {s["step"]}, "focus": {s["focus"]}}}' for s in lines["steps"])
-        return STORY_PHASES_NOTE.format(act1=json.dumps(drawn(lines["act1"]), ensure_ascii=False),
-                                        after=json.dumps(drawn(lines["after"]), ensure_ascii=False) if len(lines["after"]) > 1 else "(none)",
-                                        steps=steps)
+        strips = story_contract.story_strip(script)
+        steps = "\n".join(f'  scene {scene_id}: ' + "; ".join(f'{strip["events"][i]["date"]}, {strip["events"][i]["label"]}' for i in strip["new"])
+                          for scene_id, strip in strips.items() if strip["new"])
+        return STORY_PHASES_NOTE.format(steps=steps, photos=PHOTOS_NOTE.format(photos=", ".join(photos)) if photos else NO_PHOTOS_NOTE)
     events = drawn(script.get("timeline"))
     return STORY_NOTE.format(events=json.dumps(events, ensure_ascii=False))
 
@@ -3867,8 +3915,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     output_path = os.path.join(folder, "storyboard.json")
     run_id = provenance.check_inputs(channel_id, AGENT, ["script.json"])
     qa_section, qa_feedback = qa_feedback_section()
-    if script_is_story(load_json(os.path.join(folder, "script.json"))):
-        qa_section = story_section(load_json(os.path.join(folder, "script.json"))) + qa_section
+    told = load_json(os.path.join(folder, "script.json"))
+    phases = story_contract.is_contract(told)
+    photos, photos_waiting = story_photos(told) if phases else ([], [])
+    if script_is_story(told):
+        qa_section = story_section(told, photos) + qa_section
     style = channel_profiles.section((find_route(routes, channel_id) or {}).get("domain"), "visual")
     qa_section = ("\n" + style.rstrip("\n") if style else "") + computed_section(load_json(os.path.join(folder, "script.json")) or {}) + qa_section
     if qa_feedback:
@@ -3894,6 +3945,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if script.get("question") and scenes_for_prompt:     # the hook's title, written as is (ask_the_question)
         scenes_for_prompt[0]["question"] = script["question"]
     def measure(order, briefs, templates, titles, durations):
+        return (story_problems(order, briefs, photos) if phases else []) + measure_page(order, briefs, templates, titles, durations)
+
+    def measure_page(order, briefs, templates, titles, durations):
         try:
             from app.agent.agent010_html_renderer import channel_style    # the channel's theme: its sizes and fonts
             return measured_conflicts(order, briefs, templates, titles, durations, channel_style(channel_id),
@@ -3969,7 +4023,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                   data={"renderer": renderer, "scenes": len(storyboard["scenes"]), "attempts": attempts,
                         "actions": sum(len(b.actions) for b in briefs.values()), "open_circuits": not_closed,
                         "sync_fixes": sync_fixes, "layout_templates": layout_report, "qa_feedback": qa_feedback,
-                        "coherence_left": coherence_left, "footage": footage_report})
+                        "coherence_left": coherence_left, "footage": footage_report, "photos_waiting": photos_waiting})
 
 
 if __name__ == "__main__":

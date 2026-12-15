@@ -87,6 +87,10 @@ def main():
         problems[5].append("a narration describing the screen passes")
     if told(["En 1859, Riemann publie huit pages.", "Euler relie la somme aux nombres premiers.", "Hardy en trouve une infinité."]):
         problems[5].append("a plain narration is refused")
+    tic = lambda texts: any("same model" in e for e in agent003.style_problems([{"scene_id": n, "narration_text": t} for n, t in enumerate(texts, 1)]))
+    if not tic(["Un crible, c'est une méthode.", "On avance. La partie réelle, c'est la coordonnée.", "Les zéros, ce sont des valeurs.", "Lean, c'est un outil. L'intégrale, c'est une courbe."]) \
+            or tic(["C'est là que naît l'hypothèse.", "Une infinité, ce n'est pas tous.", "Cette zone s'appelle la bande critique."]):
+        problems[5].append("the definitions on one model are not counted right")
     for n, found in problems.items():
         print(f"{'FAIL' if found else 'PASS'}  {n}", *found, sep="\n      " if found else "  ")
     return 1 if any(problems.values()) else 0

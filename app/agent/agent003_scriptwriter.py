@@ -426,6 +426,9 @@ ABOUT_SOURCES = re.compile(r"\b(?:les|la|nos|des|cette|ces) sources?(?: \w+)? (?
 ABOUT_SCREEN = re.compile(r"\b(?:voyez|regardez|observez)\b|\b(?:à|sur) l['’]écran\b|\bse colore|\bapparaissent? (?:sur|à)\b|\best barrée?\b|\bsont barrée?s\b",
                           re.IGNORECASE)
 
+# « Un crible, c'est une méthode qui... »: fine once, a dictionary when it comes back in every scene (11 times on 2026-12-15)
+DEFINITION = re.compile(r"(?:^|[.!?:]\s+)(?:Une?|Les?|La|L['’])\s?[^.,!?]{2,60}, c['’](?:est|étai(?:t|ent)|e sont)\b|, ce sont\b")
+
 
 def style_problems(scenes):
     """A story that ends nearly every scene on a question (the Riemann trial of 2026-12-15: 13 of 15), or that talks to the
@@ -438,6 +441,10 @@ def style_problems(scenes):
     if len(showing) > 2:
         problems.append(f"style: {len(showing)} scenes ({', '.join(str(a) for a in showing)}) describe the screen (« Voyez », « Regardez », "
                         "« À l'écran », « se colore de vert »): the viewer sees it; start on the person, the year or the idea")
+    defined = sum(len(DEFINITION.findall(str(s.get("narration_text") or ""))) for s in scenes)
+    if defined > 3:
+        problems.append(f"style: {defined} definitions on the same model (« Un crible, c'est une méthode qui… »): show the thing at work first, "
+                        "then name it (« on barre les multiples : c'est le crible »), or vary the sentence")
     return problems + [f"style: scene {s.get('scene_id')} talks about its sources (« {m.group(0)} »): say the fact itself, as a storyteller"
                        for s in scenes for m in [ABOUT_SOURCES.search(str(s.get("narration_text") or ""))] if m]
 

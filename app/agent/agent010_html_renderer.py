@@ -594,6 +594,8 @@ def simple_data(kind, state, generators=None):
         out.update(sentence_data(state, width))
     elif kind == "CARD_SCENE":
         out.update(card_scene_data(state, width, height))
+        if len(state["cards"]) > 1 and not state.get("links"):       # on the phone: one under the other (portrait_data)
+            out["tall"] = tall_cards(state, out["cards"])
     elif kind == "REAL_PART":
         out.update(real_part_data(state, width, height))
     elif kind == "LANDSCAPE":
@@ -735,6 +737,19 @@ def wrap_text(text, per_line):
         else:
             line = f"{line} {word}".strip()
     return lines + ([line] if line else [])
+
+
+def tall_cards(state, cards, width=640):
+    """The same cards for the phone: one under the other, the icon on the left, the texts beside it."""
+    highlight, laid, y = str(state.get("highlight") or "").lower(), [], 4
+    keys = [w for w in re.split(r"\W+", highlight) if len(w) > 2]
+    for source, card in zip(state["cards"], cards):
+        title, text = wrap_text(source["title"], 22)[:2], wrap_text(source.get("text") or "", 29)[:4]
+        marked = [j for j, line in enumerate(text) if highlight and highlight in " ".join(text).lower() and any(k in line.lower() for k in keys)]
+        h = max(140, 44 + 46 * len(title) + 38 * len(text))
+        laid.append({**card, "x": 4, "y": y, "w": width - 8, "h": h, "k": 1, "title": title, "text": text, "marked": marked, "side": True})
+        y += h + 22
+    return {"width": width, "height": y - 16, "cards": laid}
 
 
 def card_scene_data(state, width, height):
@@ -1943,8 +1958,8 @@ const GRAPH_SHARE = besideGraph >= 3 ? [0.48, 0.42] : besideGraph ? [0.55, 0.48]
 // in a panel (comparison, myth_reveal) a graph is at most the panel's width, less its labels (the electronics run
 // of 2026-12-05: 1 344 px of graph in an 860 px panel left the frame)
 const IN_PANEL = D.layout === "comparison" || D.layout === "myth_reveal";
-const GRAPH_W = Math.round(Math.min(D.width * GRAPH_SHARE[0] / Math.max(1, graphCount), IN_PANEL ? D.width / 2 - 260 : Infinity)),
-      GRAPH_H = Math.round(D.height * GRAPH_SHARE[1] * (IN_PANEL ? 0.85 : 1)), PAD = 70;
+const GRAPH_W = D.tall_graph ? D.tall_graph[0] : Math.round(Math.min(D.width * GRAPH_SHARE[0] / Math.max(1, graphCount), IN_PANEL ? D.width / 2 - 260 : Infinity)),
+      GRAPH_H = D.tall_graph ? D.tall_graph[1] : Math.round(D.height * GRAPH_SHARE[1] * (IN_PANEL ? 0.85 : 1)), PAD = 70;
 const NUMBER_LINE_H = 2 * PAD + 60;   // a number line's height: its line, ticks and numbers, the dots' labels
 function buildAxes(g, holder) {
   if (g.line) return buildNumberLine(g, holder);
@@ -1984,8 +1999,9 @@ function buildAxes(g, holder) {
   // The axis titles over the curves (drawn after their group), outlined in the background colour: a
   // curve passing under one never hides it. A badge must not cover them (placeAnnotations).
   const curves = sv("g", {}, s), labels = [];
-  if (g.x_label) { const t = sv("text", {x: bx, y: ay - 24, "text-anchor": "end", class: "axis-label halo"}, s); t.textContent = g.x_label; labels.push(t); }
+  if (g.x_label) { const t = sv("text", {x: bx, y: D.tall_graph && g.x_label.length > 2 ? ay + 112 : ay - 24, "text-anchor": "end", class: "axis-label halo"}, s); t.textContent = g.x_label; labels.push(t); }
   if (g.y_label) { const t = sv("text", {x: cx + 26, y: dy + 6, class: "axis-label halo"}, s); t.textContent = g.y_label; labels.push(t); }
+  if (D.tall_graph) s.style.marginBottom = "62px";        // the phone: the x axis's name under its numbers, clear of the curves
   holder.append(s);
   return {svg: s, map, curves, labels, lines: [[ax, ay, bx, ay], [cx, cy, cx, dy]]};   // lines: the two axes
 }
@@ -2947,6 +2963,17 @@ function buildSimple(ent) {
                               "stroke-width": 2.5}, g);
       sv("rect", {x: c.x, y: c.y, width: c.w, height: 10, rx: 5, fill: c.colour}, g);
       const k = c.k || 1;       // the card's scale (bigger when there are only one or two)
+      if (c.side) {             // the phone (tall_cards): the icon on the left, the texts beside it
+        const cy = c.y + c.h / 2 + 4, x = c.x + 142, marks = [];
+        let y = cy - (46 * c.title.length + 38 * c.text.length) / 2 + 36;
+        sv("circle", {cx: c.x + 72, cy, r: 52, fill: c.colour, opacity: 0.12}, g);
+        sv("image", {href: c.icon_uri, x: c.x + 34, y: cy - 38, width: 76, height: 76}, g);
+        for (const line of c.title) { const t = txt(g, x, y, line, "start", "big"); Object.assign(t.style, {fontSize: "38px", fontWeight: 700}); y += 46; }
+        c.text.forEach((line, j) => {
+          if (c.marked.includes(j)) marks.push(sv("rect", {x, y: y - 30, width: 0, height: 36, rx: 6, fill: c.colour, opacity: 0.22, "data-w": c.w - 166}, g));
+          txt(g, x, y - 4, line, "start", "note").style.fontSize = "30px"; y += 38; });
+        return {g, box, marks};
+      }
       sv("circle", {cx: c.x + c.w / 2, cy: c.y + 105 * k, r: 66 * k, fill: c.colour, opacity: 0.12}, g);
       sv("image", {href: c.icon_uri, x: c.x + c.w / 2 - 48 * k, y: c.y + 57 * k, width: 96 * k, height: 96 * k}, g);
       c.title.forEach((line, j) => { const t = txt(g, c.x + c.w / 2, c.y + (222 + j * 40) * k, line, "middle", "big");
@@ -6754,6 +6781,10 @@ function portraitSide() {
 }
 function portraitLayout() {
   if (!D.portrait) return;
+  if (D.entities.some(e => e.simple && e.simple.tall)) for (const e of Object.values(E)) {       // a long formula would shrink what is under it
+    const wide = e.data.type === "TEX_FORMULA" && e.shape ? e.shape.offsetWidth : 0;
+    if (wide > 660) e.shape.style.fontSize = `${parseFloat(getComputedStyle(e.shape).fontSize) * 640 / wide}px`;
+  }
   const box = drawnBox();                // measured while the page is still the video's size
   const holder = el("div"); holder.id = "portrait";
   Object.assign(holder.style, {width: `${D.width}px`, height: `${D.height}px`});
@@ -7150,10 +7181,31 @@ def foreign_voice(sound, storyboard):
 PORTRAIT = {"width": 1080, "height": 1920}
 
 
+TALL_GRAPH = (720, 640)          # the axes on the phone: nearly square, so their names and numbers are 1.5 times larger
+
+
+def alone(graph, data):
+    """True when nothing stands beside these axes while they are there: what is elsewhere (a portrait, first) has gone
+    before they come in."""
+    def at(entity, action):
+        return next((a["at"] for a in data.get("events") or [] if a.get("target") == entity["id"] and a.get("action") == action), None)
+    start = at(graph, "spawn") or 0
+    for entity in data["entities"]:
+        if entity is graph or not entity.get("xy") or all(abs(a - b) < 6 for a, b in zip(entity["xy"], graph["xy"])):
+            continue                                  # on the axes
+        gone = at(entity, "fade_out")
+        if gone is None or gone > start + 0.5:
+            return False
+    return True
+
+
 def portrait_data(data):
     """The page data of the vertical version: the pieces that have a composition in height take it, their top where it was
     (what is drawn above them stays clear)."""
-    entities, height = [], data.get("height", HEIGHT)
+    entities, height, extra = [], data.get("height", HEIGHT), {}
+    graphs = [e for e in data.get("entities") or [] if e.get("graph") and not e["graph"].get("line")]
+    if len(graphs) == 1 and data.get("layout") == "focus" and alone(graphs[0], data):
+        extra["tall_graph"] = TALL_GRAPH
     for entity in data.get("entities") or []:
         simple = entity.get("simple") or {}
         if simple.get("tall"):
@@ -7161,7 +7213,10 @@ def portrait_data(data):
             height = max(height, data.get("height", HEIGHT) + simple["tall"]["height"] - simple["height"])
             entity = {**entity, "simple": {**simple, **simple["tall"]}, "xy": (x, y + (simple["tall"]["height"] - simple["height"]) / 2)}
         entities.append(entity)
-    return {**data, "entities": entities, "height": round(height), "portrait": PORTRAIT}
+    if extra or any((e.get("simple") or {}).get("tall") for e in entities):      # what is beside it comes closer: the phone is narrow
+        middle = data.get("width", WIDTH) / 2
+        entities = [{**e, "xy": (middle + (e["xy"][0] - middle) * 0.55, e["xy"][1])} if e.get("xy") else e for e in entities]
+    return {**data, **extra, "entities": entities, "height": round(height), "portrait": PORTRAIT}
 
 
 def render_video(storyboard, script, video_path, folder, warnings, style=None, burn_subtitles=True, sound=None,

@@ -136,7 +136,9 @@ def case_tall():
     behind a "focus" scene counted as a drawing, everything was drawn small)."""
     from playwright.sync_api import sync_playwright
     states = {"PRIME_SIEVE": {"n": 100}, "ZETA_LINE": {"zeros": 6}, "CONVERGENCE": {"series": "basel", "at": [1, 2, 3, 4, 5, 10]},
-              "SUMMARY_FLOW": {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "curve", "label": "une courbe"}], "sentence": "Une phrase"}}
+              "SUMMARY_FLOW": {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "curve", "label": "une courbe"}], "sentence": "Une phrase"},
+              "CARD_SCENE": {"cards": [{"icon": "ruler", "title": "Un rythme régulier", "text": "1, 2, 2, 4 : rien de fixe", "tone": "blue"}] * 3},
+              "AXES_GRAPH": {"x_range": [0, 3], "y_range": [0, 2], "x_label": "temps", "y_label": "hauteur"}}
     problems = []
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         browser = playwright.chromium.launch()

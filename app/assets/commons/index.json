@@ -8,6 +8,9 @@
     ],
     "intel 4004": [
       "File:Intel 4004 on Busicom calculator circuit board.jpg"
+    ],
+    "to-92 transistor": [
+      "File:SF829c HFO.jpg"
     ]
   },
   "photos": {
@@ -61,6 +64,23 @@
       "query": "intel 4004",
       "share_alike": true,
       "approved_at": "2026-12-10T22:59:08Z"
+    },
+    "File:SF829c HFO.jpg": {
+      "title": "File:SF829c HFO.jpg",
+      "page_url": "https://commons.wikimedia.org/wiki/File:SF829c_HFO.jpg",
+      "mime": "image/jpeg",
+      "width": 1745,
+      "height": 2383,
+      "thumb_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/SF829c_HFO.jpg/1280px-SF829c_HFO.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "artist": "Drahtlos",
+      "credit": "Own work",
+      "description": "Silicon NPN transistor SF829c, manufactured in 1987 by Halbleiterwerk Frankfurt (Oder)",
+      "file": "SF829c_HFO.jpg",
+      "query": "to-92 transistor",
+      "share_alike": true,
+      "approved_at": "2026-12-15T22:02:35Z"
     }
   },
   "pending": {},

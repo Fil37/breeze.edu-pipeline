@@ -3688,10 +3688,19 @@ the story's dates along the top of every scene, at the right moment: NEVER draw 
 - The last scene draws the whole story in one picture: SUMMARY_FLOW, its sentence being what the video says in the end.
 {photos}"""
 
-PHOTOS_NOTE = """- REAL PHOTOS of the people of this story, checked by a person: {photos}. In the scene that tells what one of them did, an
-  OBJECT {{"icon": "user", "label": "<the name>", "illustration": {{"source": "commons", "query": "<the name as written here>"}}}}
-  while the voice says who it is, then "fade_out" on the words that begin the example, which then has the whole frame. Nobody
-  else has a photo: never a portrait, nor a "user" icon in place of one, for another name."""
+# Photo, 3D or drawing (the user's question, 2026-12-15): the photo proves THIS one existed, the 3D shows how such a thing is
+# made, the drawing shows what it does.
+PICTURE_RULE = """
+PHOTO, 3D OR DRAWING, for a concrete thing:
+- it moves, changes or is measured in this scene -> its animated piece (a circuit, a ray diagram, a curve), never a still picture;
+- else its shape matters: seen from several sides, its legs, its inside -> PART_3D, when its list has it;
+- else it is ONE precise person, device or place the narration names (Hilbert, the Intel 4004) -> its real photo, when it is ready;
+- else -> an OBJECT with an icon. Never the same thing in two of these ways in one scene."""
+
+PHOTOS_NOTE = """- REAL PHOTOS ready, checked by a person: {photos}. In the scene that tells what one of them is or did, an
+  OBJECT {{"icon": "user" (a person) or "cpu" (a device), "label": "<the name>", "illustration": {{"source": "commons", "query": "<the name as written here>"}}}}
+  while the voice says who or what it is, then "fade_out" on the words that begin the example, which then has the whole frame.
+  Nothing else has a photo: never a portrait, nor a "user" icon in place of one, for another name."""
 NO_PHOTOS_NOTE = '- No photo of the people of this story is ready: no portrait, nor a "user" icon in place of one.'
 
 
@@ -3719,6 +3728,14 @@ def story_photos(script):
         print(f"--- {AGENT}: no approved photo yet for {', '.join(waiting)}: python app/render/commons.py search \"<name>\", "
               "then approve", file=sys.stderr, flush=True)
     return ready, waiting
+
+
+def named_photos(script):
+    """The approved photos (people, devices) whose every word is said in the script: "TO-92 transistor", "Intel 4004"."""
+    from app.render import commons
+    said = " ".join(str(scene.get("narration_text") or "") for scene in (script or {}).get("scenes") or [])
+    words = set(re.findall(r"[\w-]+", said.casefold()))
+    return [name for name, titles in commons.load_index()["approved"].items() if titles and set(name.casefold().split()) <= words]
 
 
 def story_problems(order, briefs, photos):
@@ -3921,8 +3938,12 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     told = load_json(os.path.join(folder, "script.json"))
     phases = story_contract.is_contract(told)
     photos, photos_waiting = story_photos(told) if phases else ([], [])
+    photos += [name for name in named_photos(told) if name not in {p.casefold() for p in photos}]
     if script_is_story(told):
         qa_section = story_section(told, photos) + qa_section
+    if photos and not phases:
+        qa_section = "\n" + PHOTOS_NOTE.format(photos=", ".join(photos)) + qa_section
+    qa_section = "\n" + PICTURE_RULE + qa_section
     style = channel_profiles.section((find_route(routes, channel_id) or {}).get("domain"), "visual")
     qa_section = ("\n" + style.rstrip("\n") if style else "") + computed_section(load_json(os.path.join(folder, "script.json")) or {}) + qa_section
     if qa_feedback:

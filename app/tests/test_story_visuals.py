@@ -107,6 +107,14 @@ def case_storyboard():
         got = agent004.story_problems(["1"], {"1": scene}, ["David Hilbert"])
         if len(got) != expected:
             problems.append(f"{what}: {got}")
+    from app.render import commons
+    old, commons.load_index = commons.load_index, lambda: {"approved": {"to-92 transistor": ["File:A.jpg"], "intel 4004": ["File:B.jpg"]}}
+    try:
+        found = agent004.named_photos({"scenes": [{"narration_text": "Un transistor en boîtier TO-92."}, {"narration_text": "Intel naît."}]})
+    finally:
+        commons.load_index = old
+    if found != ["to-92 transistor"]:
+        problems.append(f"the approved things named in the script: {found}")
     return report("3. agent004: no TIMELINE, only the photos a person approved", problems)
 
 

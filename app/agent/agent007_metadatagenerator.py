@@ -73,9 +73,9 @@ def parts_credits(storyboard):
     parts = [(e.get("initial_state") or {}).get("part") for scene in (storyboard or {}).get("scenes") or []
              for e in (scene.get("visual_brief") or {}).get("entities") or [] if e.get("type") == "REAL_PART"]
     lines = fritzing.credits_for(p or "resistor" for p in parts)       # Seeed's boards: CC BY-SA 4.0 (2026-12-05)
-    if any(e.get("type") == "PART_3D" for scene in (storyboard or {}).get("scenes") or []
-           for e in (scene.get("visual_brief") or {}).get("entities") or []):
-        from app.render import kicad3d                                  # KiCad's 3D models: CC BY-SA 4.0
+    from app.render import kicad3d                                      # KiCad's 3D models: CC BY-SA 4.0 (those made
+    if any(e.get("type") == "PART_3D" and (e.get("initial_state") or {}).get("part") in kicad3d.PARTS      # with sculta: ours)
+           for scene in (storyboard or {}).get("scenes") or [] for e in (scene.get("visual_brief") or {}).get("entities") or []):
         lines = [line.split(" Cette vidéo")[0] for line in lines] + [kicad3d.CREDIT]
     return lines
 

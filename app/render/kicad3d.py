@@ -242,22 +242,35 @@ def sprite_path(part):
     return os.path.join(DIR, part + ".png")
 
 
+def save_strip(meshes, path):
+    """Render TURN views of a model into one strip (a PNG); its size in bytes."""
+    from PIL import Image
+    model = prepared(meshes)
+    strip = Image.new("RGBA", (FRAME[0] * TURN, FRAME[1]), (0, 0, 0, 0))
+    for k in range(TURN):
+        strip.paste(render(model, 30 + 360 * k / TURN), (FRAME[0] * k, 0))
+    strip.save(path, optimize=True)
+    return os.path.getsize(path)
+
+
 def build(parts=None):
     """Render each part's TURN views into one strip (app/assets/kicad3d/<part>.png)."""
-    from PIL import Image
     for part in parts or PARTS:
-        model = prepared(read_wrl(model_path(part)))
-        strip = Image.new("RGBA", (FRAME[0] * TURN, FRAME[1]), (0, 0, 0, 0))
-        for k in range(TURN):
-            strip.paste(render(model, 30 + 360 * k / TURN), (FRAME[0] * k, 0))
-        strip.save(sprite_path(part), optimize=True)
-        print(f"{part}: {sum(len(t) for _, t, _, _ in model[0])} triangles -> {os.path.getsize(sprite_path(part)) // 1024} Ko")
+        meshes = read_wrl(model_path(part))
+        print(f"{part}: {sum(len(t) for _, t, _ in meshes)} triangles -> {save_strip(meshes, sprite_path(part)) // 1024} Ko")
+
+
+def names():
+    """{part: its French name}: every part PART_3D can show, KiCad's and those modelled with sculta."""
+    from app.render import sculta3d
+    return {**{part: name for part, (name, _) in PARTS.items()}, **sculta3d.PARTS}
 
 
 def page_image(part):
     """The strip as a data: URI for agent010's page (a PNG: nothing in it runs), its frame size and view count."""
     import base64
-    with open(sprite_path(part), "rb") as f:
+    from app.render import sculta3d
+    with open(sprite_path(part) if part in PARTS else sculta3d.sprite_path(part), "rb") as f:
         return {"image": "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii"),
                 "frame": list(FRAME), "turn": TURN}
 

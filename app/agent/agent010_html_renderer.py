@@ -581,7 +581,7 @@ def simple_data(kind, state, generators=None):
                     item["href"] = icon_data_uri(item["icon"])
     elif kind == "PART_3D":                         # its pre-rendered views (app/render/kicad3d.py), its name
         # its name written under it when it has no label of its own (a label is written by the page, as for any piece)
-        out.update(kicad3d.page_image(state["part"]), name="" if state.get("label") else kicad3d.PARTS[state["part"]][0])
+        out.update(kicad3d.page_image(state["part"]), name="" if state.get("label") else kicad3d.names()[state["part"]])
     elif kind == "SPECTRUM":                        # its harmonics (Fourier series, exact) and the partial sums
         out.update(signals.spectrum_data(state, generators or {}))
     elif kind == "TIMING_DIAGRAM":

@@ -1,0 +1,7 @@
+substrate = box(4.4, 1.8, 1.1, at=(0, 0, 0)) | mat("p", color=(0.98, 0.76, 0.42), roughness=0.7)
+source = box(1.1, 1.84, 0.46, at=(-1.4, 0, 0.35)) | mat("n", color=(0.28, 0.55, 0.92), roughness=0.6)
+drain = box(1.1, 1.84, 0.46, at=(1.4, 0, 0.35)) | mat("n_drain", color=(0.28, 0.55, 0.92), roughness=0.6)
+oxide = box(1.9, 1.8, 0.14, at=(0, 0, 0.62)) | mat("oxide", color=(0.80, 0.90, 0.95), roughness=0.3)
+gate = box(1.8, 1.8, 0.28, at=(0, 0, 0.83)) | mat("gate", color=(0.80, 0.25, 0.25), metallic=0.3, roughness=0.5)
+contact_s = box(0.6, 1.8, 0.36, at=(-1.5, 0, 0.75)) | mat("metal", color=(0.78, 0.80, 0.84), metallic=0.9, roughness=0.3)
+contact_d = box(0.6, 1.8, 0.36, at=(1.5, 0, 0.75)) | mat("metal_d", color=(0.78, 0.80, 0.84), metallic=0.9, roughness=0.3)

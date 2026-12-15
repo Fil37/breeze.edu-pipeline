@@ -16,3 +16,5 @@ app/assets/footage/local/
 # Commons photos (app/assets/commons/): fetched again from Commons; index.json (approvals, licences) is kept
 app/assets/commons/*
 !app/assets/commons/index.json
+# sculta, the program (app/render/sculta3d.py): fetched on first use, GPL-3.0; our models and their images are kept
+app/assets/sculta/tool/

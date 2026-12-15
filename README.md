@@ -156,7 +156,7 @@ Check: `python app/tests/test_render_gate.py`.
 it, and only then says what came of it. agent001 writes a `timeline` of at most 12 events, each with its phase (2 or more
 `origin`, exactly one `turning_point`, then `after`), its live source and the quote that proves it, and a `story_hook`.
 agent002 plans `beats` from those phases, agent003 writes one scene per beat (520 to 950 words, 3 to 5 minutes), agent004
-draws one TIMELINE per act. `app/story_contract.py` checks each step by code (order, every event told once, the ending not
+draws one large worked-out drawing per event (see **Story drawings** below). `app/story_contract.py` checks each step by code (order, every event told once, the ending not
 given away): an answer that breaks it is asked again with the reason, then the run stops.
 `python app/agent/agent000_breeze.py --channel "breeze_(math)" --topic "L'hypothèse de Riemann" --story`.
 
@@ -251,9 +251,23 @@ COMPOUND, EXCHANGE), physics (FIELD_LINES, OPTICS, GAS, PV_CYCLE, INTERFERENCE, 
 Python and draws them as layers shown in turn. Two more layout templates (`myth_reveal`, `focus`) and varied scene
 entrances. Check: `python app/tests/test_drawn_pieces.py`, `python app/tests/test_templates_transitions.py`.
 
+**Story drawings** (2026-12-15, after the user's own simulation of the Riemann story): `app/pieces/story.py` has PRIME_SIEVE
+(the sieve's grid), ZETA_LINE (zeta's curve, one zero at a time on the critical line), CONVERGENCE (a bar going towards a
+value) and SUMMARY_FLOW (the closing scheme); their figures are worked out there, never by the LLM. The strip of dates on top
+of every scene is made from the script (`story_contract.story_strip`) and shows only the events already told. People are shown
+with their approved Commons photo; the others wait in the approval queue (`photos_waiting` in agent004's result).
+Check: `python app/tests/test_story_visuals.py`.
+
 **Parts in 3D** (2026-12-05): PART_3D shows a real part from KiCad's 3D models (CC BY-SA 4.0), pre-rendered once
 by `app/render/kicad3d.py` (no Blender needed) into 12 views around it; `{"turn": true}` turns it round. Render
 again: `python app/render/kicad3d.py`. Check: `python app/tests/test_kicad3d.py`.
+
+**Our own 3D objects** (2026-12-15): what KiCad does not have (magnifying-glass, gears, bar-magnet, coil, pendulum,
+plate-capacitor, piston-cutaway, mosfet-cutaway, coins, torus) is modelled by text in `app/assets/sculta/models/` with
+[sculta](https://github.com/wrong-nebula/sculta) (GPL-3.0) and shown by PART_3D too. `app/render/sculta3d.py` runs sculta
+0.4.7 as a separate program, its archive checked by hash, in a browser page with no network and no file of the computer;
+its images are kept in git, so making a video never needs it. To add an object: write its `.sculta`, name it in
+`PARTS`, run `python app/render/sculta3d.py <name>`, look at the 12 views. Check: `python app/tests/test_sculta3d.py`.
 
 **Generated images, test of 2026-12-10: verdict no.** `app/render/image_gen.py` (Stable Horde, then FLUX.1-schnell
 through Hugging Face, cached by prompt + style + seed; `python app/render/image_gen.py` runs the 5 pilot prompts).

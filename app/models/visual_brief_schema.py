@@ -835,9 +835,9 @@ def simple_piece_problem(kind, state):
             return 'REAL_PART "label": a short French caption, 40 characters at most'
         return None
     if kind == "PART_3D":
-        from app.render.kicad3d import PARTS
-        if state.get("part") not in PARTS:
-            return f'PART_3D "part" one of {list(PARTS)}, got {state.get("part")!r}'[:300]
+        from app.render.kicad3d import names
+        if state.get("part") not in names():
+            return f'PART_3D "part" one of {list(names())}, got {state.get("part")!r}'[:300]
         if state.get("label") is not None and not (isinstance(state["label"], str) and len(state["label"]) <= 40):
             return 'PART_3D "label": a short French caption, 40 characters at most'
         return None

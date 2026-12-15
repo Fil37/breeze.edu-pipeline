@@ -1,0 +1,5 @@
+plate_a = box(0.14, 2.2, 2.2, at=(-0.42, 0, 0)) | mat("plus", color=(0.86, 0.30, 0.26), metallic=0.5, roughness=0.4)
+plate_b = box(0.14, 2.2, 2.2, at=(0.42, 0, 0)) | mat("minus", color=(0.24, 0.46, 0.86), metallic=0.5, roughness=0.4)
+between = box(0.66, 1.9, 1.9) | mat("dielectric", color=(0.93, 0.86, 0.62), roughness=0.7)
+lead_a = cyl(0.06, 1.5, axis=x, at=(-1.2, 0, 0)) | mat("lead", color=(0.75, 0.77, 0.80), metallic=0.9, roughness=0.3)
+lead_b = cyl(0.06, 1.5, axis=x, at=(1.2, 0, 0)) | mat("lead_b", color=(0.75, 0.77, 0.80), metallic=0.9, roughness=0.3)

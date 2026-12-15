@@ -1,0 +1,8 @@
+_half = box(6, 3, 8, at=(0, -1.5, 0))
+cylinder = pipe(1.25, 1.0, 3.2) | cut(_half) | mat("block", color=(0.55, 0.60, 0.67), metallic=0.6, roughness=0.45)
+head = cyl(1.25, 0.25, segs=48, at=(0, 0, 1.7)) | cut(_half) | mat("head", color=(0.40, 0.44, 0.50), metallic=0.6, roughness=0.45)
+gas = cyl(0.97, 0.85, segs=48, at=(0, 0, 1.12)) | cut(_half) | mat("gas", color=(0.98, 0.62, 0.22), roughness=0.8)
+piston = cyl(0.98, 0.75, segs=48, at=(0, 0, 0.28)) | mat("piston", color=(0.82, 0.84, 0.87), metallic=0.85, roughness=0.3)
+ring = torus(0.965, 0.045, segs=64, at=(0, 0, 0.45)) | mat("ring", color=(0.20, 0.22, 0.26), metallic=0.6, roughness=0.5)
+rod = box(0.26, 0.26, 2.1, at=(0, 0, -1.1)) | mat("rod", color=(0.45, 0.49, 0.56), metallic=0.8, roughness=0.35)
+crank = cyl(0.34, 0.5, segs=40, axis=y, at=(0, 0, -2.2)) | mat("crank", color=(0.30, 0.33, 0.38), metallic=0.8, roughness=0.35)

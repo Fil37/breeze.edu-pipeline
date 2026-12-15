@@ -1,0 +1,2 @@
+core = cyl(0.42, 4.2, segs=48, axis=x) | mat("iron", color=(0.45, 0.48, 0.53), metallic=0.8, roughness=0.45)
+wire = tube([(-1.6 + 3.2 * i / 250, 0.62 * cos(2 * pi * i / 25), 0.62 * sin(2 * pi * i / 25)) for i in range(251)], r=0.12) | mat("copper", color=(0.87, 0.46, 0.20), metallic=0.9, roughness=0.3)

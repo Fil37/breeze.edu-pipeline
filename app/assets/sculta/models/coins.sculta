@@ -1,0 +1,4 @@
+_coin = cyl(0.8, 0.16, segs=64) | bevel(outer_rim, 0.03, segs=2)
+pile_a = _coin | move(-1.9, 0, 0.08) | mat("gold_a", color=(0.93, 0.72, 0.24), metallic=0.9, roughness=0.3)
+pile_b = [_coin | move(0.03 * ((i % 3) - 1), 0.03 * ((i % 2)), 0.08 + 0.175 * i) for i in range(4)] | flat() | mat("gold_b", color=(0.93, 0.72, 0.24), metallic=0.9, roughness=0.3)
+pile_c = [_coin | move(1.9 + 0.03 * ((i % 3) - 1), 0.03 * ((i % 2)), 0.08 + 0.175 * i) for i in range(9)] | flat() | mat("gold_c", color=(0.93, 0.72, 0.24), metallic=0.9, roughness=0.3)

@@ -1,0 +1,5 @@
+_bore = cyl(2.5, 20)
+pinion = gear(12, module=2.0, h=7, bore=3) | mat("steel", color=(0.60, 0.67, 0.76), metallic=0.9, roughness=0.3)
+wheel = gear(24, module=2.0, h=7, bore=4) | cut(_bore, at=[(13 * cos(pi * i / 3), 13 * sin(pi * i / 3), 0) for i in range(6)]) | rot(0, 0, 7.5) | move(36, 0, 0) | mat("brass", color=(0.85, 0.66, 0.26), metallic=0.9, roughness=0.3)
+axle_a = cyl(2.9, 14) | mat("dark", color=(0.25, 0.27, 0.31), metallic=0.8, roughness=0.4)
+axle_b = cyl(3.9, 14, at=(36, 0, 0)) | mat("dark_b", color=(0.25, 0.27, 0.31), metallic=0.8, roughness=0.4)

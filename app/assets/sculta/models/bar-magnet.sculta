@@ -1,0 +1,4 @@
+north = box(2.0, 0.9, 0.6, at=(-1.0, 0, 0)) | mat("north", color=(0.86, 0.17, 0.17), roughness=0.4)
+south = box(2.0, 0.9, 0.6, at=(1.0, 0, 0)) | mat("south", color=(0.18, 0.38, 0.85), roughness=0.4)
+letter_n = text3d("N", height=0.55, depth=0.08) | align(x, center, -1.0) | align(y, center, 0) | align_z0(0.28) | mat("letters", color=(1, 1, 1), roughness=0.5)
+letter_s = text3d("S", height=0.55, depth=0.08) | align(x, center, 1.0) | align(y, center, 0) | align_z0(0.28) | mat("letters_s", color=(1, 1, 1), roughness=0.5)

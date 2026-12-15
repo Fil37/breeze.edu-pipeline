@@ -267,8 +267,11 @@ STATES = {
     ComponentType.PART_3D: '{"turn": true} it turns round on itself, {"view": k} seen from another side (30° a step); '
                            'initial_state {"part": one of resistor, led, diode, capacitor-ceramic, capacitor-electrolytic, '
                            'transistor-to92, transistor-to220, ic-dip8 (an NE555, an AOP), ic-dip14, pushbutton, crystal, '
-                           'buzzer, potentiometer, inductor, pin-header; "label": "Le NE555"} (a real part in 3D, as it '
-                           'is in the hand: to show what a component looks like before its symbol)',
+                           'buzzer, potentiometer, inductor, pin-header; or an object: magnifying-glass, gears, bar-magnet, '
+                           'coil (with its iron core), pendulum, plate-capacitor, piston-cutaway, mosfet-cutaway (source, '
+                           'gate, drain, cut open), coins (three piles, growing), torus; "label": "Le NE555"} (in 3D, as it is '
+                           'in the hand: to show what a thing looks like before its symbol or its graph; a thing that moves or '
+                           'is measured keeps its own piece: OSCILLATOR, FIELD_LINES, OPTICS...)',
     ComponentType.SPECTRUM: '{"step": n} the first n harmonics in (their bars, and the signal rebuilt from them over the '
                             'real one; else one after the other on their own); initial_state {"wave": "square" | '
                             '"triangle" | "sawtooth" | "sine", "frequency": 1000, "amplitude": 1, "harmonics": 9} or '

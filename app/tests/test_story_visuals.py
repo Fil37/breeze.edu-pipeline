@@ -131,7 +131,34 @@ def case_steps():
     return report("4. one layer for each thing said", problems)
 
 
+def case_tall():
+    """In the vertical video each story piece is composed in height and fills the phone's width (2026-12-16: the light
+    behind a "focus" scene counted as a drawing, everything was drawn small)."""
+    from playwright.sync_api import sync_playwright
+    states = {"PRIME_SIEVE": {"n": 100}, "ZETA_LINE": {"zeros": 6}, "CONVERGENCE": {"series": "basel", "at": [1, 2, 3, 4, 5, 10]},
+              "SUMMARY_FLOW": {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "curve", "label": "une courbe"}], "sentence": "Une phrase"}}
+    problems = []
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport=agent010.PORTRAIT)
+        for kind, state in states.items():
+            brief = {"scene_id": "1", "text_overlay": {"title": "Un titre"}, "connections": [],
+                     "entities": [{"id": "p", "type": kind, "position": [0, -0.5, 0], "initial_state": state}],
+                     "actions": [{"at": 0.1, "action": "spawn", "target": "p", "cue": "x"}]}
+            data = agent010.page_data(brief, 5, 5, None, "focus", None, agent010.channel_style("breeze_(math)"), 1)
+            path = os.path.join(folder, kind + ".html")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(agent010.build_page(agent010.portrait_data(data)))
+            agent010.open_scene(page, path)
+            page.evaluate("window.seek(4.5)")
+            box = page.evaluate("(() => { const r = E.p.box.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; })()")
+            if box[1] - box[0] < 850 or box[0] < 0 or box[1] > 1080 or box[3] > 1400:
+                problems.append(f"{kind}: {[round(v) for v in box]}")
+        browser.close()
+    return report("5. the phone: each piece composed in height, as wide as the screen", problems)
+
+
 if __name__ == "__main__":
-    results = [case_strip(), case_page(), case_storyboard(), case_steps()]
+    results = [case_strip(), case_page(), case_storyboard(), case_steps(), case_tall()]
     print(f"{sum(results)}/{len(results)} passed")
     sys.exit(0 if all(results) else 1)

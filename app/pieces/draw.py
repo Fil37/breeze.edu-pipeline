@@ -29,6 +29,7 @@ class Piece:
     problem: Callable
     draw: Callable
     doc: str
+    tall: tuple = None        # its size in the vertical video, when draw() composes it in height (height over 0.8 width)
 
 
 def colour(c):

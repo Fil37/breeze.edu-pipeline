@@ -575,7 +575,10 @@ def simple_data(kind, state, generators=None):
         out.update(signals.bode_data(state, width, height))
     elif kind in DRAWN:                             # app/pieces: worked out there, drawn as layers of shapes
         out.update(DRAWN[kind].draw(state, width, height))
-        for layer in out["layers"]:
+        if DRAWN[kind].tall:                        # composed again for the vertical video (portrait_data)
+            w, h = DRAWN[kind].tall
+            out["tall"] = {"width": w, "height": h, **DRAWN[kind].draw(state, w, h)}
+        for layer in out["layers"] + (out.get("tall") or {"layers": []})["layers"]:
             for item in layer["items"]:
                 if item["k"] == "image":
                     item["href"] = icon_data_uri(item["icon"])
@@ -1598,7 +1601,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
   body.portrait #subtitle { padding:0 60px; box-sizing:border-box; }
   body.portrait #plan { width:960px; top:330px; bottom:520px; }
   body.portrait .plan-item { font-size:44px; line-height:1.2; }
-  body.portrait #subs { bottom:390px; font-size:52px; max-width:960px; width:auto; white-space:normal; }
+  body.portrait #subs { bottom:390px; font-size:52px; max-width:960px; width:max-content; white-space:normal; text-wrap:balance; }
   body.portrait #watermark { right:40px; top:150px; bottom:auto; width:84px; height:84px; opacity:.85; }   /* under TikTok's search */
   .wipe-edge { position:absolute; top:0; bottom:0; width:6px; background:var(--accent); opacity:0; pointer-events:none;
                box-shadow:0 0 24px var(--accent); z-index:5; }
@@ -2904,7 +2907,8 @@ function buildSimple(ent) {
     sv("line", {x1: left, y1: y(0), x2: right, y2: y(0), ...ink}, s);
     p.bars = z.bars.map((b, i) => { const g = sv("g", {}, s), x = left + w * (i + 0.2);
       const rect = sv("rect", {x, y: y(0), width: w * 0.6, height: 0, rx: 6, fill: SIMPLE_COLORS[0]}, g);
-      txt(g, x + w * 0.3, bottom + 40, b.label, "middle", "note");
+      const name = txt(g, x + w * 0.3, bottom + 46, b.label, "middle", "note");      // as large as its column lets it be
+      name.style.fontSize = `${clamp(w * 0.94 / (0.56 * Math.max(...z.bars.map(q => q.label.length), 1)), 22, 36)}px`;
       const val = txt(g, x + w * 0.3, (b.value >= 0 ? y(b.value) - 12 : y(b.value) + 34), b.text); val.setAttribute("opacity", 0);
       return {rect, val, to: y(b.value), zero: y(0)}; });
     if (z.line !== null) { p.line = sv("g", {opacity: 0}, s);
@@ -4673,7 +4677,7 @@ if (D.strip && D.strip.events.length) {
       told = el("div", "told", e.label); box.append(told);
       if (tall) told.style.fontSize = "38px";
       const half = told.offsetWidth / 2;
-      Object.assign(told.style, {left: `${clamp(x, half + 24, W - half - 24) - half}px`, top: `${line + 12}px`});
+      Object.assign(told.style, {left: `${clamp(x, half + (tall ? 48 : 24), W - half - (tall ? 48 : 24)) - half}px`, top: `${line + 12}px`});
     }
     STRIP.stops.push({node, told, at: e.at});
   });
@@ -6716,7 +6720,7 @@ function drawnBox() {
   const room = stage.getBoundingClientRect();
   const take = (x0, y0, x1, y1) => { if (x1 - x0 < 1 || y1 - y0 < 1) return; l = Math.min(l, x0); t = Math.min(t, y0); r = Math.max(r, x1); b = Math.max(b, y1); };
   for (const child of WORLD.children) {
-    if (skip.has(child.id) || child.classList.contains("zoom-frame")) continue;
+    if (skip.has(child.id) || child.classList.contains("zoom-frame") || child.classList.contains("focus-light")) continue;   // a light is no drawing
     if (child.tagName.toLowerCase() === "svg") {          // #wires, #overlay: full-stage layers, measured by content
       for (const shape of child.querySelectorAll("path, line, polyline, circle, rect, text")) {
         if (shape.closest("defs")) continue;                  // gradients, filters: not drawn where they sit
@@ -7146,6 +7150,20 @@ def foreign_voice(sound, storyboard):
 PORTRAIT = {"width": 1080, "height": 1920}
 
 
+def portrait_data(data):
+    """The page data of the vertical version: the pieces that have a composition in height take it, their top where it was
+    (what is drawn above them stays clear)."""
+    entities, height = [], data.get("height", HEIGHT)
+    for entity in data.get("entities") or []:
+        simple = entity.get("simple") or {}
+        if simple.get("tall"):
+            x, y = entity["xy"]
+            height = max(height, data.get("height", HEIGHT) + simple["tall"]["height"] - simple["height"])
+            entity = {**entity, "simple": {**simple, **simple["tall"]}, "xy": (x, y + (simple["tall"]["height"] - simple["height"]) / 2)}
+        entities.append(entity)
+    return {**data, "entities": entities, "height": round(height), "portrait": PORTRAIT}
+
+
 def render_video(storyboard, script, video_path, folder, warnings, style=None, burn_subtitles=True, sound=None,
                  portrait_path=None, cache_dir=None):
     """1. every voice-over, 2. every picture in one browser session, 3. join and concatenate, and the
@@ -7243,7 +7261,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                 try:
                     tall_path = os.path.join(temp_dir, job["name"] + "_portrait.html")
                     with open(tall_path, "w", encoding="utf-8") as f:
-                        f.write(build_page({**data, "portrait": PORTRAIT}))
+                        f.write(build_page(portrait_data(data)))
                     job["visual_portrait"] = os.path.join(temp_dir, job["name"] + "_portrait_visual.mp4")
                     cached_visual(tall, tall_path, job["total"], job["visual_portrait"], cache_dir,
                                   json.dumps(job["entry"].get("footage"), sort_keys=True), used)

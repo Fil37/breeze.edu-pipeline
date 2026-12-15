@@ -116,7 +116,7 @@ FRENCH = {
     "Runs in progress": "Runs en cours", "Nothing running.": "Rien en cours.", "Pending approvals": "Validations en attente",
     "Propose skill activations": "Proposer les activations", "Action": "Action", "Target": "Cible", "Parameters": "Paramètres",
     "Decision": "Décision", "Approve": "Approuver", "Reject": "Refuser", "No pending approval.": "Aucune validation en attente.",
-    "Skills": "Skills", "Skill": "Skill", "proposed": "proposée", "validated": "validée", "active": "active", "retired": "retirée",
+    "Skills": "Skills", "Skill": "Skill", "proposed": "proposée", "validated": "validée", "active": "active", "retired": "retirée", "Earlier versions": "Versions précédentes",
     "Quality checks": "Contrôles qualité", "Check": "Contrôle", "Outcome": "Résultat", "Count": "Nombre", "pass": "réussi",
     "kept_despite": "gardé malgré", "No check recorded yet.": "Aucun contrôle enregistré pour l'instant.",
     "Backups and disk": "Sauvegardes et disque", "No backup yet.": "Aucune sauvegarde pour l'instant.", "instance": "instance",

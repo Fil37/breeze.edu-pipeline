@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import sqlite3
 import time
 import urllib.error
@@ -362,6 +363,29 @@ class SupervisionStore:
                 raise KeyError(incident_id)
 
     # --------------------------------------------------------------------------------------------- skills
+    @staticmethod
+    def version_key(version: str) -> tuple:
+        """"1.10" after "1.9": compared number by number."""
+        return tuple(int(x) for x in re.findall(r"\d+", str(version)))
+
+    def retire_superseded(self) -> int:
+        """Every version older than its skill's active one becomes 'retired' (L_breeze, the user, 2026-12-15: 1.0, 1.1 and
+        1.2 of one skill were all shown active), and its pending activation is closed. The number retired."""
+        newest, n = {}, 0
+        with self.connect() as c:
+            rows = [dict(r) for r in c.execute("SELECT skill_id, version, status FROM skills")]
+            for r in rows:
+                if r["status"] == "active":
+                    newest[r["skill_id"]] = max(newest.get(r["skill_id"], ()), self.version_key(r["version"]))
+            for r in rows:
+                if r["status"] != "retired" and self.version_key(r["version"]) < newest.get(r["skill_id"], ()):
+                    c.execute("UPDATE skills SET status='retired', updated_at=? WHERE skill_id=? AND version=?",
+                              (now_iso(), r["skill_id"], r["version"]))
+                    c.execute("UPDATE approvals SET status='rejected', decided_at=? WHERE action='activate_skill' AND target=? "
+                              "AND status='pending'", (now_iso(), f"{r['skill_id']}@{r['version']}"))
+                    n += 1
+        return n
+
     def register_skills(self, agent_id: str, skills: list[dict]) -> int:
         """Skills declared by an agent module: [{"skill_id", "version", "objective", "summary", "status"?}]. A new
         skill/version is inserted with its declared status (default 'proposed'); a known one keeps the status decided
@@ -378,6 +402,7 @@ class SupervisionStore:
                           (sk["skill_id"], str(sk["version"]), agent_id, status, sk.get("objective"), sk.get("summary"),
                            now_iso()))
                 n += 1
+        self.retire_superseded()
         return n
 
     def skills(self) -> list[dict]:
@@ -430,6 +455,7 @@ class SupervisionStore:
                 with self.connect() as c:
                     c.execute("UPDATE skills SET status='active', updated_at=? WHERE skill_id=? AND version=?",
                               (now_iso(), skill_id, version))
+                self.retire_superseded()
                 outcome = {"applied": True}
             elif approve:
                 outcome = fn(row["target"], json.loads(row["parameters"])) or {"applied": True}

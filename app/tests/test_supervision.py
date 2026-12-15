@@ -145,6 +145,22 @@ def test_model_profiles_by_purpose():
         pass
 
 
+def test_an_approved_version_retires_the_earlier_ones():
+    s = store()
+    for version in ("1.9", "1.10"):
+        s.register_skills("agent002", [{"skill_id": "SK", "version": version}])
+        if version == "1.9":
+            s.propose_skill_activations()
+            s.decide(s.approvals()[0]["approval_id"], True)
+    state = lambda: {k["version"]: k["status"] for k in s.skills()}
+    assert state() == {"1.9": "active", "1.10": "proposed"}          # the old one works until the new one is approved
+    s.propose_skill_activations()
+    s.decide(s.approvals()[0]["approval_id"], True)
+    assert state() == {"1.9": "retired", "1.10": "active"}
+    s.register_skills("agent002", [{"skill_id": "SK", "version": "1.9"}])
+    assert state()["1.9"] == "retired" and s.propose_skill_activations() == 0
+
+
 def test_skills_and_their_approval():
     """Skills declared by an agent start 'proposed'; re-declaring keeps the user's decision; activation goes through
     an approval (one pending per skill); 'approved' makes it active."""

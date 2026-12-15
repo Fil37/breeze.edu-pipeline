@@ -4,6 +4,8 @@ The pieces of the user's Riemann simulation (2026-12-12, taken as the model on 2
   PRIME_SIEVE   the numbers from 1 to n, crossed out prime by prime, the primes left counted;
   ZETA_LINE     |zeta(1/2 + it)| touching zero, each zero landing at once on the critical line beside it;
   CONVERGENCE   a bar going step by step towards a value (a sum, a product, a saving towards its goal);
+  PRIME_STAIRS  the staircase of the primes counted up to x, against x / ln x and li(x);
+  MAGNITUDE_BARS  values thousands of times apart on a scale of powers of ten, and one without end;
   SUMMARY_FLOW  the whole story in one picture: two to four small drawings joined by arrows, and its sentence.
 """
 
@@ -109,11 +111,14 @@ def zeta_problem(state):
         return f'ZETA_LINE "zeros": how many zeros, 1 to 6, got {state.get("zeros")!r}'
     if state.get("line_first") not in (None, True, False):
         return 'ZETA_LINE "line_first": true or false'
+    if not _whole(state.get("more", 0), 0, 6 - state["zeros"]):
+        return f'ZETA_LINE "more": how many other zeros come with the last layer, 0 to {6 - state["zeros"]} here (6 in all)'
     return None
 
 
 def zeta_draw(state, width, height):
-    zeros, curve = zeta_curve(state["zeros"])
+    told = state["zeros"]                          # those the voice names, one layer each; the others come with the last layer
+    zeros, curve = zeta_curve(told + state.get("more", 0))
     top = math.ceil(curve[-1][0] / 5) * 5
     D = Drawing(width, height)
     tall, sizes = _tall(width, height), (0, max(v for _, v in curve) * 1.06)
@@ -143,26 +148,34 @@ def zeta_draw(state, width, height):
 
     def critical(layer):
         layer.line(left.X(0.5), left.Y(0), left.X(0.5), left.box[1] - 4, c=PURPLE, w=6, draw=True)
-        layer.text(left.X(0.5) + 24, left.box[1] + (2 if tall else 12), "droite critique", size=30, c=PURPLE, anchor="start", bold=True)
+        layer.text(left.X(0.5) + 24, left.box[1] + (2 if tall else -4), "droite critique", size=30, c=PURPLE, anchor="start", bold=True)
     if state.get("line_first"):
         critical(D.layer())
-    before = 10
+    before, last, end = 10, None, curve[-1][0]
     for i, t in enumerate(zeros):
-        layer = D.layer()
-        layer.path([right.P(a, v) for a, v in curve if before <= a <= t], c=BLUE, w=5)
+        late = 0.75
+        if i < told:
+            layer = D.layer()
+            layer.path([right.P(a, v) for a, v in curve if before <= a <= t], c=BLUE, w=5)
+            before = t
+        else:                                     # the others: one stroke to the end, each point when the stroke gets there
+            if last is None:
+                last = D.layer()
+                last.path([right.P(a, v) for a, v in curve if a >= before], c=BLUE, w=5)
+            layer, late = last, 0.2 + 0.7 * (t - before) / (end - before)
         x, y = left.P(0.5, t)
         if i == 0:                                # the first one read on both axes
             layer.line(x, y, x, left.Y(0), c=ORANGE, w=2, dash=True)
             layer.line(left.X(0), y, x, y, c=ORANGE, w=2, dash=True)
         for cx, cy in ((x, y), right.P(t, 0)):
-            layer.circle(cx, cy, 11, fill=ORANGE, c="card", w=3)["delay"] = 0.75      # when the curve gets there
+            layer.circle(cx, cy, 11, fill=ORANGE, c="card", w=3)["delay"] = late      # when the curve gets there
         near = i % 2 and abs(left.Y(t) - left.Y(zeros[i - 1])) < figures or (i + 1 < len(zeros) and i % 2 and abs(left.Y(t) - left.Y(zeros[i + 1])) < figures)
-        layer.text(x - 24 if near else x + 24, y + 10, fr(t, 4), size=figures, c=ORANGE, anchor="end" if near else "start", bold=True)["delay"] = 0.75
+        layer.text(x - 24 if near else x + 24, y + 10, fr(t, 4), size=figures, c=ORANGE, anchor="end" if near else "start", bold=True)["delay"] = late
         close = i % 2 and min(abs(right.X(t) - right.X(z)) for z in zeros if z != t) < 3 * figures     # close together: on two heights
-        layer.text(right.X(t), right.Y(0) + (figures + 42 if close else 42), fr(t, 4), size=figures, c=ORANGE, bold=True)["delay"] = 0.75
-        before = t
-    last = D.layer()
-    last.path([right.P(a, v) for a, v in curve if a >= before], c=BLUE, w=5)
+        layer.text(right.X(t), right.Y(0) + (figures + 42 if close else 42), fr(t, 4), size=figures, c=ORANGE, bold=True)["delay"] = late
+    if last is None:
+        last = D.layer()
+        last.path([right.P(a, v) for a, v in curve if a >= before], c=BLUE, w=5)
     if not state.get("line_first"):
         critical(last)
     return D.out(result=[round(t, 4) for t in zeros])
@@ -172,7 +185,8 @@ ZETA_DOC = ('{"step": n} the first n layers: 1 the two graphs (the plane on the 
             'LAYER FOR EACH ZERO (the curve goes down to it, its point lands on the line), the last one the critical line and '
             'its name; worked out (14,13; 21,02; 25,01; 30,42; 32,94; 37,59): set each step on the words that say that zero; '
             'initial_state {"zeros": 4} (1 to 6: those the narration names, or a few); "line_first": true when the narration '
-            'names the critical line before its zeros: the line is then layer 2')
+            'names the critical line before its zeros: the line is then layer 2; "more": 3 other zeros that come together with the '
+            'last layer, for the words that say it goes on ("tous les zéros", "aussi haut que l\'on monte"): 6 zeros in all at most')
 
 
 # ---- CONVERGENCE
@@ -201,6 +215,8 @@ def convergence_numbers(state):
 
 def convergence_problem(state):
     series = state.get("series")
+    if state.get("table") not in (None, False) and not (state["table"] is True and series == "basel"):
+        return 'CONVERGENCE "table": true, only with "series": "basel"'
     if series is not None:
         if series not in SERIES:
             return f'CONVERGENCE "series": one of {", ".join(SERIES)}, or your own "steps" and "target"'
@@ -223,7 +239,44 @@ def convergence_problem(state):
     return None
 
 
+def basel_table(state, width, height):
+    """The sum worked out line by line in a table, the bar beside it (under it on the phone), from 1 as in the model."""
+    at, aim, tall = state["at"], math.pi ** 2 / 6, _tall(width, height)
+    D = Drawing(width, height)
+    table = width if tall else 600
+    row, top, size = (48, 34, 30) if tall else (min(72, (height - 70) / len(at)), 40, 34)
+    columns = [table * share for share in (0.14, 0.48, 0.83)]
+    plot = Plot((50, 0, width - 60, 0) if tall else (table + 90, 0, width - 50, 0), (1.0, 1.7), (0, 1))
+    base, thick = (height - 70, 54) if tall else (height / 2 + 90, 76)
+    first = D.layer()
+    for x, name, c in zip(columns, ("n", "1 / n²", "somme"), ("muted", "muted", BLUE)):
+        first.text(x, top, name, size=size - 4, c=c, bold=True)
+    first.line(0, top + 14, table, top + 14, c="border", w=2)
+    first.line(plot.X(1), base, plot.X(1.7) + 26, base, w=3, arrow=True)
+    for k in range(10, 18):
+        first.line(plot.X(k / 10), base - 7, plot.X(k / 10), base + 7, c="muted", w=2)
+        first.text(plot.X(k / 10), base + 42, f"{k // 10},{k % 10}", size=26 if tall else 28, c="muted")
+    before = 1.0
+    for i, n in enumerate(at):
+        layer, value, y = D.layer(), series_value("basel", n), top + row * (i + 1)
+        term = 1 / n ** 2
+        for x, text, c in zip(columns, (fr(n, 7), fr(round(term, 4), 4) if term >= 1e-4 else f"1/{fr(n ** 2, 12)}", fr(value, 5)), ("text", "muted", BLUE)):
+            layer.text(x, y + 4, text, size=size, c=c, bold=c == BLUE)
+        y0, y1 = base - 10 - thick, base - 10
+        bar = layer.morph([(plot.X(1), y0), (plot.X(before), y0), (plot.X(before), y1), (plot.X(1), y1)],
+                          [(plot.X(1), y0), (plot.X(value), y0), (plot.X(value), y1), (plot.X(1), y1)], c=BLUE, w=2, fill=BLUE, op=1, close=True)
+        if i + 1 < len(at):
+            bar["until"] = i + 2
+        before = value
+    last = D.layer()
+    last.line(plot.X(aim), base + 10, plot.X(aim), base - thick - 34, c=PURPLE, w=4, dash=True)
+    last.text(min(plot.X(aim), width - 150), base - thick - 48, f"π²/6 ≈ {fr(aim, 5)}", size=34 if tall else 40, c=PURPLE, bold=True)
+    return D.out(result={"steps": [round(series_value("basel", n), 6) for n in at], "target": round(aim, 6)})
+
+
 def convergence_draw(state, width, height):
+    if state.get("table"):
+        return basel_table(state, width, height)
     numbers = convergence_numbers(state)
     steps, (goal, aim), low = numbers["steps"], numbers["target"], numbers["low"]
     unit = state.get("unit") or ""
@@ -276,9 +329,165 @@ def convergence_draw(state, width, height):
 CONVERGENCE_DOC = ('{"step": n} the first n layers: 1 the scale, then one for each step (the bar goes on from the last value to '
                    'the new one), the last one the value aimed at; initial_state either a series worked out by the program, '
                    '{"series": "basel", "at": [1, 2, 10, 100, 1000]} (1 + 1/4 + 1/9 + ... after so many terms, towards π²/6) or '
+                   'with "table": true the terms and the sum also written line by line in a table beside the bar, or '
                    '{"series": "euler", "at": [2, 7, 13, 100000]} (Euler\'s product over the primes up to each), or your own '
                    'sourced values {"steps": [{"label": "An 1", "value": 1200}, ...], "target": {"label": "Objectif", "value": '
                    '5000}, "unit": "€", "from": 0} (2 to 6 steps)')
+
+
+# ---- PRIME_STAIRS
+def stairs_problem(state):
+    if not _whole(state.get("x"), 50, 1000):
+        return f'PRIME_STAIRS "x": a whole number from 50 to 1000, got {state.get("x")!r}'
+    return None
+
+
+def stairs_points(x):
+    """The staircase of pi(n) from 0 to x: flat, then up by one at each prime."""
+    points, count = [(0, 0)], 0
+    for p in catalog.primes(x):
+        points += [(p, count), (p, count + 1)]
+        count += 1
+    return points + [(x, count)]
+
+
+def stairs_draw(state, width, height):
+    x, tall = state["x"], _tall(width, height)
+    count, rough, fine = len(catalog.primes(x)), x / math.log(x), catalog.li(x)
+    D = Drawing(width, height)
+    plot = Plot((70, 50, width - 40, height - 250) if tall else (90, 60, 1010, height - 70), (0, x), (0, max(count, fine) * 1.06))
+    x0, y0, x1, y1 = plot.box
+    size = 24 if tall else 28
+    axes = D.layer()
+    axes.line(x0 - 8, y1, x1 + 26, y1, w=3, arrow=True)
+    axes.line(x0, y1 + 8, x0, y0 - 26, w=3, arrow=True)
+    axes.text(x0 + 16, y0 - 22, "combien de nombres premiers", size=size, c="muted", anchor="start")
+    for span, vertical in ((x, False), (plot.yr[1], True)):
+        step = nice_step(span, 4 if tall else 5)
+        for k in range(1, int(span / step + 1e-9) + 1):
+            if vertical:
+                axes.line(x0 - 6, plot.Y(k * step), x0 + 6, plot.Y(k * step), c="muted", w=2)
+                axes.text(x0 - 12, plot.Y(k * step) + 8, fr(k * step), size=size - 2, c="muted", anchor="end")
+            else:
+                axes.line(plot.X(k * step), y1 - 6, plot.X(k * step), y1 + 6, c="muted", w=2)
+                axes.text(plot.X(k * step), y1 + 36, fr(k * step, 4), size=size - 2, c="muted")
+
+    def card(layer, i, name, colour):
+        if tall:
+            w = (width - 24) / 3
+            box = (i * (w + 12), height - 150, w, 140)
+        else:
+            box = (1090, 40 + i * 176, width - 1094, 152)
+        layer.rect(*box, fill="card", c=colour, sw=3, rx=16)
+        layer.text(box[0] + box[2] / 2, box[1] + 44, name, size=26 if tall else 30, c="muted")["halo"] = False
+        return box[0] + box[2] / 2, box[1] + (108 if tall else 118)
+
+    def value(layer, place, v, colour):
+        layer.text(*place, fr(round(v), 5), size=52 if tall else 60, c=colour, bold=True)["halo"] = False
+        layer.circle(*plot.P(x, v), 9, fill=colour, c="card", w=3)
+
+    def curve(layer, f, colour):
+        layer.path([plot.P(t, f(t)) for t in (2 + (x - 2) * k / 160 for k in range(161))], c=colour, w=4, dash=True)
+    stairs = D.layer()
+    stairs.path([plot.P(a, b) for a, b in stairs_points(x)], c=ORANGE, w=5)
+    if x > 200:                                    # the steps themselves, too small at this scale: the first hundred, enlarged
+        near = Plot((x1 - 250, y1 - 104, x1 - 10, y1 - 22) if tall else (x1 - 390, y1 - 190, x1 - 20, y1 - 30), (0, 100), (0, 26))
+        a0, b0, a1, b1 = near.box
+        stairs.rect(a0 - 14, b0 - 34, a1 - a0 + 28, b1 - b0 + 46, fill="card", c="border", sw=2, rx=12)
+        stairs.text(a0, b0 - 6, "de 1 à 100, agrandi", size=20 if tall else 24, c="muted", anchor="start")["halo"] = False
+        stairs.path([near.P(a, b) for a, b in stairs_points(100)], c=ORANGE, w=3 if tall else 4)
+    first = card(stairs, 0, "comptés", ORANGE)
+    law = D.layer()
+    curve(law, lambda t: t / math.log(t), BLUE)
+    second = card(law, 1, "x / ln x", BLUE)
+    value(D.layer(), first, count, ORANGE)
+    value(D.layer(), second, rough, BLUE)
+    last = D.layer()
+    curve(last, catalog.li, PURPLE)
+    value(last, card(last, 2, "li(x)", PURPLE), fine, PURPLE)
+    return D.out(result={"count": count, "x_over_log": round(rough, 1), "li": round(fine, 1)})
+
+
+STAIRS_DOC = ('{"step": n} the first n layers: 1 the axes, 2 the staircase of the primes counted, one step up at each prime (on '
+              'the words that say they thin out), 3 the curve x / ln x, 4 how many are counted up to x, 5 what x / ln x gives, '
+              '6 the curve li(x) and its value; all worked out; initial_state {"x": 1000} (50 to 1000: the number the narration '
+              'counts up to)')
+
+
+# ---- MAGNITUDE_BARS
+def power_of_ten(v):
+    """1.5e9 -> "1,5 × 10⁹"; a value under a million is written in full."""
+    if v < 1e6:
+        return fr(v, 6)
+    power = math.floor(math.log10(v) + 1e-12)
+    lead, high = round(v / 10 ** power, 2), str(power).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
+    return f"10{high}" if lead == 1 else f"{fr(lead)} × 10{high}"
+
+
+def magnitude_problem(state):
+    bars, endless, sentence = state.get("bars"), state.get("endless"), state.get("sentence")
+    if not (isinstance(bars, list) and 1 <= len(bars) <= 4 and len(bars) + bool(endless) >= 2 and all(
+            isinstance(b, dict) and number(b.get("value")) and 1 < b["value"] <= 1e24 and isinstance(b.get("label"), str)
+            and 0 < len(b["label"]) <= 16 for b in bars)):
+        return 'MAGNITUDE_BARS "bars": 2 to 4 (1 is enough with "endless") {"label": "1986" (16 characters at most), "value": over 1, up to 1e24}'
+    if endless is not None and not (isinstance(endless, str) and 0 < len(endless) <= 16):
+        return 'MAGNITUDE_BARS "endless": the name of the bar that never ends, 16 characters at most'
+    if not short_text(state.get("what"), 40):
+        return 'MAGNITUDE_BARS "what": what is counted, 40 characters at most'
+    if not short_text(sentence, 40):
+        return 'MAGNITUDE_BARS "sentence": 40 characters at most'
+    return None
+
+
+def magnitude_draw(state, width, height):
+    bars, endless, sentence = state["bars"], state.get("endless"), state.get("sentence")
+    tall, rows = _tall(width, height), len(state["bars"]) + bool(endless)
+    top = math.ceil(max(math.log10(b["value"]) for b in bars) / 3 + 1e-9) * 3
+    bottom = height - (190 if sentence else 110)
+    row, size = bottom / rows, 32 if tall else 36
+    thick = min(56, row * (0.4 if tall else 0.5))
+    D = Drawing(width, height)
+    plot = Plot((20, 0, width - 130, bottom) if tall else (300, 0, width - 260, bottom), (0, top), (0, 1))
+    axis = D.layer()
+    axis.line(plot.X(0), bottom, width - 10, bottom, w=3, arrow=True)
+    for k in range(0, top + 1, 3 if top <= 12 else 6):
+        axis.line(plot.X(k), bottom - 7, plot.X(k), bottom + 7, c="muted", w=2)
+        axis.text(plot.X(k) + (8 if tall and not k else 0), bottom + 38, "1" if not k else "1 000" if k == 3 else power_of_ten(10 ** k), size=size - 8, c="muted")
+    axis.text(plot.X(0) if tall else width / 2, bottom + 80, f"{state.get('what') or 'échelle'} (puissances de dix)", size=size - 8, c="muted", anchor="start" if tall else "middle")
+
+    def bar(i, label, length, colour, text):
+        layer = D.layer()
+        y = row * (i + 0.5) - thick / 2 + (18 if tall else 0)
+        x = plot.X(0)
+        if tall:
+            layer.text(x, y - 12, label, size=size, anchor="start", bold=True)
+        else:
+            layer.text(x - 26, y + thick / 2 + 12, label, size=size, anchor="end", bold=True)
+        layer.morph([(x, y), (x + 1, y), (x + 1, y + thick), (x, y + thick)], [(x, y), (x + length, y), (x + length, y + thick), (x, y + thick)],
+                    c=colour, w=2, fill=colour, op=1, close=True)
+        return layer, x + length, y
+    for i, b in enumerate(bars):
+        length = plot.X(math.log10(b["value"])) - plot.X(0)
+        layer, end, y = bar(i, b["label"], length, BLUE, None)
+        text = power_of_ten(b["value"])
+        if tall:                                   # over the bar, at the right: no room after a long one
+            layer.text(width - 10, y - 12, text, size=size + 4, c=BLUE, anchor="end", bold=True)
+        else:
+            layer.text(end + 22, y + thick / 2 + 13, text, size=size + 2, c=BLUE, anchor="start", bold=True)
+    if endless:
+        layer, end, y = bar(len(bars), endless, width - 46 - plot.X(0), RED, None)
+        layer.poly([(end - 1, y - 12), (end + 42, y + thick / 2), (end - 1, y + thick + 12)], fill=RED, op=1)
+        layer.text(width - 10, y - 12 if tall else y - 16, "sans fin", size=size, c=RED, anchor="end", bold=True)
+    if sentence:
+        D.layer().text(width / 2, height - 12, sentence, size=min(52, (width - 20) / (0.56 * len(sentence))), c=RED, bold=True)
+    return D.out()
+
+
+MAGNITUDE_DOC = ('{"step": n} the first n layers: 1 the scale (powers of ten: each mark a thousand times the one before), then one '
+                 'for each bar, then the bar without end, then the sentence; for values far apart, where ordinary bars would leave '
+                 'the small one invisible; initial_state {"bars": [{"label": "années 1980", "value": 1500000000}, ...], "what": "zéros '
+                 'vérifiés", "endless": "tous les zéros", "sentence": "Calculer n\'est pas prouver"} (the last three may be left '
+                 'out; every value comes from the sources)')
 
 
 # ---- SUMMARY_FLOW
@@ -382,5 +591,7 @@ PIECES = {
     "PRIME_SIEVE": Piece((1460, 680), sieve_problem, sieve_draw, SIEVE_DOC, (640, 600)),
     "ZETA_LINE": Piece((1560, 660), zeta_problem, zeta_draw, ZETA_DOC, (640, 620)),
     "CONVERGENCE": Piece((1460, 480), convergence_problem, convergence_draw, CONVERGENCE_DOC, (640, 560)),
+    "PRIME_STAIRS": Piece((1460, 620), stairs_problem, stairs_draw, STAIRS_DOC, (640, 620)),
+    "MAGNITUDE_BARS": Piece((1460, 600), magnitude_problem, magnitude_draw, MAGNITUDE_DOC, (640, 600)),
     "SUMMARY_FLOW": Piece((1500, 600), summary_problem, summary_draw, SUMMARY_DOC, (640, 620)),
 }

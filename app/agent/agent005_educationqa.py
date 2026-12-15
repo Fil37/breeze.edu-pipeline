@@ -200,7 +200,7 @@ TASK:
    alone instead of "V_s = -R_2/R_1 × V_e = -2 × 2 = -4 V") lowers clarity and is fixed by a
    set_initial_state patch on its latex / text), simplicity
    (a story's dates are drawn over every scene by the program itself: a storyboard without any timeline is right, never ask
-   for one; PRIME_SIEVE, ZETA_LINE and CONVERGENCE "series" work out their own figures, exact)
+   for one; PRIME_SIEVE, PRIME_STAIRS, ZETA_LINE and CONVERGENCE "series" work out their own figures, exact)
    (the audience can follow), clarity (each visual supports its narration).
 2. Correct the storyboard with patches, ONLY of these kinds (scene_id as in the storyboard):
    {{"op": "set_overlay", "scene_id": "1", "title": "...", "subtitle": "..."}}

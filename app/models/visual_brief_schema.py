@@ -132,6 +132,8 @@ class ComponentType(str, Enum):
     PRIME_SIEVE = "PRIME_SIEVE"              # the numbers to n crossed out prime by prime, the primes left counted
     ZETA_LINE = "ZETA_LINE"                  # |zeta(1/2 + it)| touching zero, each zero landing on the critical line
     CONVERGENCE = "CONVERGENCE"              # a bar going step by step towards a value (a series, a goal)
+    PRIME_STAIRS = "PRIME_STAIRS"            # the primes counted up to x, a staircase, against x / ln x and li(x)
+    MAGNITUDE_BARS = "MAGNITUDE_BARS"        # values thousands of times apart on a scale of powers of ten, one without end
     SUMMARY_FLOW = "SUMMARY_FLOW"            # a story in one picture: small drawings joined by arrows, its sentence
     MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
     VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin

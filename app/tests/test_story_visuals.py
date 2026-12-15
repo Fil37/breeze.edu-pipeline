@@ -121,13 +121,22 @@ def case_storyboard():
 def case_steps():
     problems = []
     for kind, state, layers in (("PRIME_SIEVE", {"n": 100}, 6), ("ZETA_LINE", {"zeros": 4}, 6), ("ZETA_LINE", {"zeros": 3, "line_first": True}, 6),
-                                ("CONVERGENCE", {"series": "basel", "at": [1, 2, 10]}, 5)):
+                                ("CONVERGENCE", {"series": "basel", "at": [1, 2, 10]}, 5), ("CONVERGENCE", {"series": "basel", "at": [1, 2, 10], "table": True}, 5),
+                                ("ZETA_LINE", {"zeros": 3, "more": 3, "line_first": True}, 6), ("PRIME_STAIRS", {"x": 1000}, 6),
+                                ("MAGNITUDE_BARS", {"bars": [{"label": "a", "value": 6}, {"label": "b", "value": 1.5e9}], "endless": "tous", "sentence": "x"}, 5)):
         out = DRAWN[kind].draw(state, *DRAWN[kind].size)
         if len(out["layers"]) != layers:
             problems.append(f"{kind} {state}: {len(out['layers'])} layers, {layers} expected")
     second = DRAWN["ZETA_LINE"].draw({"zeros": 4}, 1560, 660)["layers"][1]["items"]
     if not {i["s"] for i in second if i["k"] == "text"} == {"14,13"}:
         problems.append("the first zero's layer names another zero")
+    stairs = DRAWN["PRIME_STAIRS"].draw({"x": 1000}, 1460, 620)
+    if [round(v) for v in stairs["result"].values()] != [168, 145, 178]:
+        problems.append(f"the primes up to 1000: {stairs['result']}")
+    # 2026-12-16: the storyboard had bars where the model had curves, because nothing named these pieces to the agent
+    note = agent004.computed_section({"computed": [{"compute_id": "prime_count", "inputs": {"x": 1000}, "result": {"show": "x", "data": {}}}]})
+    if "PRIME_STAIRS" not in note or '"table": true' not in note or '"more"' not in note:
+        problems.append("the storyboard rules do not name the curves' pieces")
     return report("4. one layer for each thing said", problems)
 
 
@@ -136,6 +145,7 @@ def case_tall():
     behind a "focus" scene counted as a drawing, everything was drawn small)."""
     from playwright.sync_api import sync_playwright
     states = {"PRIME_SIEVE": {"n": 100}, "ZETA_LINE": {"zeros": 6}, "CONVERGENCE": {"series": "basel", "at": [1, 2, 3, 4, 5, 10]},
+              "PRIME_STAIRS": {"x": 1000}, "MAGNITUDE_BARS": {"bars": [{"label": "cette vidéo", "value": 6}, {"label": "années 1980", "value": 1.5e9}], "endless": "tous"},
               "SUMMARY_FLOW": {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "curve", "label": "une courbe"}], "sentence": "Une phrase"},
               "CARD_SCENE": {"cards": [{"icon": "ruler", "title": "Un rythme régulier", "text": "1, 2, 2, 4 : rien de fixe", "tone": "blue"}] * 3},
               "AXES_GRAPH": {"x_range": [0, 3], "y_range": [0, 2], "x_label": "temps", "y_label": "hauteur"}}

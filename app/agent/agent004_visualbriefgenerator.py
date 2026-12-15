@@ -868,9 +868,10 @@ STRICT RULES:
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
-    two variables: SURFACE_3D; the prime numbers up to n: PRIME_SIEVE; the zeros of zeta on the critical line: ZETA_LINE.
+    two variables: SURFACE_3D; the prime numbers up to n: PRIME_SIEVE; the zeros of zeta on the critical line: ZETA_LINE;
+    how many primes up to x, how they thin out, x / ln x: PRIME_STAIRS.
   * Every subject: values going step by step towards one (a sum, a product, a saving towards its goal, a charge towards
-    its voltage): CONVERGENCE; the closing picture of a story, what led to what: SUMMARY_FLOW.
+    its voltage): CONVERGENCE; values thousands of times apart, or a count set against infinity: MAGNITUDE_BARS; the closing picture of a story, what led to what: SUMMARY_FLOW.
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
     plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
   Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part. Each one
@@ -3759,7 +3760,9 @@ WORKED EXAMPLES, already calculated by a program: {computed}
 In the scene that tells one ("scene_ids", else the one whose narration gives its result), draw THAT example with EXACTLY these
 values ("data": its steps, its table or its points; "show": the line to write), never figures of your own.
 The piece made for each: sieve -> PRIME_SIEVE (the same n, when it is a multiple of 10 up to 100); basel_sum -> CONVERGENCE
-"series": "basel"; euler_product -> CONVERGENCE "series": "euler"; zeta_zeros -> ZETA_LINE; compound_interest, purchasing_power,
+"series": "basel", "table": true; prime_count -> PRIME_STAIRS (the same x, when it is 1000 at most: it draws the curves behind
+the three numbers, never a BAR_CHART of them); euler_product -> CONVERGENCE "series": "euler"; zeta_zeros -> ZETA_LINE (with "more", up to 6 zeros in all, when the narration says
+that it goes on for all the zeros); compound_interest, purchasing_power,
 percentage_chain -> CONVERGENCE with your "steps" taken from "data" when there is a value aimed at, else BAR_CHART. That piece is
 the largest thing of its scene, set_state {{"step": n}} on the words that say each value, with no table nor formula beside it
 repeating the same figures."""

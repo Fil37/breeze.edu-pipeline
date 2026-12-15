@@ -144,13 +144,37 @@ def describe(page):
             "description": text_of(field("ImageDescription"))[:300]}
 
 
+EMPTY_AGAIN = (0, 2, 4)           # s before each try of a search that answered nothing (seen on 2026-12-15)
+
+
+def review_folder(query):
+    return os.path.join(REVIEW_DIR, re.sub(r"[^a-z0-9]+", "_", norm_query(query)).strip("_"))
+
+
+def shown_title(query, number):
+    """The file a person saw under this number in `search`, None when no search was kept: Commons does not always give the
+    same order, so counting in a new search could approve another photo."""
+    try:
+        with open(os.path.join(review_folder(query), "shown.json"), encoding="utf-8") as f:
+            shown = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not 1 <= number <= len(shown):
+        raise CommonsError(f"no candidate {number} for {query!r} ({len(shown)} shown)")
+    return shown[number - 1]
+
+
 def candidates(query, get=None, width=WIDTH):
     """Commons' files for the query, in its order of relevance, that the video may use: an image (JPEG, PNG,
     WebP), at least min_width wide, a safe licence, not made by an image model, not rejected by hand."""
     s, index = settings(), load_index()
-    found = api({"action": "query", "list": "search", "srsearch": f"{query} filetype:bitmap", "srnamespace": "6",
-                 "srlimit": s["max_candidates"]}, get)
-    titles = [hit["title"] for hit in found.get("query", {}).get("search", [])][:50]
+    for wait in EMPTY_AGAIN:                   # the same search answers 20 files, or none, from one second to the next
+        time.sleep(wait)
+        found = api({"action": "query", "list": "search", "srsearch": f"{query} filetype:bitmap", "srnamespace": "6",
+                     "srlimit": s["max_candidates"]}, get)
+        titles = [hit["title"] for hit in found.get("query", {}).get("search", [])][:50]
+        if titles:
+            break
     if not titles:
         return []
     pages = api({"action": "query", "titles": "|".join(titles), "prop": "imageinfo",
@@ -252,6 +276,8 @@ def approve(query, choice, get=None):
     title. Approving another keeps the first ones."""
     found = candidates(query, get)
     if str(choice).isdigit():
+        choice = shown_title(query, int(choice)) or choice
+    if str(choice).isdigit():
         if not 1 <= int(choice) <= len(found):
             raise CommonsError(f"no candidate {choice} for {query!r} ({len(found)} found)")
         photo = found[int(choice) - 1]
@@ -301,8 +327,13 @@ def credit(photo):
 def review(query, get=None):
     """Print the candidates and save their thumbnails, numbered, to choose from."""
     found = candidates(query, get, width=REVIEW_WIDTH)
-    folder = os.path.join(REVIEW_DIR, re.sub(r"[^a-z0-9]+", "_", norm_query(query)).strip("_"))
+    folder = review_folder(query)
     os.makedirs(folder, exist_ok=True)
+    if found:
+        for old in os.listdir(folder):         # the thumbnails of an earlier search: their numbers are no longer these
+            os.remove(os.path.join(folder, old))
+        with open(os.path.join(folder, "shown.json"), "w", encoding="utf-8") as f:
+            json.dump([photo["title"] for photo in found], f, ensure_ascii=False)
     for i, photo in enumerate(found, 1):
         path = os.path.join(folder, f"{i:02d}{MIMES[photo['mime']]}")
         try:

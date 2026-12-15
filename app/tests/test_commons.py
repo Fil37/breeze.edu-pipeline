@@ -113,6 +113,35 @@ def case_approval():
     return report("3. nothing before a person approves; then the photo and its credit", problems)
 
 
+def case_numbers():
+    """The number a person read in `search` gives that photo, whatever order Commons answers in next; an empty answer is
+    asked again (2026-12-15: "pencil" gave 20 files, none, then 20 with two of them swapped)."""
+    problems, shown, old = [], [], (commons.REVIEW_DIR, commons.PHOTOS_DIR, commons.INDEX_PATH, commons.EMPTY_AGAIN, commons.DOWNLOAD_GAP_SEC)
+    with tempfile.TemporaryDirectory() as folder:
+        commons.REVIEW_DIR, commons.PHOTOS_DIR = os.path.join(folder, "review"), os.path.join(folder, "photos")
+        commons.INDEX_PATH, commons.EMPTY_AGAIN, commons.DOWNLOAD_GAP_SEC = os.path.join(folder, "photos", "index.json"), (0, 0, 0), 0
+        empty = [2]
+
+        def moody(url, params=None, headers=None, timeout=None):
+            if params and params.get("list") == "search" and empty[0]:
+                empty[0] -= 1
+                return Answer(data={"query": {"search": []}})
+            return fake_get(url, params, headers, timeout)
+        try:
+            shown = [p["title"] for p in commons.review("pencil", moody)]
+            if not shown:
+                problems.append("an empty answer was not asked again")
+            ORDER.reverse()
+            got = commons.approve("pencil", "1", fake_get)["title"]
+            if shown and got != shown[0]:
+                problems.append(f"number 1 was {shown[0]}, {got} was approved")
+        finally:
+            if shown and ORDER[0] != "File:A.jpg":
+                ORDER.reverse()
+            commons.REVIEW_DIR, commons.PHOTOS_DIR, commons.INDEX_PATH, commons.EMPTY_AGAIN, commons.DOWNLOAD_GAP_SEC = old
+    return report("6. the number seen is the photo approved", problems)
+
+
 def case_steps():
     """Wikimedia refuses (429) a direct request at a width not in its standard steps, an original included
     (David Hilbert, 1907: 1185 px wide, refused)."""
@@ -130,5 +159,5 @@ def case_retry():
 
 
 if __name__ == "__main__":
-    results = [case_licences(), case_candidates(), case_approval(), case_retry(), case_steps()]
+    results = [case_licences(), case_candidates(), case_approval(), case_retry(), case_steps(), case_numbers()]
     sys.exit(0 if all(results) else 1)

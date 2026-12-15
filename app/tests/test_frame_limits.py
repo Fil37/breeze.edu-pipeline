@@ -2,7 +2,8 @@
 What the Riemann run of 2026-12-15 showed and nothing measured, checked on real pages (Chromium, no voice, no LLM):
   1. a TIMELINE's texts stay inside the frame, long first date included
   2. a formula made smaller stays inside its card
-  3. points stacked on a graph: their names beside them, none covers another
+  3. points stacked on a graph: their names beside them, none covers another; x = 1/2 in the middle of 0 to 1; a timeline that
+     leaves before the graph comes does not take its room
   4. a scene of badges alone shows them large in the middle, and agent004 is told
   5. one worked example per calculation; a narration describing the screen is asked again
 
@@ -73,6 +74,17 @@ def main():
         points = [entity(f"z{n}", "BODY", "CENTER", label=f"zéro {n}", anchor={"axes": "ax", "x": 0.5, "y": y}) for n, y in enumerate((14.13, 21.02, 25.01), 1)]
         conflicts, _ = seen(page, folder, brief(axes, *points), "circuit", "() => 0")
         problems[3] += [f"conflicts: {conflicts}"] if conflicts else []
+        # x = 1/2 keeps the axes' own ranges (drawn 40 units wide, the critical line sat on the vertical axis)
+        line = entity("crit", "CURVE_PLOT", "CENTER", x_func="0.5", y_func="t", t_min=0, t_max=30, axes="ax", label="Droite")
+        _, place = seen(page, folder, brief(axes, line), "focus", "() => [E.ax.data.axes.map(0, 0)[0], E.ax.data.axes.map(0.5, 0)[0], E.ax.data.axes.map(1, 0)[0]]")
+        if place[2] - place[0] < 600 or abs(place[1] - (place[0] + place[2]) / 2) > 1:
+            problems[3].append(f"the line x = 1/2 is not in the middle of 0 to 1: {place}")
+        turns = brief(entity("line", "TIMELINE", "CENTER", events=EVENTS), axes)
+        turns["actions"] = [{"at": 0.0, "action": "spawn", "target": "line"}, {"at": 3.0, "action": "fade_out", "target": "line"},
+                            {"at": 3.0, "action": "spawn", "target": "ax"}]
+        conflicts, size = seen(page, folder, turns, "focus", "() => [!!E.line.box.querySelector('.fit'), E.ax.box.offsetWidth]")
+        if conflicts or size[0] or size[1] < 1200:
+            problems[3].append(f"a timeline gone before the graph comes still takes its room: {conflicts} {size}")
         badges = brief(badge("a", "1900 : Hilbert"), badge("b", "Mille ans plus tard", "BOTTOM"))
         _, size = seen(page, folder, badges, "focus", "() => [...document.querySelectorAll('.pill')].map(n => parseFloat(getComputedStyle(n).fontSize))")
         problems[4] += [f"badges alone at {size} px"] if min(size) < 50 else []

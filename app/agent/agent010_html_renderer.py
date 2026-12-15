@@ -1115,7 +1115,9 @@ def entity_data(entity, entities_by_id, ink="#0F172A", part_ink="#334155"):
         data["curve"] = {"axes": hosted, "x_range": x_range, "y_range": y_range, "color": state.get("color")}
         if is_parametric(state):   # x(t), y(t): drawn closed if it ends where it starts; equal scales on x and y
             points, closed = sample_parametric(state, x_range if hosted else None, y_range if hosted else None)
-            data["curve"].update(points=points, parametric=True, closed=closed)
+            drawn = [p for p in points if p[1] is not None]
+            straight = any(len({round(p[k], 6) for p in drawn}) <= 1 for k in (0, 1))     # x = 1/2: no shape to keep round
+            data["curve"].update(points=points, parametric=True, closed=closed, equal=not straight)
             if not hosted:
                 data["curve"]["x_range"], data["curve"]["y_range"] = parametric_box(points)
         else:
@@ -1917,7 +1919,10 @@ const graphCount = D.entities.filter(e => e.type === "AXES_GRAPH" || ownAxes(e))
 // A graph takes 70 % x 60 % of the frame when it is alone with what sits in it; with other things
 // beside it (icons, formulas, bodies not anchored in it), 55 % x 48 % (three or more: 48 % x 42 %),
 // so they find room around it instead of being pushed onto its axes or into the titles.
-const besideGraph = D.entities.filter(e => !["AXES_GRAPH", "CURVE_PLOT", "VECTOR_ARROW", "ARROW_ANNOTATION"].includes(e.type)
+const graphSpawn = Math.min(...D.entities.filter(e => e.type === "AXES_GRAPH" || ownAxes(e)).map(e => { const ev = D.events.find(v => v.action === "spawn" && v.target === e.id);
+  return ev ? ev.at : 0; }));
+const goneBefore = e => D.events.some(v => v.action === "fade_out" && v.target === e.id && v.at <= graphSpawn);   // it has left when the graph comes
+const besideGraph = D.entities.filter(e => !goneBefore(e) && !["AXES_GRAPH", "CURVE_PLOT", "VECTOR_ARROW", "ARROW_ANNOTATION"].includes(e.type)
                                            && !e.instrument && !(e.initial || {}).anchor).length;
 const GRAPH_SHARE = besideGraph >= 3 ? [0.48, 0.42] : besideGraph ? [0.55, 0.48] : [0.7, 0.6];
 // in a panel (comparison, myth_reveal) a graph is at most the panel's width, less its labels (the electronics run
@@ -1943,7 +1948,7 @@ function buildAxes(g, holder) {
   sv("line", {x1: ax, y1: ay, x2: bx, y2: ay}, axes); sv("line", {x1: cx, y1: cy, x2: cx, y2: dy}, axes);
   sv("polygon", {points: `${bx + 22},${ay} ${bx},${ay - 11} ${bx},${ay + 11}`, stroke: "none"}, axes);
   sv("polygon", {points: `${cx},${dy - 22} ${cx - 11},${dy} ${cx + 11},${dy}`, stroke: "none"}, axes);
-  const step = (lo, hi) => { const r = hi - lo; return r <= 12 ? 1 : r <= 30 ? 5 : r <= 120 ? 10 : niceStep(r); };
+  const step = (lo, hi) => { const r = hi - lo; return r <= 2 ? 0.5 : r <= 12 ? 1 : r <= 30 ? 5 : r <= 120 ? 10 : niceStep(r); };
   const tick = v => frenchNumber(v, Number.isInteger(v) ? 0 : 1);
   const sx = step(x0, x1), sy = step(y0, y1), [xNumbered, yNumbered] = g.numbered || [true, true];
   // An axis named with no measure ("orbite", "hauteur") is a sketch: no ticks nor numbers along it.
@@ -2022,7 +2027,7 @@ function curvePath(points, map, closed) {   // gaps (null y) split the curve int
   return parts.map(pathD).join(" ") + (closed && parts.length === 1 ? " Z" : "");   // a circle, an orbit: closed
 }
 // Axes that carry a parametric curve keep equal scales (see buildAxes).
-const parametricOn = id => D.entities.some(c => c.curve && c.curve.parametric && c.curve.axes === id);
+const parametricOn = id => D.entities.some(c => c.curve && c.curve.equal && c.curve.axes === id);
 // Ground symbols, drawn in a 24 x 26 box at 2.5x (so their strokes match the 7 px wires); the
 // port "terminal" is the top of the lead.
 function buildGround(shape, type) {
@@ -4646,7 +4651,7 @@ for (const ent of D.entities) {
     ent.legend = el("div", "legend"); shape.append(ent.legend); }
   else if (ownAxes(ent)) {
     shape = el("div", "graph");
-    ent.axes = buildAxes({x_range: ent.curve.x_range, y_range: ent.curve.y_range, equal: !!ent.curve.parametric}, shape);
+    ent.axes = buildAxes({x_range: ent.curve.x_range, y_range: ent.curve.y_range, equal: !!ent.curve.equal}, shape);
     ent.legend = el("div", "legend"); shape.append(ent.legend); }
   else if (ent.type === "VOLTMETER_PROBES" || ent.type === "OHMMETER") {       // digital multimeter; its probes are drawn in #overlay
     shape = el("div", "card dmm");
@@ -5165,6 +5170,8 @@ function groupBox(e) {
     .reduce((sum, ev) => [sum[0] + ev.shift[0], sum[1] + ev.shift[1]], [0, 0]);
   return {l: Math.min(b.l, b.l + way[0]), t: Math.min(b.t, b.t + way[1]), r: Math.max(b.r, b.r + way[0]), b: Math.max(b.b, b.b + way[1])};
 }
+// One has left when the other comes (a timeline, then the graph): they may take the same room, neither is pushed nor shrunk.
+const inTurns = (a, b) => (a.out ?? Infinity) <= (b.spawn ?? 0) || (b.out ?? Infinity) <= (a.spawn ?? 0);
 const LAID_OUT = new Set(D.laid_out || []);   // ids laid out by layout_solver (an AOP circuit, a divider)
 function spreadOut() {
   // Badges are placed by placeAnnotations; a body or object anchored in a graph, or riding in another
@@ -5177,6 +5184,7 @@ function spreadOut() {
     for (let i = 0; i < boxed.length; i++) for (let j = i + 1; j < boxed.length; j++) {
       const a = boxed[i], b = boxed[j], A = groupBox(a), B = groupBox(b);
       const la = LAID_OUT.has(a.data.id), lb = LAID_OUT.has(b.data.id);
+      if (inTurns(a, b)) continue;
       if (la && lb) continue;                            // a schematic laid out as on paper: its parts touch by design
       const ox = Math.min(A.r, B.r) - Math.max(A.l, B.l) + GAP, oy = Math.min(A.b, B.b) - Math.max(A.t, B.t) + GAP;
       if (ox <= 0 || oy <= 0) continue;                  // already GAP px apart on one axis
@@ -5252,6 +5260,7 @@ function shrinkToFit() {
     const smaller = new Set();
     for (let i = 0; i < boxed.length; i++) for (let j = i + 1; j < boxed.length; j++) {
       if (LAID_OUT.has(boxed[i].data.id) && LAID_OUT.has(boxed[j].data.id)) continue;   // touching by design
+      if (inTurns(boxed[i], boxed[j])) continue;
       const A = groupBox(boxed[i]), B = groupBox(boxed[j]);
       if (Math.min(A.r, B.r) - Math.max(A.l, B.l) <= 1 || Math.min(A.b, B.b) - Math.max(A.t, B.t) <= 1) continue;
       const area = r => (r.r - r.l) * (r.b - r.t);
@@ -5495,7 +5504,7 @@ function makeRoom() {
 }
 // Points close together on one graph (three zeros on the critical line, 2026-12-15): their names on the right, where the
 // one under a point does not cover the next.
-const NAME_ROOM = [130, 110];
+const NAME_ROOM = [130, 260];
 function nameBeside() {
   const spots = Object.values(E).map(e => [e, (e.data.body && e.data.body.anchor) || e.data.placed])
     .filter(([e, a]) => a && e.box && anchorPoint(a)).map(([e, a]) => ({e, host: anchorHost(a), at: anchorPoint(a)}));

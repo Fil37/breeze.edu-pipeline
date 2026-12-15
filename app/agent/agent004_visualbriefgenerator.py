@@ -3680,6 +3680,8 @@ AFTER, what came of it:
   order) and the set_state given: {steps}
 - Next to it, ONE visual of what that event found, on the example the narration gives (a grid, a table, a curve, a
   formula with its numbers, an object): the example is the main thing on screen, never a CARD_SCENE alone.
+- With a graph or a chart, one after the other: the TIMELINE alone first, large, while the date is said; "fade_out" it on the
+  words that begin the example, then "spawn" the graph: each then has the whole frame. Never both, shrunk, side by side.
 - The other scenes (the hook, the explanation) draw no timeline: the usual pieces, as for any other video. Never show
   an AFTER event, its date or its result in a scene before the explanation."""
 

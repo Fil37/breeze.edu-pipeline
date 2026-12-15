@@ -138,16 +138,23 @@ def current_env(name):
 MAX_OUTPUT_TOKENS = 64000
 
 
+THINK_LESS = "\n\nKeep your reasoning short: decide quickly, do not check every detail, and write the complete answer."
+
+
+class EmptyAnswer(RuntimeError):
+    """The model answered nothing: its whole budget went into thinking."""
+
+
 def checked_answer(response, provider):
     """Text of an OpenAI-style answer.
     Cut off (finish_reason "length") with some text: a warning on stderr, and the partial text is
     returned; the agents validate their JSON, so a truncated answer fails there (agent004 then sends
-    the errors back to the LLM and retries). Empty: raises, there is nothing to return (an empty
-    answer looks like "no JSON" to the agents, and retrying would fail the same way)."""
+    the errors back to the LLM and retries). Empty: raises EmptyAnswer, there is nothing to return (an empty
+    answer looks like "no JSON" to the agents); llm_call asks deepseek once more."""
     choice = response.choices[0]
     content = choice.message.content or ""
     if not content.strip():
-        raise RuntimeError(f"{provider} returned an empty answer (finish_reason={choice.finish_reason}): "
+        raise EmptyAnswer(f"{provider} returned an empty answer (finish_reason={choice.finish_reason}): "
                            f"it may have spent all max_tokens={MAX_OUTPUT_TOKENS} thinking")
     if choice.finish_reason == "length":
         print(f"WARNING: {provider} answer cut off at max_tokens={MAX_OUTPUT_TOKENS} after {len(content)} chars: "
@@ -204,13 +211,17 @@ def llm_call(prompt: str, model: str | None = None) -> str:
                 api_key=api_key,
                 base_url="https://api.deepseek.com",
             )
-            response = tracked(client.chat.completions.create(
+            ask = lambda asked: checked_answer(tracked(client.chat.completions.create(
                 model=model,
-                messages=messages,
+                messages=asked,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 temperature=0.3,
-            ), provider, model)
-            return checked_answer(response, provider)
+            ), provider, model), provider)
+            try:
+                return ask(messages)
+            except EmptyAnswer as exc:              # asked once more, told to think less (the Riemann storyboard of 2026-12-15)
+                print(f"WARNING: {exc}; asked once more", file=sys.stderr, flush=True)
+                return ask([{"role": "user", "content": prompt + THINK_LESS}])
         if provider == "anthropic":
             require_env("ANTHROPIC_API_KEY")
             import anthropic

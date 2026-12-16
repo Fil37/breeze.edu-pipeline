@@ -32,13 +32,15 @@ La vérification des sources est déjà distincte dans [`web_research.py`](../ap
 
 Ajouter une vérification d’artefact après rendu : présence et synchronisation des sous-titres, lisibilité sur écran mobile, niveau audio, durée, fichiers manquants et aperçu de scènes. Conserver un contrôle humain avant publication.
 
-## Complément — expérience de l’interface (revue statique)
+## L_breeze — audit complémentaire de l’interface
 
-Cette passe porte sur les gabarits et flux décrits dans le code, sans navigation visuelle du tableau de bord. Ce sont des améliorations proposées, pas des défauts confirmés en exécution.
+**Niveau de preuve :** revue des gabarits uniquement; le rendu navigateur n’a pas été inspecté.
 
-- **Rendre la revue de publication directement exploitable.** Sur la fiche de chaîne, présenter dans un même aperçu la vidéo finale, les sous-titres, les contrôles QA et les faits encore non vérifiés; depuis chaque échec ou refus, fournir un lien vers l’étape à corriger. Les formulaires demandent une approbation séparée et le tableau suit déjà les étapes, mais l’état « vérification non exécutée » mérite un badge visible avant validation ([fiche de chaîne](../app/web/templates/breeze_page.html#L15), [revue QA](../app/web/templates/breeze_page.html#L181)).
-- **Clarifier le coût avant lancement.** Le formulaire affiche une estimation et des options Story/publication; distinguer estimation, coût du dernier run et éventuels coûts supplémentaires, avec l’effet de chaque option expliqué au même endroit ([formulaire de lancement](../app/web/templates/breeze_page.html#L15)).
-- **Soigner l’aperçu mobile.** Conserver une prévisualisation verticale avec sous-titres et zone de sécurité avant l’approbation TikTok, plutôt que de devoir la vérifier après téléchargement ([aperçu de publication](../app/web/templates/breeze_page.html#L181)).
+- **P1 — Faire apparaître l’état de vérification factuelle avant approbation.** La page de chaîne affiche le pipeline et les éléments de publication; intégrer un badge « non exécutée / partielle / vérifiée » à la carte QA et à l’écran d’approbation, avec le lien vers les faits et citations concernés. Une vidéo peut ainsi rester clairement non vérifiée même quand son run est réussi ([pipeline et publication](../app/web/templates/breeze_page.html#L15)).
+- **P1 — Donner une revue de publication complète.** Rassembler vidéo finale, version verticale, sous-titres, score QA, crédits et coût du run avant la demande de publication. Les informations existent dans des sections séparées; l’objectif est de réduire l’allers-retours entre pipeline et fichier téléchargé ([fiche chaîne](../app/web/templates/breeze_page.html#L181)).
+- **P2 — Rendre l’aperçu vertical exploitable sur mobile.** Vérifier les sous-titres dans la zone sûre, avec aperçu portrait et contrôle de taille/contraste avant l’approbation TikTok. Distinguer estimation initiale et coût réellement enregistré dans l’historique.
+
+**Références :** [WCAG 2.2, messages de statut](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html), [USWDS, visualisations de données](https://designsystem.digital.gov/components/data-visualizations/).
 
 ## Points forts à préserver
 

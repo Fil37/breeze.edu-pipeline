@@ -79,6 +79,7 @@ FRENCH = {
     "source": "source",
     "fact(s) dropped: quote not found in the cited page": "fait(s) écarté(s) : citation introuvable dans la page citée",
     "Studio look": "Aspect studio", "Console look": "Aspect console", "Videos ready": "Vidéos prêtes", "Open": "Ouvrir",
+    "Video files produced": "Fichiers vidéo produits",
     "Channels in trouble": "Chaînes en difficulté", "Open the worst": "Ouvrir la pire", "Active channels": "Chaînes actives",
     "active channels": "chaînes actives", "warning, to revise or critical": "en avertissement, à revoir ou critiques",
     "declared in routes.json": "déclarées dans routes.json", "Everything else": "Tout le reste",

@@ -201,7 +201,7 @@ def home_headline(cards):
     worst = sorted(trouble, key=lambda c: c["overall"] != "critical")
     link = lambda c: "/channel/" + c["channel_id"] if c else None  # noqa: E731
     return [
-        {"key": "ready", "label": "Videos ready", "next": "Open",
+        {"key": "ready", "label": "Video files produced", "next": "Open",
          "state": "good" if active and len(ready) == len(active) else "warn",
          "value": "%d / %d" % (len(ready), len(active)), "cmp": ("active channels",),
          "href": link(next((c for c in active if c not in ready), None))},

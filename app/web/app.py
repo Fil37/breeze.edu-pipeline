@@ -71,6 +71,13 @@ app.jinja_env.filters["step"] = lambda status: STEPS.get(status, "not_run")
 # The interface in French (cookie "lang"): the English of the pages -> French. What the channels produce
 # (names, topics, titles, QA notes) is French already.
 FRENCH = {
+    # FACT_CHECK_VISIBLE (audit 2026-12-16)
+    "fact-check not run": "vérification des faits non exécutée",
+    "The facts below were not checked against their citation; a reviewer should confirm them.":
+        "Les faits ci-dessous n'ont pas été vérifiés contre leur citation ; à confirmer en relecture.",
+    "facts checked against their citation": "faits vérifiés contre leur citation",
+    "source": "source",
+    "fact(s) dropped: quote not found in the cited page": "fait(s) écarté(s) : citation introuvable dans la page citée",
     "Studio look": "Aspect studio", "Console look": "Aspect console", "Videos ready": "Vidéos prêtes", "Open": "Ouvrir",
     "Channels in trouble": "Chaînes en difficulté", "Open the worst": "Ouvrir la pire", "Active channels": "Chaînes actives",
     "active channels": "chaînes actives", "warning, to revise or critical": "en avertissement, à revoir ou critiques",

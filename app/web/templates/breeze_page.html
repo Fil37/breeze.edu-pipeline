@@ -133,6 +133,16 @@
     {% else %}
     <p class="small">{{ _('This research was not checked against the web: its facts and sources come from the language model.') }}{% if rp.error %} <span class="muted">({{ rp.error }})</span>{% endif %}</p>
     {% endif %}
+    {% if rp.fact_check %}
+    <p class="small mt-20">
+      {% if rp.fact_check == 'not_run' %}<span class="badge failed">{{ _('fact-check not run') }}</span> {{ _('The facts below were not checked against their citation; a reviewer should confirm them.') }}
+      {% else %}<span class="badge pass">{{ _('facts checked against their citation') }}</span>{% endif %}
+    </p>
+    {% if rp.unverified_facts %}
+    <ul class="list small" lang="fr">{% for f in rp.unverified_facts %}<li>{{ f.fact }}{% if f.source %} — <a href="{{ f.source }}" rel="noopener noreferrer" target="_blank">{{ _('source') }}</a>{% endif %}{% if f.quote %} · « {{ f.quote }} »{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if rp.dropped_facts %}<p class="small muted">{{ rp.dropped_facts | length }} {{ _('fact(s) dropped: quote not found in the cited page') }}</p>{% endif %}
+    {% endif %}
     {% if rp.story and rp.timeline %}
     <h3 class="mt-20">{{ _('Story') }}</h3>
     <ul class="list small" lang="fr">{% for e in rp.timeline %}<li><b>{{ e.when }}</b> · {{ e.who }} · {{ e.label or e.event }}</li>{% endfor %}</ul>

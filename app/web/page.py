@@ -152,7 +152,14 @@ def research_proof(research):
     return {"live": bool(live.get("pages")), "at": str(live.get("queried_at") or "")[:16].replace("T", " "),
             "pages": [p for p in live.get("pages") or [] if isinstance(p, dict)], "error": live.get("error"),
             "verified": sum(1 for s in sources if s.get("verified")), "sources": len(sources),
-            "story": research.get("format") == "story", "timeline": research.get("timeline") or []}
+            "story": research.get("format") == "story", "timeline": research.get("timeline") or [],
+            # FACT_CHECK_VISIBLE (audit 2026-12-16): the review sees whether the citation check ran, and the facts
+            # left unverified (or dropped) with their citation — a plain signal, nothing is blocked.
+            "fact_check": live.get("fact_check_status"),
+            "unverified_facts": [{"fact": f.get("fact"), "source": f.get("source"), "quote": f.get("quote")}
+                                 for f in (research.get("unverified_facts") or []) if isinstance(f, dict)],
+            "dropped_facts": [{"fact": f.get("fact"), "source": f.get("source"), "why": f.get("why_dropped")}
+                              for f in (research.get("unsourced_facts") or []) if isinstance(f, dict)]}
 
 
 def seconds(timestamp):

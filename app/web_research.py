@@ -34,8 +34,8 @@ Before 2026-12-05 agent001 only asked the LLM for "facts" and "sources": both ca
                     of the dossier's pages.
 
 research.json records it all in "live_research": {"queried_at", "queries", "pages": [{title, url, kind, chars}],
-"verified", "unverified", "facts_kept", "facts_dropped", "error"}: the proof, run by run, that the research was
-done live.
+"verified", "unverified", "facts_kept", "facts_dropped", "fact_check_status" (ran / not_run), "error"}: the proof,
+run by run, that the research was done live.
 
 No key needed. No personal detail is sent: a generic User-Agent, the topic as the only query.
 Offline or Wikipedia down: gather() returns an empty dossier with "error", agent001 falls back to the LLM's

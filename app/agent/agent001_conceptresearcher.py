@@ -355,8 +355,15 @@ def ground_episode(research, episode, config, gather=None, ask=None):
 def stamp_sources(research, dossier):
     """The facts checked against their quotes (skill quote_check), the sources opened, live_research written:
     (facts kept, facts dropped)."""
-    kept, dropped = (web_research.verify_facts(research, dossier) if skill_active("quote_check")   # QUOTE_FOUND,
-                     else (len(research.get("facts") or []), 0))                                      # NUMBER_IN_QUOTE
+    ran = skill_active("quote_check")                                                              # QUOTE_FOUND,
+    if ran:                                                                                        # NUMBER_IN_QUOTE
+        kept, dropped = web_research.verify_facts(research, dossier)
+    else:
+        # FACT_CHECK_VISIBLE (audit 2026-12-16, non-blocking): the citation check did NOT run, so no fact is proven.
+        # Keep the facts but record the status and list them as unverified, so the review and the publish preview
+        # can flag them; nothing is dropped and nothing is blocked.
+        kept, dropped = len(research.get("facts") or []), 0
+        research["unverified_facts"] = [f for f in (research.get("facts") or []) if isinstance(f, dict)]
     if dropped:
         print(f"--- {AGENT}: {dropped} fact(s) dropped, their quote not found in the page they cite "
               f"(research.json unsourced_facts)", file=sys.stderr, flush=True)
@@ -368,7 +375,9 @@ def stamp_sources(research, dossier):
     web_research.verify_sources(research["sources"], dossier,
                                 publisher=web_research.publication if skill_active("publication_status") else None)
     research["live_research"] = {**web_research.summary(dossier, research["sources"]),
-                                 "facts_kept": kept, "facts_dropped": dropped}
+                                 "facts_kept": kept, "facts_dropped": dropped,
+                                 "fact_check_status": "ran" if ran else "not_run",
+                                 "facts_unverified": 0 if ran else len(research.get("unverified_facts") or [])}
     return kept, dropped
 
 

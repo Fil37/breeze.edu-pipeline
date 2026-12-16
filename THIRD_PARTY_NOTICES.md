@@ -234,6 +234,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 - License: Creative Commons Attribution-ShareAlike 4.0 International with KiCad's design exception, text in
   `app/assets/kicad3d/LICENSE.md`. A video that shows one (PART_3D) credits KiCad and is offered under CC BY-SA 4.0 (agent007).
 
+## Pocket TTS (the German channel's voice)
+
+- Code: https://github.com/kyutai-labs/pocket-tts (MIT), installed by pip in its own environment, not copied here
+- Model: https://huggingface.co/kyutai/pocket-tts, Kyutai, CC BY 4.0: named in the video's description (agent007)
+- Voices: "estelle" and "juergen", from Pocket's own catalogue. Kyutai's page of voice licences says nothing about
+  the licence of these two recordings (read on 2026-12-16).
+
 ## Pronunciation check (model and reference sounds)
 
 - wav2vec2-xlsr-53-espeak-cv-ft, https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0), converted to

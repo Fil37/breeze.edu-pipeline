@@ -98,6 +98,7 @@ TEMPLATES = [
     (r"circuit is not closed", "circuit ouvert"),
     (r"cut off at max_tokens", "réponse du LLM tronquée (max_tokens)"),
     (r"voice: ElevenLabs failed", "voix ElevenLabs en échec, edge-tts à la place"),
+    (r"voice: Pocket failed", "voix Pocket en échec, edge-tts à la place"),
     (r"renderer is 'skip'", "renderer 'skip' : pas de vidéo"),
 ]
 

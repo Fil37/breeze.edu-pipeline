@@ -204,7 +204,7 @@ GSAP's eases, never its clock, so every frame stays exact. GSAP 3.15.1 is pinned
 in `app/assets/gsap/` and inlined in each page (no network); its standard "no charge" licence covers commercial use.
 Without it, the CSS keyframes as before. The official GSAP skills for coding agents (greensock/gsap-skills, MIT) are
 installed in `~/.claude/skills/`.
-**Voice reuse**: the ElevenLabs voice-overs are kept in `app/instance/voice_cache/` (same words, voice, speed and model:
+**Voice reuse**: the ElevenLabs and Pocket voice-overs are kept in `app/instance/voice_cache/` (same words, voice, speed and model:
 the same file, with its word timings), so a scene rendered again for its picture costs no new characters. edge-tts
 stand-ins are not kept; unused entries go after 30 days.
 Fixed the same day, without a skill: a transistor is shown
@@ -1155,7 +1155,15 @@ agent010 makes each scene's voice with `generate_voice(text, mp3_path, spoken, e
    line on stderr and that scene gets the edge-tts voice, so the render goes on. A network error, a
    429 or a 5xx is tried once more before falling back.
 
-Before either engine, the narration goes through `normalize_text_for_tts`, for the voice only
+A channel with `"pocket": {"fr": "estelle", "de": "juergen"}` in its `voice_by_channel` uses **Pocket TTS** instead of
+ElevenLabs (the German channel, 2026-12-16): free, on this machine, French by one voice and the German examples by the
+other, brought to the same loudness. It is installed in its own environment (`app/pocket_voice.py` gives the three
+commands). It does not tell when words are said: the pronunciation check's model finds it (286 words compared with
+edge-tts' own times: 0.07 s off at the median, 0.12 s for 95 %). When it fails, the scene gets the channel's `edge`
+voices and the render says so. It speaks 3.9 words a second (edge-tts as set there: 2.9). Back to edge-tts: remove
+`"pocket"`. Check: `python app/tests/test_pocket_voice.py` (offline).
+
+Before any engine, the narration goes through `normalize_text_for_tts`, for the voice only
 (`script.json`, the storyboard and the text on screen keep `10x` and `0,999...`): `10x = 0,999...` is
 read "10 ixe égal 0 virgule neuf neuf neuf à l'infini". A decimal ending in an ellipsis is said digit
 by digit, "à l'infini" (said "999" it would be a finite number), "+ …" is "et ainsi de suite", other
@@ -1176,7 +1184,7 @@ index "t_n" is "t indice n", "10^{-n}" "10 puissance moins n", `< > ≤ ≥ ≠ 
 ainsi de suite jusqu'à un dernier neuf" (it ends: not "à l'infini"); agent003 is asked to write the
 narration in words anyway. Check: `python app/tests/test_tts_normalization.py` (offline).
 
-`render_manifest.json` records which engine spoke: `voice_engine` per scene (`"elevenlabs"` or
+`render_manifest.json` records which engine spoke: `voice_engine` per scene (`"elevenlabs"`, `"pocket"` or
 `"edge-tts"`, and `voice_fallback`: why ElevenLabs failed, when edge-tts stood in), and for the video
 (`"elevenlabs"`, `"edge-tts"`, `"mixed"`; `null` in a dry run). A fallback is also a render warning
 (`voice: ElevenLabs failed for scene(s) 2, edge-tts stood in (mixed voices in the video)`), so the

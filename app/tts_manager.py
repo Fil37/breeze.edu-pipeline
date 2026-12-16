@@ -4,6 +4,8 @@ French voice-overs for the renderer (agent010): generate_voice(text, mp3_path, s
   1. ElevenLabs first (a livelier, more expressive voice), when ELEVENLABS_API_KEY is set (.env):
      POST /v1/text-to-speech/{voice}/with-timestamps, which returns the MP3 and when each character
      is said, so the word timings agent010 times its cues on are kept.
+     A channel with "pocket" in its voice_by_channel ({"fr": "estelle", "de": "juergen"}) uses Pocket TTS instead
+     (free, on this machine: app/pocket_voice.py), and edge-tts when it fails.
   2. edge-tts otherwise, or when ElevenLabs fails (network, timeout, invalid key, quota): a WARNING
      on stderr, and the scene gets the edge-tts voice instead, so the render never stops for that.
      edge-tts also gives word timings (WordBoundary events).
@@ -30,11 +32,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import requests
 
-from app import costs
+from app import costs, pocket_voice
 from app.language_examples import WORD, foreign_quotes, is_foreign_word
 
 try:
@@ -346,9 +349,18 @@ def pcm(mp3_path):
     return np.frombuffer(raw, dtype=np.float32)
 
 
-def joined_voice(parts, mp3_path, key, voice_id, speed, edge=None):
+def levelled(samples, level=0.1):
+    """Two Pocket voices at the same loudness (measured 2026-12-16: Juergen 5 dB under Estelle), never clipped."""
+    import numpy as np
+    loud = samples[np.abs(samples) > SILENCE_LEVEL]
+    if not len(loud):
+        return samples
+    return samples * min(level / float(np.sqrt(np.mean(loud ** 2))), 0.97 / float(np.abs(samples).max()))
+
+
+def joined_voice(parts, mp3_path, key, voice_id, speed, edge=None, ready=None):
     """ElevenLabs' voice of each (part, language) alone (edge-tts' when `edge` is given: {"voice", "rate",
-    "foreign_voice"}), its silence trimmed, joined with a pause around the foreign ones, in mp3_path;
+    "foreign_voice"}; already made when `ready` is given: [(path, word timings)]), its silence trimmed, joined with a pause around the foreign ones, in mp3_path;
     returns the word timings [(seconds, word)] of the whole."""
     import numpy as np
     rate, keep = 44100, int(EDGE_SILENCE_SEC * 44100)
@@ -360,20 +372,22 @@ def joined_voice(parts, mp3_path, key, voice_id, speed, edge=None):
             at += pause
         part_path = f"{mp3_path}.part{i}.mp3"
         said = part if language else normalize_text_for_tts(part)
-        if edge is not None:
+        if ready is not None:
+            part_path, timed = ready[i]
+        elif edge is not None:
             timed = []
             edge_voice(said, part_path, timed, (edge.get("foreign_voice") if language else None) or edge.get("voice"),
                        (edge.get("foreign_rate") if language else None) or edge.get("rate"))
         else:
             timed = elevenlabs_voice(said, part_path, key, voice_id, speed, language)
-        samples = pcm(part_path)
+        samples = pcm(part_path) if ready is None else levelled(pcm(part_path))
         os.remove(part_path)
         loud = np.flatnonzero(np.abs(samples) > SILENCE_LEVEL)
         first, last = (max(0, loud[0] - keep), min(len(samples), loud[-1] + keep)) if len(loud) else (0, len(samples))
         pieces.append(samples[first:last])
         words += [(round(float(at + max(0.0, start - first / rate)), 3), word) for start, word in timed]
         at += (last - first) / rate
-        costs.record_tts("edge-tts" if edge is not None else "elevenlabs", len(part))
+        costs.record_tts("pocket" if ready is not None else "edge-tts" if edge is not None else "elevenlabs", len(part))
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "-",
                     "-b:a", "128k", mp3_path], input=np.concatenate(pieces).tobytes(), check=True)
     return words
@@ -415,25 +429,26 @@ def edge_voice(text, mp3_path, words=None, voice=None, rate=None):
 VOICE_CACHE_DAYS = 30     # a cached voice-over unused this long is removed when another one is written
 
 
-def voice_key(text, voice_id, speed, foreign, edge):
+def voice_key(text, voice_id, speed, foreign, edge, pocket=None):
     """What makes two voice-overs the same: the text and everything the voice is made with."""
     model = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_DEFAULT_MODEL
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
     made_with = {"text": text, "voice": voice, "speed": speed, "foreign": foreign, "edge": edge, "model": model,
-                 "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT}
+                 "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT, **({"pocket": pocket} if pocket else {})}
     return hashlib.sha256(json.dumps(made_with, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
 def cached_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=None, foreign=None, edge=None,
-                 cache_dir=None):
+                 cache_dir=None, pocket=None):
     """generate_voice, but a voice-over already made with the same text and voice is reused (copied from
     cache_dir, with its word timings): a scene re-rendered because only its picture changed costs no new
-    ElevenLabs characters (user request 2026-12-07). Only the ElevenLabs voice-overs are kept: an edge-tts
-    stand-in (ElevenLabs down) is made again next time, so the paid voice comes back. No cache_dir: plain
+    ElevenLabs characters (user request 2026-12-07). Only the ElevenLabs and Pocket voice-overs are kept: an edge-tts
+    stand-in (the channel's voice down) is made again next time, so the channel's voice comes back. No cache_dir: plain
     generate_voice (the tests)."""
     if not cache_dir:
-        return generate_voice(text, mp3_path, spoken, engine, voice_id, speed, foreign, edge)
-    key = voice_key(text, voice_id, speed, foreign, edge)
+        return generate_voice(text, mp3_path, spoken, engine, voice_id, speed, foreign, edge, pocket)
+    own = "pocket" if pocket else "elevenlabs"
+    key = voice_key(text, voice_id, speed, foreign, edge, pocket)
     audio, meta = os.path.join(cache_dir, key + ".mp3"), os.path.join(cache_dir, key + ".json")
     if os.path.exists(audio) and os.path.exists(meta):
         try:
@@ -443,14 +458,14 @@ def cached_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=
             if spoken is not None:
                 spoken[:] = words
             if engine is not None:
-                engine.update(used="elevenlabs", fallback=None, reused=True)
+                engine.update(used=own, fallback=None, reused=True)
             return media_duration(mp3_path)
         except (OSError, ValueError, KeyError, TypeError):
             pass                                              # unreadable entry: made again below
     said = [] if spoken is None else spoken
     made = {} if engine is None else engine
-    duration = generate_voice(text, mp3_path, said, made, voice_id, speed, foreign, edge)
-    if made.get("used") == "elevenlabs" and edge is None:
+    duration = generate_voice(text, mp3_path, said, made, voice_id, speed, foreign, edge, pocket)
+    if made.get("used") == own and (pocket or edge is None):
         os.makedirs(cache_dir, exist_ok=True)
         prune_voices(cache_dir)
         shutil.copyfile(mp3_path, audio)
@@ -471,7 +486,7 @@ def prune_voices(cache_dir, days=VOICE_CACHE_DAYS):
             pass
 
 
-def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=None, foreign=None, edge=None):
+def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=None, foreign=None, edge=None, pocket=None):
     """French voice-over of `text` in mp3_path: ElevenLabs, else edge-tts (see the module's notes).
     Returns the measured duration in seconds. Given a list `spoken`, fills it with when each word is
     said: [(seconds, word)] (agent010 times the actions' cues on them). Given a dict `engine`, sets
@@ -481,8 +496,30 @@ def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, spee
     (ElevenLabs only; else ELEVENLABS_SETTINGS'). `foreign`: {"language": "de", "words": [...]} on a
     channel teaching that language: its examples are said apart, in that language (foreign_parts).
     `edge`: {"voice", "rate", "foreign_voice", "foreign_rate"} on a channel that chose edge-tts (free): ElevenLabs is not called.
+    `pocket`: {"fr": voice, "de": voice} on a channel that chose Pocket TTS; when it fails, the edge-tts voices of `edge`.
     Raises only if edge-tts fails too."""
     global _said_no_key
+    if pocket:
+        failed = None
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                parts = said_parts(text, foreign)
+                ready = pocket_voice.speak(parts, pocket, folder)
+                words = joined_voice([(part, None if language == "fr" else language) for part, language in parts],
+                                     mp3_path, None, None, None, ready=ready)
+        except Exception as exc:                    # noqa: BLE001 - not installed, crash, timeout: the stand-in speaks
+            failed = f"Pocket: {exc}"[:200]
+            warn(f"Pocket TTS failed ({exc}); falling back to edge-tts for this voice-over")
+        if failed is None:
+            if spoken is not None:
+                spoken[:] = words
+            if engine is not None:
+                engine.update(used="pocket", fallback=None)
+            return media_duration(mp3_path)
+        duration = generate_voice(text, mp3_path, spoken, engine, voice_id, speed, foreign, edge or {})
+        if engine is not None:
+            engine["fallback"] = failed
+        return duration
     if edge is not None:
         parts = foreign_parts(text, foreign["language"], foreign.get("words") or ()) if foreign else []
         words = [] if spoken is not None else None
@@ -533,11 +570,12 @@ def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, spee
 
 def voice_report(scenes, warnings):
     """For render_manifest.json: the video's voice engine from its scenes' "voice_engine" ("elevenlabs",
-    "edge-tts", "mixed" when they differ, None when no voice was made, e.g. a dry run). Adds a warning
-    to `warnings` for the scenes where ElevenLabs failed and edge-tts stood in ("voice_fallback")."""
+    "pocket", "edge-tts", "mixed" when they differ, None when no voice was made, e.g. a dry run). Adds a warning
+    to `warnings` for the scenes where the channel's voice failed and edge-tts stood in ("voice_fallback")."""
     engines = {scene["voice_engine"] for scene in scenes if scene.get("voice_engine")}
     fell_back = [str(scene["scene_id"]) for scene in scenes if scene.get("voice_fallback")]
     if fell_back:
-        warnings.append(f"voice: ElevenLabs failed for scene(s) {', '.join(fell_back)}, edge-tts stood in"
+        own = "Pocket" if any(str(scene.get("voice_fallback")).startswith("Pocket") for scene in scenes) else "ElevenLabs"
+        warnings.append(f"voice: {own} failed for scene(s) {', '.join(fell_back)}, edge-tts stood in"
                         + (" (mixed voices in the video)" if len(engines) > 1 else ""))
     return "mixed" if len(engines) > 1 else next(iter(engines), None)

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (SCHEMAS_DIR, channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
-from app import provenance
+from app import pocket_voice, provenance
 from app.render import fritzing
 
 AGENT = "agent007"
@@ -108,6 +108,8 @@ def all_credits(rendered, storyboard):
     is shared under..." sentence is then said once, for 4.0."""
     parts = parts_credits(storyboard)
     pictures, share_alike = picture_credits(rendered)
+    if any(scene.get("voice_engine") == "pocket" for scene in rendered or []):
+        pictures = pictures + [pocket_voice.CREDIT]           # CC BY 4.0: Kyutai is named
     if share_alike:
         parts = [line.split(" Cette vidéo")[0] for line in parts]
         return film_credits(rendered) + parts + pictures + [SHARE_ALIKE_LINE]

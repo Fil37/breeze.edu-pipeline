@@ -101,7 +101,7 @@ AGENT = "agent010"
 # user approves their activation on the standup).
 SKILLS = [
     {"skill_id": "html_render", "version": "1.2", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
-     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms)."},
+     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs, Pocket TTS or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms)."},
     {"skill_id": "vertical_format", "version": "2.0",
      "objective": "Draw each video a second time for the phone (TikTok, 1080 x 1920), composed for the vertical",
      "summary": "The same scene page in portrait (portraitLayout): the drawing framed on what it occupies and "
@@ -7251,7 +7251,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             spoken = []                    # when each word is said: the actions' cues are timed on it
             engine = {}
             voice = cached_voice(narration, audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE)
+                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE, (sound or {}).get("pocket"))
             jobs.append({"name": name, "scene": scene, "source": source, "audio": audio_path, "voice": voice, "spoken": spoken,
                          "subtitles": subtitle_cues(narration, spoken, voice, plain_math),
                          "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, name + "_visual.mp4"),
@@ -7269,7 +7269,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             audio_path = os.path.join(temp_dir, "plan.mp3")
             spoken, engine = [], {}
             voice = cached_voice(plan["narration"], audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE)
+                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE, (sound or {}).get("pocket"))
             jobs.insert(PLAN_AFTER, {"name": "plan", "plan": plan, "audio": audio_path, "voice": voice, "spoken": spoken,
                                      "subtitles": subtitle_cues(plan["narration"], spoken, voice, plain_math),
                                      "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, "plan_visual.mp4"),
@@ -7467,6 +7467,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
              "speed": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("speed") or VOICE_SPEEDS.get(channel_id),
              "language": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("language"),
              "edge": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("edge"),
+             "pocket": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("pocket"),
              "pronunciation": settings.get("pronunciation_check", True),
              "watermark": settings.get("watermark_by_channel", {}).get(channel_id)}
     try:

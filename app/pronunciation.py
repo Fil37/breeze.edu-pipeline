@@ -303,7 +303,59 @@ def work(jobs_path, out_path):
         json.dump(results, f, ensure_ascii=False)
 
 
+def time_work(jobs_path, out_path):
+    with open(jobs_path, encoding="utf-8") as f:
+        jobs = json.load(f)
+    listen, names, blank = load_ear()
+    phonemes, results = load_phonemes(), []
+    for job in jobs:
+        words = [{"sounds": sounds("".join(phonemes(written_numbers(token.replace("’", "'"), job["language"]), job["language"])))}
+                 for token in job["tokens"]]
+        found = compare(words, heard_sounds(listen(job["audio"]), names, blank)) if words else []
+        results.append([None if f["frame"] is None else max(0.0, f["frame"] / FRAMES_PER_SEC - PAD_SEC) for f in found])
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(results, f)
+
+
+def filled_times(tokens, starts, duration):
+    """[(seconds, token)], never going back: a token not heard (None) is placed between its neighbours by its length."""
+    known, last = [], 0.0
+    for i, start in enumerate(starts):
+        if start is not None and last <= start <= duration:
+            known.append((i, start))
+            last = start
+    if not known or known[0][0]:
+        known.insert(0, (0, 0.0))
+    known.append((len(tokens), duration))
+    out = []
+    for (i, start), (j, end) in zip(known, known[1:]):
+        total, before = sum(len(t) + 1 for t in tokens[i:j]), 0
+        for token in tokens[i:j]:
+            out.append((round(start + (end - start) * before / total, 3), token))
+            before += len(token) + 1
+    return out
+
+
 # --- what agent010 calls
+
+def word_times(jobs):
+    """When each word is said, for a voice that does not tell (app/pocket_voice.py). jobs: [{"audio", "tokens": the words
+    said, "language"}] -> [[(seconds, token)]]. The ear missing or failing: placed by their length, less exact."""
+    from app.tts_manager import media_duration
+    starts = [[None] * len(job["tokens"]) for job in jobs]
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            asked, answered = os.path.join(folder, "jobs.json"), os.path.join(folder, "times.json")
+            with open(asked, "w", encoding="utf-8") as f:
+                json.dump(jobs, f, ensure_ascii=False)
+            subprocess.run([sys.executable, "-m", "app.pronunciation", "--times", asked, answered], cwd=ROOT,
+                           capture_output=True, text=True, timeout=TIMEOUT_SEC, check=True)
+            with open(answered, encoding="utf-8") as f:
+                starts = json.load(f)
+    except Exception as exc:                         # noqa: BLE001 - the voice is good, only its timing is guessed
+        print(f"WARNING tts: word times guessed from the words' length ({repr(exc)[:150]})", file=sys.stderr, flush=True)
+    return [filled_times(job["tokens"], found, media_duration(job["audio"])) for job, found in zip(jobs, starts)]
+
 
 def check_jobs(jobs):
     """jobs: [{"name", "audio" (mp3), "parts": [(text as said, "fr" or "de")]}] -> {"status": "checked", "results": {name:
@@ -351,10 +403,13 @@ def report(checked, scenes):
 def main():
     parser = argparse.ArgumentParser(description="Pronunciation check of the voice-overs")
     parser.add_argument("--work", nargs=2, metavar=("JOBS", "RESULTS"), help="used by check_jobs")
+    parser.add_argument("--times", nargs=2, metavar=("JOBS", "TIMES"), help="used by word_times")
     parser.add_argument("--approve", nargs=2, metavar=("NAME", "SOUNDS"), help='a name listened to and right: "Alpöge" "alpœʒ"')
     args = parser.parse_args()
     if args.work:
         work(*args.work)
+    elif args.times:
+        time_work(*args.times)
     elif args.approve:
         approve(*args.approve)
     else:

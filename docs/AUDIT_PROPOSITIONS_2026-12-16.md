@@ -34,11 +34,12 @@ Ajouter une vérification d’artefact après rendu : présence et synchronisati
 
 ## L_breeze — audit complémentaire de l’interface
 
-**Niveau de preuve :** revue des gabarits uniquement; le rendu navigateur n’a pas été inspecté.
+**Niveau de preuve :** dashboard rendu dans Chromium à 1440 px; pipeline, cartes d’approbation et parcours mobile non exercés intégralement.
 
 - **P1 — Faire apparaître l’état de vérification factuelle avant approbation.** La page de chaîne affiche le pipeline et les éléments de publication; intégrer un badge « non exécutée / partielle / vérifiée » à la carte QA et à l’écran d’approbation, avec le lien vers les faits et citations concernés. Une vidéo peut ainsi rester clairement non vérifiée même quand son run est réussi ([pipeline et publication](../app/web/templates/breeze_page.html#L15)).
 - **P1 — Donner une revue de publication complète.** Rassembler vidéo finale, version verticale, sous-titres, score QA, crédits et coût du run avant la demande de publication. Les informations existent dans des sections séparées; l’objectif est de réduire l’allers-retours entre pipeline et fichier téléchargé ([fiche chaîne](../app/web/templates/breeze_page.html#L181)).
 - **P2 — Rendre l’aperçu vertical exploitable sur mobile.** Vérifier les sous-titres dans la zone sûre, avec aperçu portrait et contrôle de taille/contraste avant l’approbation TikTok. Distinguer estimation initiale et coût réellement enregistré dans l’historique.
+
 
 **Références :** [WCAG 2.2, messages de statut](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html), [USWDS, visualisations de données](https://designsystem.digital.gov/components/data-visualizations/).
 
@@ -53,3 +54,10 @@ Ajouter une vérification d’artefact après rendu : présence et synchronisati
 - [NIST SSDF 1.1](https://csrc.nist.gov/Pubs/sp/800/218/Final) — intégrer la sécurité et la reproductibilité au cycle de développement.
 - [OWASP ASVS 5.0](https://asvs.owasp.org/downloads/) — exigences vérifiables pour les contrôles d’application.
 - [Conditions YouTube](https://in.youtube.com/t/terms) et [politique de propriété intellectuelle TikTok](https://t.tiktok.com/legal/page/global/copyright-policy/en) — à consulter lors de l’évolution des flux de publication et de gestion des droits. Ces documents ne remplacent pas une analyse juridique propre à l’usage du projet.
+
+## Vérification visuelle et retours — 16 décembre 2026
+
+- Capture Chromium : [dashboard](evidence/l_breeze-dashboard-1440px.png). Le visuel des miniatures et étapes QA est fort; les pastilles sont nombreuses.
+- **Ambiguïté sémantique :** « Videos ready 4 / 4 » apparaît avec un ✓ vert alors que « Channels in trouble 4 » est affiché. Les chiffres mesurent des choses différentes (fichier vidéo produit vs santé du canal), mais « ready » peut faire croire que la publication est validée. Renommer en « fichiers vidéo produits » et séparer l’état de validation du canal. Le calcul du résumé est dans [`page.py`](../app/web/page.py#L187).
+- Agent Reach n’a pas remonté de vidéo d’usage vérifiable de cette application; les résultats « Breeze » trouvés étaient d’autres produits.
+

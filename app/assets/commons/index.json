@@ -83,7 +83,14 @@
       "approved_at": "2026-12-15T22:02:35Z"
     }
   },
-  "pending": {},
+  "pending": {
+    "pietro mengoli": "2026-12-15T23:35:51Z",
+    "leonhard euler": "2026-12-15T23:35:51Z",
+    "bernhard riemann": "2026-12-15T23:35:51Z",
+    "la vallée-poussin": "2026-12-15T23:35:51Z",
+    "andrew odlyzko": "2026-12-15T23:35:51Z",
+    "levent alpöge": "2026-12-15T23:35:51Z"
+  },
   "rejected": {
     "File:City Cemetery, Brighton 20201022 124205 (50520148946).jpg": "tombe d'un homonyme : Driver G H Hardy, Royal Field Artillery, pas le mathématicien",
     "File:Intel 4004 Clock - 25th Anniversary of the Microprocessor.jpg": "horloge commémorative Intel (1996), pas la puce",

@@ -55,7 +55,7 @@ SKILLS = [
     {"skill_id": "wider_sources", "version": "1.0",
      "objective": "Read more than Wikipedia: your files, official pages and datasheets of the domain, research papers",
      "summary": "app/web_research.py: files in app/assets/sources/ (or its <domain>/ folder), the pages and datasheets "
-                "of settings.json research.seeds chosen by keyword (robots.txt respected), abstracts from OpenAlex "
+                "of settings.json research.seeds chosen by keyword (public-page fetches use the configured robots.txt check), abstracts from OpenAlex "
                 "and HAL for the sciences; pages kept 30 days in app/instance/research_library/. "
                 "Seen in research.json live_research.pages (kind)."},
     {"skill_id": "quote_check", "version": "1.0",

@@ -15,7 +15,7 @@ Before 2026-12-05 agent001 only asked the LLM for "facts" and "sources": both ca
                       search for the French words on the English Wikipedia;
                     - official pages and datasheets of the channel's domain, chosen by keyword (settings.json
                       "research"."seeds": service-public.fr's tax tables, INSEE's definitions, onsemi's transistor
-                      datasheets), robots.txt respected;
+                      datasheets), with the configured robots.txt check applied to public-page fetches;
                     - the German channel: gather_episode(episode), Lingolia's grammar pages and the DWDS and
                       French Wiktionary entries of the episode's German words;
                     - for the sciences, the abstracts of papers on OpenAlex and HAL (public APIs, no key), each
@@ -239,7 +239,8 @@ def pdf_text(data, max_pages=12):
 
 
 def read_page(url, days):
-    """(title, text) of an official page or a PDF, from the library when read lately; robots.txt respected."""
+    """(title, text) of an official page or a PDF, from the library when read lately; public-page fetches use the
+    configured robots.txt check."""
     hit = library_get(url, days)
     if hit:
         return hit["title"], hit["text"]

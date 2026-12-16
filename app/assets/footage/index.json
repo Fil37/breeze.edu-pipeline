@@ -575,6 +575,46 @@
       "ai_generated": false,
       "query": "grand réveil ancien",
       "fetched_at": "2026-12-07T17:34:05Z"
+    },
+    "snapgen:f141c090-f8ad-11f1-bc36-2eda24cb0884": {
+      "source": "snapgen",
+      "model": "muse-ai-video",
+      "uuid": "f141c090-f8ad-11f1-bc36-2eda24cb0884",
+      "prompt": "Full-frame 16:9 dark scientific visualization of a prime-number table: an orderly grid of faint luminous points with irregular gaps, a few brighter points, deep navy-black background, subtle particles. Slow, calm push-in, shallow depth of field, low-key soft contrast leaving room for overlay. No text, numerals, letters, logos, or faces.",
+      "query": "tableau nombres premiers",
+      "estimated_credits": 1,
+      "ai_generated": true,
+      "file": null,
+      "status": "late",
+      "credits": 0
+    },
+    "snapgen:1e675464-f8c6-11f1-8aca-9e0a87cddc36": {
+      "source": "snapgen",
+      "model": "muse-ai-video",
+      "uuid": "1e675464-f8c6-11f1-8aca-9e0a87cddc36",
+      "prompt": "A single continuous calm shot: an old mathematical journal lying open on a dark wooden desk, aged yellowed paper, faint abstract ink lines and geometric sketches, shallow depth of field, dim moody lighting, slow push-in, 16:9 full-frame science documentary B-roll; no text, letters, numbers, logos, faces, or brands.",
+      "query": "article mathématique ancien",
+      "estimated_credits": 1,
+      "ai_generated": true,
+      "file": "snapgen_1e675464-f8c6-11f1-8aca-9e0a87cddc36.mp4",
+      "status": "done",
+      "credits": 1,
+      "duration": 10,
+      "fetched_at": "2026-12-15T20:30:02Z"
+    },
+    "snapgen:b04a19ce-f8c7-11f1-9201-e65f4e5ac075": {
+      "source": "snapgen",
+      "model": "muse-ai-video",
+      "uuid": "b04a19ce-f8c7-11f1-9201-e65f4e5ac075",
+      "prompt": "Full-frame 16:9 cinematic shot, darkened for a title overlay: an aged 19th-century mathematical manuscript on a wooden desk, dense faded illegible ink workings and geometric sketches, foxing, quill and inkwell nearby, soft candlelight, shallow depth of field, subtle dust motes, slow calm push-in, no readable text, letters, numbers, faces or logos.",
+      "query": "manuscrit ancien mathématiques",
+      "estimated_credits": 1,
+      "ai_generated": true,
+      "file": "snapgen_b04a19ce-f8c7-11f1-9201-e65f4e5ac075.mp4",
+      "status": "done",
+      "credits": 1,
+      "duration": 10,
+      "fetched_at": "2026-12-15T20:41:46Z"
     }
   },
   "queries": {
@@ -627,7 +667,9 @@
     "horloge ancienne": "snapgen:d53d9b72-f249-11f1-bc5b-4e37b02c4d9b",
     "horloge et tableau noir": "snapgen:be670800-f24b-11f1-8002-3e6591d50dcd",
     "écran ordinateur code": "pixabay:847",
-    "grand réveil ancien": "pixabay:19044"
+    "grand réveil ancien": "pixabay:19044",
+    "article mathématique ancien": "snapgen:1e675464-f8c6-11f1-8aca-9e0a87cddc36",
+    "manuscrit ancien mathématiques": "snapgen:b04a19ce-f8c7-11f1-9201-e65f4e5ac075"
   },
   "checked": [
     "lune ciel nuit",
@@ -675,7 +717,9 @@
     "horloge ancienne",
     "horloge et tableau noir",
     "écran ordinateur code",
-    "grand réveil ancien"
+    "grand réveil ancien",
+    "article mathématique ancien",
+    "manuscrit ancien mathématiques"
   ],
   "rejected": {
     "pixabay:159674": "an electrician at an electrical panel, picked for 'usine de puces' (economics, 2026-11-03)",

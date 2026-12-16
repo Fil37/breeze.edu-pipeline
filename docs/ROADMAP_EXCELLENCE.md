@@ -1,687 +1,231 @@
-# Feuille de route vers l'excellence de Breeze
+# Roadmap Excellence de Breeze
 
-## 1. Position actuelle
+Version active : 2026-12-12
 
-Breeze dispose deja d'une architecture serieuse pour produire des videos pedagogiques:
+## Decision
 
-- recherche de sujet, anti-repetition et recherche sourcee;
-- generation de script, storyboard, QA scientifique et corrections;
-- composantes animees typrees et controlees par Pydantic;
-- rendu HTML/Playwright, voix, sous-titres, montage FFmpeg et adaptation verticale;
-- supervision des incidents, provenance des runs, couts, publication avec approbation;
-- dashboard, librairie d'assets, catalogue de pieces electroniques et tests ciblés.
+Le prochain chantier prioritaire est la coherence editoriale du mode Histoire, pas un nouveau renderer ni davantage d'effets. Le defaut observe vient du contrat entre la recherche, le plan, le script et le QA : la chronologie melange les origines et les evenements posterieurs au sujet, puis le plan envoie toute cette chronologie dans l'acte 1.
 
-Le niveau actuel est deja superieur a une simple generation de texte ou a une IA qui dessine librement. Le verrou suivant n'est pas l'ajout d'un nouveau moteur generatif principal. C'est l'augmentation de la **variete visuelle**, de la **continuite spatiale**, de l'**energie cinematographique** et de la **progression pédagogique**.
-
-### Constats issus des instances locales
-
-- La majorite des scenes utilise encore un layout `circuit`, y compris pour les sujets d'economie ou de physique.
-- Les fichiers `render_manifest.json` signalent encore des chevauchements ou elements hors cadre.
-- Les QA electroniques, physiques et economiques contiennent surtout des corrections factuelles de formule, de polarite ou de position.
-- Plusieurs domaines reutilisent une grille tres similaire: titre, schéma principal, formule a droite, petites annotations.
-- Les plans sont deja pedagogiquement solides, mais ils peuvent etre perçus comme trop statiques ou trop “techniques”.
-- Le catalogue de pieces contient beaucoup de composants conceptuels documentés, mais peu sont integres a la veritable API de storyboard du renderer.
-
-## 2. Objectif editorial
-
-Chaque video doit suivre une progression qui maintient l'attention sans compromettre la rigueur:
-
-1. **Accroche visuelle** : une contradiction, une surprise ou une situation familiere.
-2. **Question claire** : une seule question sur l'ecran, en moins de 80 caracteres.
-3. **Plan oral et visuel** : 2 ou 3 parties compréhensibles, annoncees sur le hook ou juste après.
-4. **Construction progressive** : une nouvelle idée par scène, une seule idée principale.
-5. **Preuve visible** : mesure, calcul, experience, graphique ou comparaison.
-6. **Moment aha** : l’idée devient visible avant d'être répétée.
-7. **Clôture active** : réponse explicite, synthese courte, application, aucune nouvelle question.
-
-Un bon rythme n'est pas un maximum d'effets. C'est une alternance entre:
-
-- stabilite pour comprendre;
-- mouvement pour focaliser;
-- gros plan pour verifier;
-- comparaison pour relier;
-- silence relatif pour faire tomber l’information;
-- regain d’energie pour le aha.
-
-## 3. Priorités globales
-
-### P0 — obligatoire avant toute extension visuelle
-
-Ces travaux rendent le pipeline plus fiable et mesurable.
-
-1. **Zero chevauchement resolu avant rendu**
-   - Les `layout_conflicts` ne doivent plus etre recurrences acceptables.
-   - Ajouter une validation finale stricte sur les boîtes réelles du Playwright.
-   - Distinguer les conflits bloquants des simples avertissements.
-   - Bloquer ou corriger automatiquement tout objet hors cadre.
-
-2. **Pipeline visuel versionné**
-   - Ajouter une version du rendu à `manifest.json`.
-   - Conserver une empreinte de chaque `storyboard.json`, `qa.json`, et configuration de theme.
-   - Permettre la comparaison exacte entre deux generations du meme sujet.
-
-3. **Tableau de bord de qualité visuelle**
-   - Mesurer les conflits layout, la densité par scène, les scènes en surcharge, le nombre d’actions, la distance de mouvement, les changements de template et la duree des prises.
-   - Stocker ces metriques dans `render_manifest.json`.
-   - Afficher un score de qualité visuelle séparé du score pédagogique.
-
-4. **Catalogue d’assets strictement typé**
-   - Chaque objet possède un identifiant stable, une licence, une vue minimale, une taille, un style et une compatibilité.
-   - L’LLM ne choisit que des identifiants existants.
-   - Un composant inconnu devient une erreur ou une alerte explicite, jamais un fallback silencieux.
-
-5. **Tests visuels automatisés sur desktop et vertical**
-   - Ajouter un jeu de captures de référence pour 1920x1080 et 1080x1920.
-   - Comparer les captures sur les scènes critiques sans bloquer sur les variations imperceptibles.
-   - Vérifier les zones titre, instrument, formule et sous-titre.
-
-### P1 — amélioration rapide de la qualité
-
-6. **Templates narratifs supplementaires**
-   - Remplacer `circuit` comme défaut universel par une selection réelle:
-     - `hook_context` pour une scène de situation réelle;
-     - `mechanism_closeup` pour un mécanisme ou un appareil;
-     - `before_after` pour une comparaison;
-     - `split_experiment` pour voir et mesurer;
-     - `timeline` pour une evolution historique ou économique;
-     - `formula_walkthrough` pour une preuve pas à pas;
-     - `full_view_detail_view` pour une vue générale puis un gros plan;
-     - `misconception_reveal` pour un avant/apres du raisonnement;
-     - `synthesis` pour la clôture.
-
-7. **Caméra virtuelle déterministe**
-   - Ajouter des actions `camera_push`, `camera_pull`, `camera_pan`, `camera_track`, `camera_focus`, `camera_reset`.
-   - Les mouvements suivent une boite cible, pas une coordonnée arbitraire.
-   - Limiter toute caméra à une échelle lisible et stable sur le titre, les sous-titres et les instruments.
-
-8. **Transitions explicites entre scènes**
-   - `cut` pour une preuve rapide;
-   - `fade` pour changer de niveau;
-   - `wipe` pour comparer;
-   - `push_left/right` pour faire avancer une séquence;
-   - `zoom_through` pour passer du contexte au mecanisme;
-   - `match_move` pour relier deux representations du même objet.
-
-9. **Jeu d’animation par objet**
-   - Apparition, mise en évidence, fonctionnement, mesure, retrait, transmission, comparaison et fermeture.
-   - Chaque action doit avoir une duree minimale lisible et un mot cue précis dans la narration.
-   - Eviter l’empilement de plus de deux mouvements simultanes dans une meme scène.
-
-10. **Un seul cliché du mecanisme par plan**
-   - Vue generale; ensuite agrandissement sur une partie; ensuite mesure ou action; ensuite retour.
-   - Cette progression est plus efficace qu'une seule page surchargée.
-
-11. **Hiérarchie typographique renforcée**
-   - Un titre court, une phrase-clé courte, une formule détaillée seulement si nécessaire.
-   - Maximum 1 formule principale par scène.
-   - Maximum 1 tableau dense par scène.
-   - Formules calculables, pas nombres isolés.
-
-12. **Sons de design synchronises**
-   - Sons faibles liés aux apparitions, mesures, basculements et aha.
-   - Aucun bruit permanent pendant l'explication.
-   - Courbes d'atténuation explicites pour ne pas masquer la voix.
-
-### P2 — diversification des objets
-
-13. **Oscilloscope**
-   - Grille, 2 voies, déclenchement, curseurs Δt/ΔV.
-   - Traces exactes de sinus, carre, triangle, exponentielle et signal mesure.
-   - Source open: [Siglent](https://siglent.com/) n'est pas open; construire le composant graphiquement ou reutiliser des illustrations librement licenciées.
-   - Mode open logiciel pour calculer les traces dans Python puis les dessiner dans le renderer.
-
-14. **GBF/Fonction générateur**
-   - Formes, frequence, amplitude, offset.
-   - Relier directement l'amplitude et la frequence à l'oscilloscope.
-
-15. **Ohmmètre normalise**
-   - Renommer la capacité actuelle `OHMMETER` dans le type public.
-   - Mode Ω, continuite, source interne, circuit hors tension.
-   - Calcul exact de la mesure entre deux pins.
-   - Représenter l'écart entre 1 kΩ seul, 1 kΩ en parallèle, et 1 kΩ en série.
-
-16. **Alimentation, banc de mesure et multimètre**
-   - CV/CC, tension, intensite limitee, polarite, beeper.
-   - Ne pas mélanger l'instrument ohm et sa source propre avec la pile du circuit.
-
-17. **Pièces Fritzing vérifiées**
-   - Créer un catalogue autorisé avec résistance, condensateur, diode, LED, transistor, Arduino, relais, moteur, breadboard, potentiometre et photorésistance.
-   - Conserver les licences CC BY-SA 3.0 et l'attribution.
-   - Source open: [Fritzing Parts](https://github.com/fritzing/fritzing-parts).
-
-18. **Pièces 3D exactes**
-   - Integrer les composants STEP/WRL selectionnés de [KiCad packages3D](https://github.com/KiCad/kicad-packages3D).
-   - Priorite: resistances, condensateurs, boitiers, LED, interrupteurs, broches, cartes, connecteurs.
-   - Ne pas importer un modèle massif sans validation du volume et du port.
-
-19. **RC/RL/RLC**
-   - Courbe charge/decharge, τ, réponse, fréquence de coupure, phase et energie.
-   - Calculs deterministes par Python, pas dessinantion approximative.
-
-20. **Bode, FFT et spectre**
-   - Deux modes: courbe 2D exacte ou representation visuelle simplifiée.
-   - Identifier les pôles, zéros, asymptotes, harmoniques et coupure.
-
-21. **Objets économiques contextuels**
-   - Marché avec offre/demande, banque, entreprise, taxe, revenu, patrimoine, seuil, bascule monetaire.
-   - Reutiliser les icons Lucide plus des assets `bank`, `cart`, `coins`, `scale`, `gauge`.
-
-22. **Objets mathématiques manquants**
-   - Polygone, plan complexe, champ vectoriel, matrice, réseau probabiliste, surface 3D, équation pas à pas.
-   - Reutiliser la couche geometrie ouverte de WebGL/Canvas au lieu d’un nouveau moteur IA.
-
-23. **Objets de physique manquants**
-   - Champ électrique/magnetique, pression fluide, gaz, cycles thermodynamiques, optique, interférences, Doppler, atome/spectre.
-   - Distinguer toujours le modèle exact du modèle approximatif.
-
-### P3 — augmentation narrative contextuelle
-
-24. **Plans réels locaux pour le hook**
-   - Garder Pixabay/Pixabay et Wikimedia comme sources initiales.
-   - Ajouter une provenance complète et un cache local par clip.
-   - Vérifier les licences avant publication commerciale.
-   - Pour chaque hook, chercher une situation réelle qui illustre directement l'erreur commune.
-
-25. **Bibliothèque de contextes par domaine**
-   - Électronique: atelier, laboratoire, breadboard, smartphone, chargeur, led, moteur.
-   - Physique: mer, pendule, voiture, ressort, plan incline, lune, satellite, terre, orage.
-   - Mathematiques: tableau, prix, course, partage, échelle, population, système.
-   - Economie: banque, supermarché, salaire, entreprise, seuil fiscal, chantiers, monnaie.
-
-26. **Personnages ou guides multiples**
-   - Eviter de transformer tous les sujets en pièces abstraites.
-   - Utiliser un petit personnage ou un expert constant pour guider, questionner et vérifier.
-   - Le personnage doit être un guide explicatif, pas une tête parlante decorative.
-
-27. **Narration plus incarnée**
-   - Montrer ce que la voix annonce avant de le dire, au lieu d’apporter l’explication uniquement apres.
-   - Utiliser des gestes visuels: placer, tirer, mesurer, comparer, surligner, annuler.
-   - Synchroniser les mots-clefs et les actions avec les cue exactes du script.
-
-28. **Hook testable**
-   - Construire 3 accroches par sujet:
-     - paradoxale;
-     - quotidienne;
-     - expérimentale.
-   - Mesurer leur taux de conservation dans les tests internes.
-   - Conserver seulement celle qui produit le meilleur comprehension/attention.
-
-## 4. Architecture technique recommandée
-
-### A. Garder le cœur déterministe
-
-Ne pas faire écrire le dessin complet par le LLM. `agent003` écrit la narration, `agent004` choisit des objets existants et des actions, `agent005` vérifie, `agent010` rend.
-
-Ajouter trois couches:
+Ordre cible :
 
 ```text
-agent004
-  -> VisualIntent JSON typé
-  -> catalog lookup
-  -> assets disponibles
-
-LayoutSolver
-  -> positions, collisions, zones
-  -> camera proposal
-
-agent010
-  -> scènes HTML/Canvas/Blender
-  -> FFmpeg
+recherche sourcee et phasee
+  -> plan qui separe histoire / explication / situation actuelle
+  -> exemples resolus de facon deterministe
+  -> narration
+  -> storyboard et frise
+  -> QA des faits, de l'ordre et des exemples
+  -> rendu agent010
 ```
 
-### B. Ajouter un renderer spécialisé open source
+La simulation HTML de Riemann est un prototype editorial utile pour definir le resultat attendu. Elle n'est pas une sortie de la chaine agent001-agent010. La validation finale doit donc porter sur un vrai run Breeze, depuis la recherche jusqu'au MP4.
 
-Le renderer HTML reste utile pour:
+## Diagnostic confirme
 
-- les composants rapides;
-- les textes, formules, tableaux, graphes;
-- les animations précises;
-- les circuits et mesures;
-- les tests offline.
+- `agent001` demande actuellement 5 a 8 dates, de l'origine du sujet jusqu'au sujet et son etat actuel. Les elements posterieurs au tournant peuvent donc entrer dans la meme liste que les origines.
+- `agent001` tronque la chronologie a 8 elements. `TIMELINE` accepte actuellement 2 a 8 evenements. Une cible de 6 a 12 dates exige donc une modification explicite du composant et du rendu; relever uniquement la limite du prompt perdrait encore des donnees.
+- `agent002` place tous les elements de `timeline` dans l'acte 1, puis demande aussi l'etat actuel dans l'acte 2. Il ne connait pas le tournant et ne peut pas separer avant / apres.
+- `agent003` met l'explication et un exemple travaille dans l'acte 2, mais traite toute la chronologie comme acte 1. Son hook pose une question, sans contrat de phases qui empeche une resolution d'arriver avant l'explication.
+- `agent004` dessine une frise persistante pendant l'acte 1, mais ne garantit pas qu'un exemple calcule soit illustre par scene.
+- `agent005` verifie deja que dates, noms et evenements d'une histoire se trouvent dans la chronologie. Il ne controle pas encore le tournant, l'ordre de revelation ni un exemple par beat d'origine.
+- Il n'existe pas encore de `compute_catalog` ni de format de calcul resolu pour `{{compute:...}}`. Les nouveaux calculs ne doivent donc pas etre demandes au modele comme s'ils etaient deja supportes.
 
-Ajouter en option:
+La consequence editoriale est nette : une preuve, un prix ou l'etat actuel peut etre annonce avant que le spectateur ait compris l'enonce. Une simple retouche du prompt d'agent003 ne corrige pas cette cause amont.
 
-- **Manim Community** pour des séquences mathématiques ou physiques plus cinématographiques;
-- **Three.js** pour des vues 3D légères dans le navigateur;
-- **Blender headless** pour les objets 3D difficiles, les cutaways et les vues réalistes non génératives;
-- **ComfyUI + Wan/VACE/LTX** uniquement pour quelques plans contextuels, jamais pour le contenu factuel critique.
+## Contrat Histoire v2
 
-### C. Artifacts reproductibles
+Les champs ci-dessous sont une cible de conception, pas une description du code actuel. Les anciens `research.json`, `outline.json` et `script.json` restent lisibles; le nouveau contrat doit porter sa version et ne pas reinterpreter silencieusement les anciens fichiers.
 
-Pour chaque scène, produire:
+### Recherche agent001
 
-- une capture avant action;
-- une capture après action;
-- une animation frame par frame;
-- un log des boîtes mesurées;
-- une empreinte du template;
-- une liste des assets utilisés;
-- une licence/attribution pour chaque asset.
-
-### D. Catalogue d’assets
-
-Structure suggérée:
-
-```text
-app/assets/catalog/
-  manifest.json
-  electronics/
-  physics/
-  mathematics/
-  economics/
-  general/
-  footage/
-```
-
-Chaque entrée doit contenir:
+Chaque evenement de `timeline` devient une entree sourcee et phasee :
 
 ```json
 {
-  "id": "multimeter_bench",
-  "kind": "instrument",
-  "format": "svg",
-  "license": "MIT",
-  "source": "...",
-  "ports": ["probes"],
-  "states": ["voltage", "ohm", "continuity"],
-  "supports_animation": ["measure", "beep", "set_value"],
-  "attribution": "..."
+  "when": "annee ou periode",
+  "who": ["personne ou institution"],
+  "label": "libelle court",
+  "event": "fait historique et importance pour la suite",
+  "source": "URL de la source lue",
+  "quote": "citation exacte qui justifie le fait",
+  "phase": "origin | turning_point | after",
+  "opens_question": "question laissee ouverte, ou null",
+  "example": {
+    "kind": "calculation",
+    "compute_id": "identifiant autorise",
+    "inputs": {"n": 10}
+  }
 }
 ```
 
-## 5. Rédaction du script pour l’attention
+Regles :
 
-### Règles à renforcer dans `agent003`
+- `origin` : au moins deux etapes anterieures a la naissance du sujet.
+- `turning_point` : exactement une etape, celle ou le sujet est formule ou nait.
+- `after` : progres, reconnaissance institutionnelle, prix et statut le plus recent, seulement si les sources consultables les etablissent.
+- Viser 6 a 12 etapes lorsque les sources le permettent. Ne jamais inventer ou ajouter une date pour atteindre le minimum; une chronologie trop courte ou sans source suffisante est signalee a la supervision et reste a revoir.
+- Toute date, personne, attribution et conclusion doit etre justifiee par une source et une citation verifiable. Une date recente ou une annonce de preuve n'est jamais traitee comme acquise sans verification directe.
+- Les etapes `origin` et `turning_point` doivent avoir un exemple demonstrable. Un calcul numerique est privilegie quand il correspond a ce qui a ete historiquement trouve. Si le calcul serait anachronique ou trompeur, utiliser un cas concret source; ne pas fabriquer un calcul attribue a une personne.
+- `opens_question` transmet une question entre les etapes; la derniere etape avant le tournant peut reprendre la question du hook.
 
-- Une scène répond à une question précise.
-- Une scène ne contient qu’un seul verbe d’explication central.
-- Le sujet apparaît dans les 5 premières secondes ou dans le premier acte visuel.
-- L’exemple garde les mêmes valeurs sur toute la scène.
-- Les termes techniques sont expliqués dès la première occurrence.
-- Toute mesure est répétée par le son et visible à l’écran.
-- Les annonces du plan doivent correspondre exactement aux scènes suivantes.
-- Le dernier mot est une fermeture, pas une redemande.
+`story_schema_version` ou un champ equivalent identifie la nouvelle forme. Ne relever la limite de 8 qu'apres que le composant frise sait afficher et paginer 6 a 12 evenements lisiblement. Ne pas supprimer la limite actuelle avant ce test.
 
-### Rythme conseillé
+### Plan agent002
 
-- Hook: 8 à 15 secondes.
-- Plan: 8 à 12 secondes.
-- Une scène explicative: 12 à 22 secondes.
-- Comparaison finale: 10 à 20 secondes.
-- Total: rester dans la fourchette actuelle de 90 à 180 secondes.
+L'outline conserve des beats identifies, ordonnes et rattaches aux evenements de recherche. Chaque beat porte `phase`, `timeline_refs` et, si pertinent, `opens_question` et `example`. La sortie indique le beat du tournant par un identifiant stable, pas par un index dont la convention 0/1 pourrait diverger.
 
-Ne pas chercher artificiellement à rendre chaque scène de même duree. Une prise difficile peut durer plus longtemps si elle contient une mesure ou une demonstration; une transition peut être plus courte.
-
-## 6. Amélioration de `agent004`
+- Acte 1 : hook, toutes les etapes `origin` dans l'ordre, puis le beat `turning_point`. Aucun beat `after` dans cet acte.
+- Acte 2 : enoncer le sujet en langage simple, preciser ce qu'il affirme et ce qu'il n'affirme pas lorsqu'une confusion est courante, developper l'idee et un exemple, puis presenter les etapes `after` dans l'ordre, et fermer le recit.
+- La situation actuelle n'est racontee qu'apres l'explication. Une etape historique n'est ni omise ni dupliquee sans justification.
+- `story_beats` compte explicitement les beats de l'acte 1; `turning_point_beat_id` identifie le tournant; `scene_count_target` est calcule depuis les beats, jamais fixe a 10.
 
-Créer une phase distincte:
+Le hook pose la question a laquelle la video repond. Juste avant le tournant, le script rappelle cette question dans sa forme exacte. L'acte 1 s'arrete au tournant; l'acte 2 donne la reponse, pas avant.
 
-```text
-1. Propose un VisualIntent minimal.
-2. Résout les IDs contre le catalogue.
-3. Propose des actions temporelles.
-4. Vérifie la cohérence narration/plan.
-5. Vérifie les portées et positions.
-6. Demande une correction ciblée si nécessaire.
-```
+### Script agent003
 
-Ajouter trois classes de storyboard:
+Le prompt Histoire est derive de l'outline phase. Il suit les references de beat, conserve les dates et les personnes sourcees, et ne deplace jamais un evenement `after` avant l'explication.
 
-- **Representational**: le schema exact;
-- **Transformational**: changement visible d'un état;
-- **Contextual**: situation réelle autour du concept.
+- Chaque beat `origin` et `turning_point` raconte son exemple avec des valeurs faciles a suivre et un resultat dit a voix haute lorsque le cas est quantitatif.
+- Le modele ne calcule pas les valeurs et ne peut pas inventer un resultat. Il emet une reference structuree a un calcul autorise, resolue par le code avant storyboard et QA.
+- L'enonce est explique apres la question; les progres, prix et preuves eventuelles ne viennent qu'apres cette explication.
+- Le script distingue "ce que l'hypothese affirme" de "ce qu'elle n'affirme pas" lorsque le risque de contresens est reel.
+- La limite actuelle de 520 a 950 mots reste le point de depart. Ne pas la pousser a 1 100 avant d'avoir mesure la duree et la lisibilite d'un run a 12-14 scenes.
 
-Interdire au moteur de transformer une scène `Representational` en une analogie visuelle non prévue.
+### Calculs deterministes
 
-## 7. Amélioration de `agent005`
+Creer un registre ferme de calculs, et non un interpreteur de code ou une execution libre de fonctions choisies par le LLM. Chaque entree du registre definit : identifiant, schema et bornes des entrees, fonction Python autorisee, precision, format affiche et formulation prononcee.
 
-Ajouter des critères visuels:
+Etape de resolution apres agent003 et avant agent004 :
 
-- densité d’éléments;
-- nombre de concepts simultanes;
-- durée sans mouvement;
-- taille minimale du texte;
-- lisibilité du chiffre mesure;
-- répétition de palette;
-- progression du plan;
-- différence entre scènes voisines;
-- robustesse sur 1080p et vertical;
-- qualité du moment aha.
+1. Valider chaque `compute_id` et ses entrees contre le registre.
+2. Executer le calcul deterministe; refuser un identifiant ou des entrees invalides.
+3. Ecrire le resultat numerique et ses formes affichee/prononcee dans un artefact trace.
+4. Remplacer les marqueurs de narration avant TTS et donner exactement les memes valeurs a agent004 et agent005.
+5. Echouer de facon explicite si une valeur ne peut pas etre resolue; ne jamais laisser `{{compute:...}}` atteindre la voix ou la video finale.
 
-Ajouter des niveaux:
+Commencer avec des calculs deja implementes et verifies dans `app/pieces/` ou d'autres modules numeriques. N'ajouter `mpmath` que si l'inventaire montre un calcul necessaire sans implementation existante; dans ce cas, fixer la version, la precision, les arrondis et des tests de reference. Le modele ne fournit jamais les valeurs finales.
 
-- `blocking` pour une erreur scientifique ou de compréhension;
-- `corrected` pour une amélioration automatique;
-- `polish` pour une amélioration optionnelle;
-- `keep_despite` pour un compromis accepté avec justification.
+### Storyboard agent004
 
-## 8. Amélioration de `agent010`
+- En acte 1, la frise persiste et avance dans le meme ordre que les beats `origin` puis le tournant.
+- Chaque scene d'origine et du tournant montre son exemple avec une piece typee adaptee (table, bar chart, graphe, grille, piece scientifique), pas une `CARD_SCENE` generique seule.
+- La frise ne doit pas montrer 12 petits libelles simultanement. Ajouter une pagination, un defilement ou une fenetre de dates lisible; garder le nombre total de dates dans les donnees meme si seules certaines sont visibles a l'ecran.
+- En acte 2, les evenements `after` sont introduits apres l'enonce. La frise complete peut revenir en synthese une fois l'ordre respecte.
+- Transmettre aux composants les valeurs resolues du calcul, pas une seconde estimation ecrite par le modele.
 
-### Rendu
+### QA agent005
 
-- Pré-calcule toutes les positions avant de dessiner les animations.
-- Anime seulement les propriétés nécessaires.
-- Utilise des courbes d’ease cohérentes.
-- Ne bouge jamais une explication pendant qu’elle est lue sans nécessité.
-- Anime le déplacement avec des trajectoires visibles, pas des sauts.
-- Ajoute des strobe frames ou des marqueurs temporels lors des mesures.
+Ajouter des controles bloquants, avec le nom du beat et les faits attendus dans le retour :
 
-### Dimensions
+- au moins deux beats `origin`, exactement un tournant et un ordre chronologique valide;
+- aucun beat `after` avant la scene qui explique l'enonce;
+- question de l'accroche posee avant sa reponse; pas de resolution annoncee trop tot;
+- un exemple demonstrable pour chaque beat `origin` et `turning_point`; calcul, narration et affichage correspondent au meme resultat resolu;
+- dates, personnes, evenements et statut actuel justifies par les citations sourcees de la recherche;
+- aucune date, affirmation de preuve, reconnaissance ou resultat importe de la memoire du modele.
 
-- Maintenir une différence nette entre horizontal et vertical.
-- Ne pas simplement recopier le layout horizontal avec un crop.
-- Adapter les instruments, tableaux et formules à chaque ratio.
+Les cas editoriaux non resolvables par patch doivent retourner vers l'agent responsable (`agent001`, `agent002` ou `agent003`), et pas etre masques par une correction cosmetique du storyboard.
 
-### Performance
+## Ordre d'implementation
 
-- Mise en cache des captures fixes.
-- Pré-rendu des composants lourds en PNG/WebP.
-- Recalculer uniquement les scènes modifiées.
-- Rendre les scènes en parallèle si les ressources le permettent.
-- Reprendre les scenes échouees sans refaire l’intégralité du run.
+### P0 - Contrat et tests avant les prompts
 
-### Qualité vidéo
+1. Ajouter des fixtures JSON versionnees pour `research`, `outline` et `script`, avec validation des phases et des references de beats.
+2. Fixer la semantique du tournant, de la question, des exemples et du statut actuel; conserver la compatibilite des histoires anciennes.
+3. Tester `TIMELINE` avec 6, 8, 9 et 12 dates. Implementer la pagination et mesurer le rendu a taille video; seulement alors relever le plafond et retirer la troncature de `agent001`.
+4. Ajouter un calcul enregistre minimal de bout en bout, avec tests d'entrees, de precision, de texte prononce et de texte affiche.
 
-- Ajouter une règle de netteté minimale.
-- Vérifier les sous-titres sur fond sombre et clair.
-- Limiter les polices trop petites.
-- Ajouter des transitions de noir ou de fondu.
-- Vérifier l’audio au début et a la fin de chaque scène.
+### P1 - Reparer le flux narratif
 
-## 9. Bibliotheque open source recommandée
+1. `agent001` : produire la chronologie phasee et les citations; ne pas accepter la phase `story` si le tournant ou les sources manquent.
+2. `agent002` : construire les deux actes depuis les phases, sans etape `after` dans l'acte 1; generer le nombre de beats dynamiquement.
+3. Resoudre les calculs entre agent003 et agent004, pour que script, storyboard, QA et TTS partagent les memes donnees.
+4. `agent003` : appliquer les regles du hook, du tournant, des exemples, de l'enonce et des evenements posterieurs.
+5. `agent004` : rendre la frise progressive et un exemple type par beat de l'acte 1.
+6. `agent005` : bloquer les violations de phase, de source, de question et d'exemple.
 
-### Première priorité
+### P2 - Regression complete et qualite visuelle
 
-- Fritzing Parts: composants électroniques exacts.
-- KiCad packages3D: objets électroniques 3D.
-- Lucide: UI, symboles, mesures et navigation.
-- Fluent Emoji 3D: objets du quotidien déjà utilisé dans Breeze.
-- Manim Community: graphes, démonstrations mathématiques, vecteurs.
-- Three.js: vues 3D légères dans le navigateur.
-- FFmpeg: rendu, concaténation, format, coupe, loudness.
-- Playwright/Chromium: rendu frame, mesure, test et capture.
-- FFprobe: duree, resolution, FPS, canaux audio.
+- Lancer un run Riemann propre en mode histoire, depuis agent001; ne pas reutiliser un `research.json` ou un `outline.json` ancien.
+- Verifier l'ordre des beats dans `outline.json`, `script.json` et `storyboard.json`, puis regarder le MP4 agent010 entier.
+- Rejouer les tests des anciennes histoires et au moins un sujet d'un autre domaine pour verifier que le contrat generalise.
+- Apres validation editoriale, reprendre les priorites visuelles existantes : variation de plans, camera et rythme. Les changements doivent etre juges sur des frames reelles et sur la comprehension, pas uniquement sur le score interne.
 
-### Deuxième priorité
+## Criteres d'acceptation
 
-- Blender: scènes scientifiques ou contextuelles à 3D exacte.
-- Poly Haven: décors, textures, HDRI sous licences vérifiées.
-- glTF-Sample-Assets: objets interchangeables.
-- Wikimedia Commons: images réelles vérifiées fichier par fichier.
-- NASA 3D Resources: espace, satellites, planètes, engins.
-- Kenney: objets simples, interface et pièces de jeu.
-- VACE/Wan/LTX: uniquement pour des plans contextuels optionnels.
+Un run histoire passe seulement si :
 
-### Trois principes open source
+- les etapes necessaires sont sourcees, ordonnees et phasees; au moins deux origines et exactement un tournant sont identifies;
+- aucun evenement `after` ne precede l'explication de l'enonce, et aucun evenement n'est duplique sans raison;
+- le hook pose la question avant toute reponse, puis l'acte 1 s'arrete au tournant;
+- chaque beat d'origine et du tournant possede un exemple honnete et comprehensible; tout calcul est resolu par le registre;
+- les valeurs dites, affichees et verifiees par QA sont identiques;
+- la frise peut representer jusqu'a 12 evenements sans texte illisible ni perte d'evenements;
+- le vrai rendu agent010 montre les scenes attendues, sans ecran repete, avec sous-titres et audio synchronises;
+- les modes non-histoire et les anciennes histoires restent fonctionnels.
 
-1. Ne pas intégrer une ressource sans enregistrer sa licence.
-2. Préférer les ressources procédurales réutilisables aux images uniques.
-3. Garder une version locale de chaque asset utilisée.
+Ne pas fixer des KPI de retention (pourcentages de spectateurs) sans donnees d'audience fiables. Pour l'instant, suivre les invariants ci-dessus, les revisions QA, les abandons de runs et une revue humaine scene par scene.
 
-## 10. Utiliser l’IA payante uniquement comme accélérateur
+## Registre de risque et decisions
 
-Une API payante peut être utile pour:
+- **Evenements contemporains** : "annonce", "verification formelle", "preuve acceptee" et "statut du probleme" ne sont pas synonymes. Employer le terme le plus fort uniquement si les sources fiables le confirment.
+- **Comptage des scenes** : 12 dates ne signifient pas 12 scenes d'acte 1. Seules les phases `origin` et `turning_point` alimentent l'acte 1; les scenes `after` viennent apres l'explication.
+- **Exemples historiques** : ne pas attribuer retrospectivement une demonstration moderne a un mathematicien ancien. L'exemple illustre le resultat; la narration distingue le calcul pedagogique du calcul historiquement effectue.
+- **`mpmath`** : pas une dependance decidee. Faire l'inventaire des fonctions et tester la precision avant de l'introduire.
+- **"bug 11" de la simulation** : le signalement ne fournit pas de reproduction ou d'attendu precis. Le convertir en ticket testable avant de le mettre dans le code ou de le declarer corrige.
+- **Portee** : le mode histoire est generique aux domaines. Riemann est un cas de regression, pas un ensemble de dates ou de fonctions encodees dans les prompts.
 
-- créer un plan contextuel rare;
-- produire une image de reference une fois;
-- proposer plusieurs directions artistiques;
-- transformer une scène de référence en une courte transition.
+## Hors priorite
 
-Elle ne doit pas être utilisée pour:
+Jusqu'a ce que P0-P2 passent, ne pas lancer comme chantier principal : reactivation de Manim, nouveau renderer Blender, generation video IA, accumulation d'assets ou ajout d'effets de camera. Ils ne corrigent pas l'ordre causal observe et risquent d'augmenter le cout sans rendre l'histoire plus juste.
 
-- déterminer une valeur scientifique;
-- dessiner un circuit exact;
-- écrire la mesure d’un instrument;
-- faire varier les lois, formules ou unités;
-- produire une pièce manquante sans validation humaine;
-- remplacer l’animation frame par frame déjà deterministe.
+Les capacites deja disponibles restent reutilisables : recherche web, verifications de citations pour les faits, composants types, pieces calculees, Playwright, frise `TIMELINE`, controle visuel apres rendu, TTS, sous-titres et assemblage FFmpeg. Le travail de cette roadmap consiste a les relier par un contrat narratif fiable.
 
-Provider ideal: plusieurs options via Runway ou Luma peuvent être testees, mais Breeze doit conserver une couche d’abstraction pour pouvoir remplacer le fournisseur.
+## Suite du 2026-12-15
 
-## 11. Mesures de succès
+### Fait
 
-### Attention
+- `app/story_contract.py` : phases, ordre, chaque evenement raconte une fois, fin non devoilee ; controle a la sortie de agent001, agent002 et agent003 (une nouvelle demande avec la raison, puis arret si le contrat reste casse).
+- Citations de la chronologie verifiees comme celles des faits (`web_research.verify_timeline`).
+- `script.json` porte enfin `format`, `timeline` et `beats` : ils etaient ajoutes apres l'ecriture du fichier, donc agent004 ne dessinait jamais la frise.
+- 12 dates au plus, en deux frises (avant / apres) de 8 dates au plus : la pagination de `TIMELINE` n'est plus un prealable.
 
-- 70% des spectateurs dépassent le hook.
-- 50% arrivent à la preuve centrale.
-- 30 à 40% atteignent le aha.
-- Retention stable après les 15 premières secondes.
-- Aucun pic de sortie lié à un long titre ou une surcharge visuelle.
+- Calculs : `app/compute_catalog.py`, 13 exemples pour quatre domaines, resolus par agent002 avant le script, sans `mpmath`.
+- Style : `app/channel_profiles.py`, regles communes et profil par domaine, avec ou sans mode Histoire (sans les images reelles, qui attendent les pilotes).
 
-### Compréhension
+### Decision modifiee : calculer avant le script
 
-- L’audience peut expliquer l’idée en une phrase.
-- L’audience reconnait la différence entre modèle idéal et réalité.
-- L’audience peut identifier la formule active.
-- L’audience peut identifier l’objet qui mesure.
-- Les valeurs sont rappelées sans ambiguité.
+Les calculs du registre sont resolus entre agent002 et agent003, pas apres agent003. Le script est ecrit avec les vrais resultats ; aucun marqueur `{{compute:...}}` n'existe, donc aucun ne peut atteindre la voix.
 
-### Qualité technique
+### Photos Wikimedia Commons dans les histoires
 
-- 0 conflit layout bloquant.
-- 0 objet hors cadre.
-- 0 scène sans action mesurable.
-- 0 texte illisible sur horizontal ou vertical.
-- 0 incohérence script/storyboard.
-- 100% des assets critiques avec licence enregistrée.
-- Reprise possible après interruption.
+La simulation ne les utilisait pas. Cible : le portrait ou l'objet d'epoque accompagne l'evenement, l'exemple calcule reste l'element principal.
 
-### Production
+1. Apres agent001, chercher une photo pour chaque personne ou objet de la chronologie et la mettre en attente de validation humaine (regle inchangee : une personne valide la premiere fois).
+2. agent004 ne recoit que les photos deja validees ; sans photo, pas de silhouette.
+3. Le credit suit le circuit existant (agent007).
 
-- Temps moyen de generation suivi par scene.
-- Cout LLM suivi par agent.
-- Cout TTS suivi par voix.
-- Cout assets suivi si une API externe est utilisée.
-- Nombre de révisions QA suivi.
-- Nombre de reecriture agent003/agent004 suivi.
+Prealable deja decide : valider les trois pilotes d'illustration avant de toucher agent004 / agent005.
 
-## 12. Plan d’implémentation propose
+### Style : regles communes, puis un profil par chaine
 
-### Semaine 1: fiabilite visuelle
+Valable avec ou sans mode Histoire. Les couleurs existent deja (`CHANNEL_THEMES` dans agent010) ; il manque un profil editorial par domaine, lu par agent002, agent003 et agent004 au lieu de regles dispersees dans les prompts.
 
-- Corriger tous les layouts qui restent en conflit.
-- Ajouter des captures verticales de référence.
-- Activer des erreurs bloquantes sur les éléments hors cadre.
-- Mesurer la densité par scène.
-- Introduire la phase `synthesis` pour les fins.
+Regles communes : chaque scene finit sur la question de la suivante ; un exemple avec de vraies valeurs ; dire aussi ce que le sujet ne dit pas ; pas de debut de scene vide ; pas d'image figee plus de 3 s ; textes lisibles sur telephone.
 
-Livrables:
-
-- tests layout améliorés;
-- rapport visuel dans `render_manifest.json`;
-- baseline de captures par domaine.
-
-### Semaine 2: templates et camera
-
-- Ajouter 4 templates: `hook_context`, `full_detail`, `comparison`, `misconception_reveal`.
-- Ajouter push/pull/pan.
-- Introduire les transitions structurées.
-- Réduire les titres superposés.
-
-Livrables:
-
-- un nouveau `layout_template` validé;
-- tests de camera;
-- exemples par domaine.
-
-### Semaine 3: instruments et pieces P1
-
-- Normaliser `OHMMETER`.
-- Ajouter `OSCILLOSCOPE`.
-- Ajouter `FUNCTION_GENERATOR`.
-- Ajouter `RC_RL_RLC`.
-- Ajouter `BODE` ou `SIGNAL_SPECTRUM`.
-
-Livrables:
-
-- 5 pièces electroniques intégrées bout en bout;
-- tests hors ligne;
-- assets Fritzing vérifiés.
-
-### Semaine 4: contexte et assets
-
-- Enrichir le catalogue Fluent, Lucide et Fritzing.
-- Ajouter des clips Pixabays sélectionnés par domaine.
-- Faire une carte d’assets disponible à l’agent004.
-- Interdire les objets absents du catalogue.
-
-Livrables:
-
-- catalogue complet avec licences;
-- moins de fallback générique;
-- hooks plus contextuels.
-
-### Semaine 5: narration et aha
-
-- Générer 3 hooks possibles puis choisir.
-- Ajouter des actions `before`, `proof`, `aha` dans le storyboard.
-- Ajouter une métadonnée de moment aha.
-- Mesurer la place du aha dans la vidéo.
-
-Livrables:
-
-- meilleure accroche;
-- moment aha vérifié;
-- clôtures plus fortes.
-
-### Semaine 6: métrologie
-
-- Dashboard attention/compréhension.
-- Export des metriques de qualité.
-- Comparaison A/B des templates.
-- Rapport de run détaillé.
-
-Livrables:
-
-- boucle d’amélioration mesurée;
-- données pour choisir les assets et templates suivants.
-
-## 13. Liste de repos open source à intégrer en priorité
-
-| Domaine | Dépôt/source | Utilité | Priorité |
+| Chaine | Exemple type d'une scene | Image reelle | A eviter |
 |---|---|---|---|
-| Composants électroniques | https://github.com/fritzing/fritzing-parts | pièces exactes et breadboards | P0 |
-| Composants 3D | https://github.com/KiCad/kicad-packages3D | STEP/WRL exacts | P0 |
-| Empreintes PCB | https://github.com/KiCad/kicad-footprints | plans PCB | P1 |
-| Icônes générales | https://github.com/lucide-icons/lucide | UI, mesures, objets | P0 |
-| Emoji 3D | https://github.com/microsoft/fluentui-emoji | objets du quotidien | P0 |
-| Rendu mathématique | https://github.com/ManimCommunity/manim | démonstrations et graphes | P1 |
-| Browser 3D | https://github.com/mrdoob/three.js | 3D légère | P1 |
-| Assets simples | https://github.com/KenneyNL/Assets | objets 2D/3D | P2 |
-| Décors/textures | https://github.com/Poly-Haven | HDRI, textures, matériaux | P1 |
-| Modèles 3D glTF | https://github.com/KhronosGroup/glTF-Sample-Assets | objets standards | P1 |
-| Multi-modèle vidéo open | https://github.com/Wan-Video/Wan2.1 | plans contextuels optionnels | P3 |
-| Video editing open | https://github.com/ali-vilab/VACE | remplacement, masque, outpainting | P3 |
-| LTX open | https://github.com/Lightricks/LTX-2 | keyframes et plans longue durée | P3 |
-| Montage | https://github.com/FFmpeg/FFmpeg | muxing, export, loudness | P0 |
-| Browser | https://github.com/microsoft/playwright | captures, tests et rendu | P0 |
+| Maths | calcul pas a pas, grille, courbe | portrait, manuscrit | formule seule a l'ecran |
+| Physique | experience et mesure, simulation | instrument, lieu de l'experience | analogie sans grandeur mesuree |
+| Electronique | montage qui fonctionne, valeurs aux bornes | composant reel, puis schema, puis 3D | composant dessine de facon generique |
+| Economie | cas chiffre, serie datee et sourcee | document ou lieu d'epoque | chiffre sans date ni source |
+| Allemand | phrase fausse puis corrigee, en situation | scene de la vie courante | recit historique ; garder les cinq actes |
 
-## 14. Ce qu’il faut éviter
+### Objets 3D : sculta (ex-forma)
 
-- Ne pas laisser l’LLM inventer des composants absents.
-- Ne pas remplacer les données scientifiques par une image générative.
-- Ne pas ajouter un objectif “plus réaliste” sans amélioration pédagogique mesurable.
-- Ne pas utiliser un asset sans licence vérifiée.
-- Ne pas mélanger les sources de mesure:
-  - instrument du circuit;
-  - source interne du ohmmetre;
-  - alimentation du circuit.
-- Ne pas multiplier les objets pour créer l’impression de richesse.
-- Ne pas ajouter une musique forte sous une explication dense.
-- Ne pas afficher plus d’une idée graphique principale par scène.
-- Ne pas confondre mouvement et animation: le mouvement doit avoir une raison explicative.
+`wrong-nebula/forma` s'appelle maintenant `wrong-nebula/sculta`. Essai du 2026-12-15 (version 0.4.7, WASM, isolee) : un boitier a 16 broches rendu en 0,3 s, sans GPU ni Blender, export GLB. Rendu simple, style schema, sans texture ni ombre.
 
-## 15. Décision recommandée
-
-La meilleure trajectoire pour Breeze est hybride, mais déterministe au centre:
-
-```text
-Script exact
-  -> Storyboard typé
-  -> Catalogue d'assets
-  -> Layout exact
-  -> QA scientifique
-  -> Renderer HTML/Blender/Manim
-  -> Clips contextuels rares via une API optionnelle
-  -> FFmpeg et sous-titres
-  -> publication
-```
-
-Les investissements les plus rentables sont, dans cet ordre:
-
-1. templates et caméra;
-2. correction complète des layouts;
-3. catalogue d’assets licenciés;
-4. oscilloscope, ohmmètre, GBF et filtres;
-5. captures automatisées verticales;
-6. hooks contextuels plus cinématographiques;
-7. rendu 3D exact pour objets rares;
-8. API vidéo uniquement pour les plans contextuels optionnels.
-
-Avec cette trajectoire, Claude ou un autre LLM reste un concepteur de narration et de mise en scène. Le logiciel, les objets et les lois scientifiques restent vérifiables, reproductibles et indépendants d’un GPU cloud.
-
-## 16. Avancement
-
-### 2026-12-05
-
-- **Recherche en direct** (hors roadmap, demandé) : `app/web_research.py`. agent001 réécrit sa recherche à partir
-  d'articles Wikipedia lus au moment du run, ouvre chaque URL citée, et trace tout dans `research.json`
-  (`live_research`). Avant cette date, toutes les recherches (dont la vidéo Riemann) venaient de la mémoire du LLM.
-- **Mode Histoire** (demandé) : `--story` / case « Histoire ». Chronologie sourcée jusqu'au sujet, puis
-  explication ; vidéo de 3 à 5 minutes ; frise `TIMELINE` qui se remplit pendant l'acte 1.
-- **P0.2 Pipeline versionné** : `manifest.json` porte le commit du code et le sha256 de chaque fichier écrit.
-- **P0.3 Qualité visuelle** : `visual_quality` dans `render_manifest.json` (score /100) et sur la page de chaîne.
-  Mesure des vidéos actuelles : maths 83, physique 79, économie 71, électronique 35 (7 chevauchements) ;
-  toutes les scènes des 4 chaînes en `circuit`, une seule transition (`fade`).
-
-Prochaines étapes conseillées, dans l'ordre : P1.6 (nouveaux templates, la pénalité « one_template » le montre),
-P0.1 (chevauchements bloquants : l'électronique en a 7), P1.7 (caméra).
-
-### 2026-12-05 (suite) : transistors et nouveaux composants
-
-- **BJT** (NPN, et PNP via `"polarity": "pnp"`), modes bloqué / actif / saturé, placement « émetteur commun » (`layout_solver.place_bjt`) : cause des deux échecs « Les transistors » (le BJT n'existait pas).
-- **10 symboles** tirés de schemdraw (MIT) et de l'Electrical Symbol Library (CC0) → `app/assets/schematic/symbols.json` : condensateur (polarisé ou non), bobine, Zener, photodiode, LDR, fusible, quartz, moteur, buzzer, haut-parleur, chacun avec un état animé. Dessinés en `<image>` (aucun innerHTML).
-- **Seeed Studio** : 10 cartes et modules Grove en REAL_PART ; vidéo alors créditée et proposée sous CC BY-SA 4.0.
-- **Instruments et signaux** (`app/signals.py`, calculs exacts en Python, la page ne fait que dessiner) :
-  `FUNCTION_GENERATOR` (GBF : sinus, carré, triangle, dent de scie, continu), `OSCILLOSCOPE` (2 voies, 10 × 8 divisions,
-  même calibre pour les deux voies, filtre RC du 1er ordre en régime établi, charge/décharge RC, curseurs période,
-  amplitude, τ, déphasage, gain), `BODE_PLOT` (passe-bas, passe-haut ordre 1 ou 2, passe-bande ; asymptotes, fc à −3 dB,
-  lecture d'un point), `TIMING_DIAGRAM` (horloges, bits, bascules D sur front montant, diviseur par 2, portes).
-- **Circuits intégrés** : `NE555` (astable / monostable, f = 1,44 / ((R1 + 2 R2) C) écrite dessus), `D_FLIPFLOP`.
-- Placement « banc de mesure » (`layout_solver.place_bench`) : GBF à gauche, le filtre au milieu, l'oscilloscope à droite.
-- Test : `app/tests/test_signals.py`.
-- `SPECTRUM` : les harmoniques d'un signal périodique (série de Fourier exacte, éventuellement après un filtre) et le
-  signal reconstruit harmonique par harmonique.
-- RLC série : réponse indicielle exacte sur l'oscilloscope (pseudo-période, Q, dépassement, régimes critique et
-  apériodique), énergie ½ C U² ; `BODE_PLOT` calculé à partir de R, C (ou R, L, C : f0 et Q).
-- `OHMMETER` : type public, lu comme le multimètre en Ω / continuité (mesure exacte entre deux broches, circuit hors
-  tension, bip sous 30 Ω, déjà en place).
-- **Pièces 3D KiCad** (`PART_3D`) : 15 modèles VRML de kicad-packages3D (résistance, LED, diode, condensateurs,
-  TO-92, TO-220, DIP-8, DIP-14, bouton, quartz, buzzer, potentiomètre, bobine, barrette) pré-rendus par
-  `app/render/kicad3d.py` (z-buffer numpy, ombrage lissé, reflets, ombre douce) en 12 vues ; la pièce peut tourner
-  sur elle-même (`{"turn": true}`). Crédit KiCad CC BY-SA 4.0 dans la description. Test : `app/tests/test_kicad3d.py`.
-
-### 2026-12-05 (suite) : les autres chaînes
-
-- **Mises en page** (P1) : deux nouvelles pages. `myth_reveal` : « Idée reçue » (rouge, barrée) | « En réalité »
-  (verte, révélée à sa première chose), proposée quand la narration corrige une croyance. `focus` : un seul visuel,
-  grand, sous un projecteur, proposé à toute scène sans circuit (3 entités au plus) et imposé à une scène qui
-  répète la mise en page de la précédente (les vidéos maths, physique, économie et allemand étaient tout en `circuit`).
-- **Transitions** (P1.8) : `transition_in` choisie par scène (fondu au début, coupe après un zoom, balayage pour une
-  comparaison, zoom à travers pour un focus, poussée sinon ; jamais deux fois la même de suite), rendue à l'entrée
-  de la scène. Test : `app/tests/test_templates_transitions.py`.
-- **Pièces calculées** (§21 à 23, et l'allemand) : `app/pieces/` calcule tout en Python et passe à la page des
-  calques de formes simples, révélés un par un (`{"step": n}`), avec chemins qui se tracent, formes qui se
-  déforment, gaz et ondes animés.
-  - Économie : MARKET (équilibre, déplacement, taxe et son incidence, prix plafond/plancher, surplus), TAX_BRACKETS
-    (taux marginal ≠ taux moyen), BREAK_EVEN, COMPOUND, EXCHANGE.
-  - Physique : FIELD_LINES (charges, aimant, courants ; lignes intégrées), OPTICS (lentille convergente ou
-    divergente, trois rayons, image ; réfraction de Snell, réflexion totale), GAS (PV = nRT), PV_CYCLE (travail =
-    aire, transformations vérifiées), INTERFERENCE (i = λD/a), DOPPLER, ATOM_SPECTRUM (hydrogène, Rydberg).
-  - Maths : POLYGON (côtés, angles, aire, Pythagore), COMPLEX_PLANE (produit = rotation, somme, conjugué, racines),
-    MATRIX (déformation du plan, déterminant ; produit case par case), VECTOR_FIELD (nature de l'origine par trace
-    et déterminant), SURFACE_3D (maillage, lignes de niveau, point critique).
-  - Allemand : DECLENSION (tables de la grammaire, adjectifs), CONJUGATION (règles du présent, verbes forts et
-    irréguliers, Perfekt), VOCAB_CARD (genre en couleur, pluriel).
-  - Test : `app/tests/test_drawn_pieces.py` (chaque calcul vérifié à la main, chaque pièce rendue).
-- Reste : bruitages discrets, personnage guide, trois accroches testées par sujet (§26 à 28).
+- Utile pour les objets que KiCad n'a pas (instruments, mecanismes, coupes). Pour les composants, `app/render/kicad3d.py` reste meilleur.
+- Integration la moins couteuse : exporter la forme, la faire rendre en vues tournantes par le moteur de `kicad3d.py`, garder l'image dans `app/assets/`.
+- Licence GPL-3.0 : l'appeler comme programme separe, ne pas copier son code dans Breeze. Projet cree le 2026-12-02 : figer la version.
+- Hors du chemin principal tant que P0-P2 ne sont pas passes.

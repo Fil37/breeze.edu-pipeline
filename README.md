@@ -132,7 +132,7 @@ research_planner:
 - `wider_sources`: your own files first (`.txt`, `.md`, `.html`, `.pdf` put in `app/assets/sources/` or
   `app/assets/sources/<domain>/`, read when their name or beginning shares a word with the topic), the official pages
   and datasheets of `settings.json` `research.seeds` chosen by keyword (service-public.fr's tax tables, INSEE's
-  definitions, onsemi's transistor datasheets; robots.txt respected), and for the sciences the abstracts of papers
+  definitions, onsemi's transistor datasheets; public-page fetches apply the configured robots.txt check), and for the sciences the abstracts of papers
   from OpenAlex and HAL (public APIs, no key). A page read is kept 30 days in `app/instance/research_library/`.
 - `quote_check`: each fact carries the sentence it comes from; it is kept only if that quote (25 characters or
   more) is in the page it cites and every figure of the fact is in the quote. The others go to `unsourced_facts`

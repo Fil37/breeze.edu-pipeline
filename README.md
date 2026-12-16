@@ -213,6 +213,16 @@ its screen shows the value when it is said, the two probes on one component are 
 (collecteur)"), and a badge over a component's name is a conflict even when it points at that component.
 Check: `python app/tests/test_render_gate.py`.
 
+**Pronunciation check (2026-12-16)**: after the voices and before the pictures, `app/pronunciation.py` writes the sounds it
+hears (no language model, so it does not guess the likely word) and compares them with the sounds of the text, at normal
+speed and slowed down. `render_manifest.json` "pronunciation" and the channel's page list the words to listen to, with
+their time: perhaps said wrong, German words said alone (always listed), names nobody has checked. It never blocks a
+render nor makes it "not_healthy". A name listened to and right: `python -m app.pronunciation --approve "Alpöge" "alpœʒ"`
+(the sounds are in the manifest). Off: `"pronunciation_check": false` in settings.json. The model (355 MB) is installed
+once: `app/assets/pronunciation/README.md`; without it, "not_checked". Measured on 50 ElevenLabs voice-overs
+(3,500 words): 17 words reported; simulated faults found: 127 of 150 wrong consonants, 75 of 80 clearly wrong vowels. Not judged: accent,
+tone, pace. Check: `python app/tests/test_pronunciation.py`.
+
 **Cancel and time left (2026-12-07)**: agent000 writes `app/instance/<channel>/progress.json` (the agent at work,
 the time spent in each); the channel page shows the step, the time elapsed and about how long is left (per agent, the
 median of its time over the channel's last 10 runs, minus what this run spent in it), refreshed every 10 s, and a

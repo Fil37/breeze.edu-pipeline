@@ -331,6 +331,13 @@ def foreign_parts(text, language, words=()):
     return [(part, lang) for part, lang in cleaned if re.search(r"[^\W_]", part)]
 
 
+def said_parts(text, foreign=None):
+    """What the voice says for `text`, as [(text, language)] with "fr" for the French: what generate_voice sends,
+    for the pronunciation check (app/pronunciation.py)."""
+    parts = foreign_parts(text, foreign["language"], foreign.get("words") or ()) if foreign else [(text, None)]
+    return [(part if language else normalize_text_for_tts(part), language or "fr") for part, language in parts]
+
+
 def pcm(mp3_path):
     """The samples of an MP3 (mono, 44.1 kHz, float32)."""
     import numpy as np

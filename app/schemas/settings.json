@@ -42,6 +42,7 @@
     "breeze_(economics)": {"voice_id": "5OnMHwgTFgvPVwE8jP6B", "name": "Anaïs - Instructor"},
     "breeze_(allemand)": {"voice_id": "7eVMgwCnXydb3CikjV7a", "name": "Lea - German", "speed": 0.9, "language": "de", "edge": {"voice": "fr-FR-VivienneMultilingualNeural", "rate": "-8%", "foreign_voice": "de-DE-SeraphinaMultilingualNeural", "foreign_rate": "-18%"}, "words": [300, 335], "words_per_sec": 2.75}
   },
+  "pronunciation_check": true,
   "background_music": true,
   "music_style_by_channel": {
     "breeze_(electronics)": "cinematic",

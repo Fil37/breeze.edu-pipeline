@@ -116,6 +116,7 @@ def latest(channel_id):
         "duration": manifest.get("duration"),
         "voice_engine": manifest.get("voice_engine"),
         "render_status": manifest.get("status"),
+        "pronunciation": manifest.get("pronunciation"),
         "scenes": scenes,
         "title": metadata.get("title"),
         "chapters": [{"time": c.split(" ", 1)[0], "seconds": seconds(c.split(" ", 1)[0]), "title": c.split(" ", 1)[-1]}

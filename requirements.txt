@@ -12,6 +12,9 @@ pydantic>=2.0
 numpy
 schemdraw>=0.19        # only to rebuild app/assets/schematic/symbols.json (app/render/schematic_symbols.py)
 edge-tts>=7.0
+onnxruntime            # the pronunciation check (app/pronunciation.py) and its reference sounds, spelled-out numbers
+espeakng-loader
+num2words
 playwright>=1.40        # then: playwright install chromium
 tiktok-uploader==1.2.0  # TikTok (app/tiktok.py): only its upload-form functions; its browser launcher and cookie loader are NOT used
 

@@ -18,3 +18,5 @@ app/assets/commons/*
 !app/assets/commons/index.json
 # sculta, the program (app/render/sculta3d.py): fetched on first use, GPL-3.0; our models and their images are kept
 app/assets/sculta/tool/
+# The pronunciation check's model (355 MB): app/assets/pronunciation/README.md
+app/assets/pronunciation/*.onnx

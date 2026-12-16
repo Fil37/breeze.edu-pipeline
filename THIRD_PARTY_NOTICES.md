@@ -233,3 +233,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 - Rendered by `app/render/kicad3d.py` into `app/assets/kicad3d/<part>.png` (12 views around each part)
 - License: Creative Commons Attribution-ShareAlike 4.0 International with KiCad's design exception, text in
   `app/assets/kicad3d/LICENSE.md`. A video that shows one (PART_3D) credits KiCad and is offered under CC BY-SA 4.0 (agent007).
+
+## Pronunciation check (model and reference sounds)
+
+- wav2vec2-xlsr-53-espeak-cv-ft, https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0), converted to
+  ONNX in 8 bits; `app/assets/pronunciation/vocab.json` is its sound list, the model itself is not committed.
+- espeak-ng, https://github.com/espeak-ng/espeak-ng (GPL-3.0-or-later), through the `espeakng-loader` package: installed
+  by pip, not copied here. Used to check the voice; nothing of either goes into the videos.

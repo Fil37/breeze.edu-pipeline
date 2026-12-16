@@ -4,7 +4,7 @@ INPUT:  app/instance/{channel_id}/storyboard.json (each scene with a visual_brie
 OUTPUT: app/instance/{channel_id}/video.mp4 + subtitles.srt + render_manifest.json = {video_path, duration,
         resolution, renderer_used "html_playwright", rendered_at, status, voice_engine, subtitles_path, scenes:[{scene_id,
         start_sec, end_sec, duration_sec, voice_sec, voice_engine, voice_fallback, layout_template,
-        layout_conflicts, status, error}]}
+        layout_conflicts, status, error}]}; "pronunciation": the words to listen to (app/pronunciation.py), never blocking
 NOTES:  The renderer (the Manim one, agent006, is retired): "web-style" motion design drawn by a browser.
         Per scene, in a temporary folder:
           1. scene_001.mp3   French voice-over (app/tts_manager.generate_voice: ElevenLabs, else
@@ -72,7 +72,8 @@ from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
-from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, spelled_acronyms, voice_report   # the voice: ElevenLabs, else edge-tts
+from app import pronunciation
+from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, said_parts, spelled_acronyms, voice_report   # the voice: ElevenLabs, else edge-tts
 # the ElevenLabs voice-overs already made, reused when a scene is rendered again with the same words (2026-12-07)
 VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance", "voice_cache")
 from app.render import fluent3d, fritzing
@@ -7276,6 +7277,12 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                                                "voice_sec": round(voice, 2),
                                                "voice_engine": engine["used"], "voice_fallback": engine["fallback"],
                                                "status": "ok", "error": None}})
+        if (sound or {}).get("pronunciation"):       # does each voice say its words? reported, never blocking
+            foreign = foreign_voice(sound, storyboard)
+            sound["pronounced"] = pronunciation.check_jobs([
+                {"name": str(job["entry"]["scene_id"]), "audio": job["audio"], "parts": said_parts(
+                    job["plan"]["narration"] if job.get("plan") else
+                    str(scene_field(job["source"], "narration_text", "narration") or "").strip(), foreign)} for job in jobs])
         total_chapters = len(storyboard["scenes"])
         strips = story_contract.story_strip(script)
         jobs[-1]["total"] += END_HOLD      # the video ends: its last picture held, then a fade, not a cut
@@ -7460,6 +7467,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
              "speed": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("speed") or VOICE_SPEEDS.get(channel_id),
              "language": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("language"),
              "edge": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("edge"),
+             "pronunciation": settings.get("pronunciation_check", True),
              "watermark": settings.get("watermark_by_channel", {}).get(channel_id)}
     try:
         if settings.get("dry_run", True):
@@ -7492,6 +7500,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     manifest = {"video_path": video_path, "duration": duration if duration is not None else script.get("total_duration_sec"),
                 "resolution": f"{WIDTH}x{HEIGHT}", "renderer_used": renderer_used, "soundtrack": sound.get("made"),
                 "rendered_at": utc_now(), "status": status, "voice_engine": voice_engine, "scenes": scenes}
+    if sound.get("pronounced"):                          # the words to listen to: not a warning, the video goes on
+        manifest["pronunciation"] = pronunciation.report(sound["pronounced"], scenes)
     spelled = spelled_acronyms(" ".join(str(scene_field(x, "narration_text", "narration") or "") for x in script["scenes"])
                                + " " + str((script.get("plan") or {}).get("narration") or ""))
     if spelled:                                         # said letter by letter: to check by ear (ACRONYM_SOUNDS)

@@ -99,6 +99,17 @@
           {% endfor %}
         </ol>
         {% else %}<p class="muted">{{ _('No render manifest.') }}</p>{% endif %}
+        {% if latest.pronunciation %}
+        {% set pr = latest.pronunciation %}
+        {% if pr.status == "checked" %}
+        <details id="pronunciation"{% if pr.to_listen %} open{% endif %}><summary>{{ _('Words to listen to') }} ({{ pr.to_listen | length }})</summary>
+          {% for label, found in ((_('Perhaps said wrong'), pr.to_listen), (_('German words said alone'), pr.isolated), (_('Names, never checked by someone'), pr.names)) %}
+          {% if found %}<p class="small">{{ label }}</p>
+          <ul class="plain small" lang="fr">{% for w in found %}<li>{% for t in w.times %}<button type="button" class="seek" data-t="{{ [t - 1, 0] | max }}">{{ t | clock }}</button> {% endfor %}<strong>{{ w.word }}</strong> · {{ _('heard') }} « {{ w.heard or "—" }} »</li>{% endfor %}</ul>{% endif %}
+          {% endfor %}
+        </details>
+        {% else %}<p class="muted small">{{ _('Pronunciation not checked') }} ({{ pr.reason }})</p>{% endif %}
+        {% endif %}
         {% if latest.chapters %}
         <details><summary>{{ _('YouTube chapters') }} ({{ latest.chapters | length }})</summary>
           <ul class="plain" lang="fr">{% for c in latest.chapters %}<li><code>{{ c.time }}</code> {{ c.title }}</li>{% endfor %}</ul>

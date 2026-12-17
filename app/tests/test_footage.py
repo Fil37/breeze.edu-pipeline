@@ -186,6 +186,26 @@ class FakeSnapgen:
                 "generated_video": [{"video_url": "https://cdn.example/clip.mp4"}] if self.final == 2 else []}
 
 
+class FlakySnapgen(FakeSnapgen):
+    """Like Muse in real life: the first `fail_first` generations fail (VIDEO_GENERATION_FAILED, 0 credit), then one
+    succeeds. Each POST gets its own uuid so the retry records distinct jobs."""
+    def __init__(self, fail_first=2, **kw):
+        super().__init__(**kw)
+        self.fail_first, self.posts = fail_first, 0
+
+    def __call__(self, method, path, key, data=None):
+        self.calls.append((method, path, dict(data or {})))
+        if path == "/account":
+            return {"user_credit": {"available_credit": self.balance}}
+        if path == "/video-gen/muse":
+            self.posts += 1
+            return {"uuid": f"{self.posts:08d}-f236-11f1-b516-9a79130c9c80", "estimated_credit": self.estimated}
+        failing = self.posts <= self.fail_first
+        return {"status": 3 if failing else 2, "used_credit": 0 if failing else self.used,
+                "error_message": "Video generation failed. Please try again." if failing else None,
+                "generated_video": [] if failing else [{"video_url": "https://cdn.example/clip.mp4"}]}
+
+
 def case_generated():
     problems = []
     if footage.allowed({**hit(1, "ciel, nuages"), "isAiGenerated": True}) is not None:
@@ -217,6 +237,22 @@ def case_generated():
                 problems.append(f"too dear: the credits spent not told ({spent})")
         if footage.load_index()["queries"].get("autre sujet"):
             problems.append("a clip not made was indexed for its query")
+    # RETRY_TRANSIENT: Muse fails twice then succeeds -> the clip is still made (no manual re-click), charged once.
+    with Sandbox([]) as box:
+        api, spent = FlakySnapgen(fail_first=2), []
+        clip = footage.generated_clip("sujet flaky", "A prompt for a flaky model", "k", call=api,
+                                      wait=lambda s: None, spent=spent.append)
+        posts = sum(1 for c in api.calls if c[1] == "/video-gen/muse")
+        if posts != 3 or spent != [1] or not os.path.isfile(clip["file"]) \
+                or box.downloads != ["https://cdn.example/clip.mp4"]:
+            problems.append(f"retry: {posts} tentative(s), spent {spent}, file {clip.get('file')}")
+        api2 = FlakySnapgen(fail_first=footage.GENERATION_MAX_ATTEMPTS)     # always fails -> gives up after the cap
+        try:
+            footage.generated_clip("sujet perdu", "Another prompt", "k", call=api2, wait=lambda s: None)
+            problems.append("retry: a clip was returned although every attempt failed")
+        except footage.FootageError:
+            if sum(1 for c in api2.calls if c[1] == "/video-gen/muse") != footage.GENERATION_MAX_ATTEMPTS:
+                problems.append("retry: did not try GENERATION_MAX_ATTEMPTS times before giving up")
     # agent004: the generated film only when no real clip fits; none at all: no film
     def no_real(query, choose):
         raise footage.FootageError("none of the 8 Pixabay clips shows the subject")

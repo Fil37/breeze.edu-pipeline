@@ -70,6 +70,7 @@ SNAPGEN_MODEL = "muse-ai-video"          # 10 s, 1 credit when measured on 2026-
 GENERATION_MAX_CREDITS = 2               # a clip's ceiling: above it the clip is not used and the error says why
 GENERATION_POLL_SEC = 15
 GENERATION_WAIT_SEC = 600                # Muse: 1 to 3 minutes, about 5 with a reference image
+GENERATION_MAX_ATTEMPTS = 4              # Muse fails at random (VIDEO_GENERATION_FAILED); a failed job costs 0, so retry
 PROMPT_MAX_CHARS = 600
 
 
@@ -251,7 +252,14 @@ def snapgen_request(method, path, key, data=None, timeout=TIMEOUT_SEC):
     response = requests.request(method, SNAPGEN_URL + path, headers={"x-api-key": key, "Accept": "application/json"},
                                 data=data, timeout=timeout)
     if response.status_code != 200:
-        raise FootageError(f"snapgen {path.split('/')[1]}: HTTP {response.status_code}")
+        info = ""                        # surface snapgen's own reason (e.g. MODEL_UNDER_MAINTENANCE), never the key
+        try:
+            detail = (response.json() or {}).get("detail")
+            if isinstance(detail, dict):
+                info = " — " + " : ".join(str(x) for x in (detail.get("error_code"), detail.get("error_message")) if x)
+        except ValueError:
+            pass
+        raise FootageError(f"snapgen {path.split('/')[1]}: HTTP {response.status_code}{info}")
     return response.json()
 
 
@@ -267,45 +275,50 @@ def generated_clip(query, prompt, key, index=None, call=None, wait=None, spent=N
     available = ((call("GET", "/account", key) or {}).get("user_credit") or {}).get("available_credit")
     if not isinstance(available, (int, float)) or available < GENERATION_MAX_CREDITS:
         raise FootageError(f"snapgen: {available!r} credits left, a clip may take {GENERATION_MAX_CREDITS}")
-    job = call("POST", "/video-gen/muse", key, {"prompt": prompt, "model": SNAPGEN_MODEL, "orientation": "landscape",
-                                                "duration": "10"})
-    uuid, estimated = str(job.get("uuid") or ""), job.get("estimated_credit")
-    if not re.fullmatch(r"[0-9a-f-]{36}", uuid):
-        raise FootageError(f"snapgen: no generation started ({str(job.get('error_code') or job)[:120]})")
-    record = {"source": "snapgen", "model": SNAPGEN_MODEL, "uuid": uuid, "prompt": prompt, "query": query,
-              "estimated_credits": estimated, "ai_generated": True}
-    index["clips"][f"snapgen:{uuid}"] = {**record, "file": None, "status": "started"}
-    save_index(index)                    # the credits are spent from here: the trace is kept even if what follows fails
-    if not isinstance(estimated, (int, float)) or estimated > GENERATION_MAX_CREDITS:
-        spent(estimated if isinstance(estimated, (int, float)) else 0)
-        raise FootageError(f"snapgen: the clip costs {estimated!r} credits, more than {GENERATION_MAX_CREDITS}: not used")
-    waited, item = 0, {}
-    while waited <= GENERATION_WAIT_SEC:
-        item = call("GET", f"/history/{uuid}", key) or {}
-        if item.get("status") in (2, 3):
-            break
-        wait(GENERATION_POLL_SEC)
-        waited += GENERATION_POLL_SEC
-    used = item.get("used_credit")
-    index["clips"][f"snapgen:{uuid}"].update(credits=used, status={2: "done", 3: "failed"}.get(item.get("status"), "late"))
-    save_index(index)
-    if isinstance(used, (int, float)) and used > 0:
-        spent(used)
-    if item.get("status") != 2:
-        raise FootageError(f"snapgen: the clip was not made ({str(item.get('error_message') or 'too long')[:120]})")
-    video = (item.get("generated_video") or [{}])[0]
-    url = str(video.get("video_url") or video.get("file_download_url") or "")
-    if urlparse(url).scheme != "https":
-        raise FootageError("snapgen: no file for the clip")
-    name = f"snapgen_{uuid}.mp4"
-    download(url, os.path.join(FOOTAGE_DIR, name))
-    index["clips"][f"snapgen:{uuid}"].update(file=name, duration=10,
-                                             fetched_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    index["queries"][query] = f"snapgen:{uuid}"
-    if query not in index.setdefault("checked", []):
-        index["checked"].append(query)
-    save_index(index)
-    return {**index["clips"][f"snapgen:{uuid}"], "file": os.path.join(FOOTAGE_DIR, name)}
+    last_error = ""
+    for attempt in range(1, GENERATION_MAX_ATTEMPTS + 1):
+        job = call("POST", "/video-gen/muse", key, {"prompt": prompt, "model": SNAPGEN_MODEL,
+                                                    "orientation": "landscape", "duration": "10"})
+        uuid, estimated = str(job.get("uuid") or ""), job.get("estimated_credit")
+        if not re.fullmatch(r"[0-9a-f-]{36}", uuid):
+            raise FootageError(f"snapgen: no generation started ({str(job.get('error_code') or job)[:120]})")
+        record = {"source": "snapgen", "model": SNAPGEN_MODEL, "uuid": uuid, "prompt": prompt, "query": query,
+                  "estimated_credits": estimated, "ai_generated": True, "attempt": attempt}
+        index["clips"][f"snapgen:{uuid}"] = {**record, "file": None, "status": "started"}
+        save_index(index)                # a failed generation costs 0; a success's credits are spent from here
+        if not isinstance(estimated, (int, float)) or estimated > GENERATION_MAX_CREDITS:
+            spent(estimated if isinstance(estimated, (int, float)) else 0)
+            raise FootageError(f"snapgen: the clip costs {estimated!r} credits, more than {GENERATION_MAX_CREDITS}: not used")
+        waited, item = 0, {}
+        while waited <= GENERATION_WAIT_SEC:
+            item = call("GET", f"/history/{uuid}", key) or {}
+            if item.get("status") in (2, 3):
+                break
+            wait(GENERATION_POLL_SEC)
+            waited += GENERATION_POLL_SEC
+        used = item.get("used_credit")
+        index["clips"][f"snapgen:{uuid}"].update(credits=used, status={2: "done", 3: "failed"}.get(item.get("status"), "late"))
+        save_index(index)
+        if isinstance(used, (int, float)) and used > 0:
+            spent(used)
+        if item.get("status") == 2:
+            video = (item.get("generated_video") or [{}])[0]
+            url = str(video.get("video_url") or video.get("file_download_url") or "")
+            if urlparse(url).scheme != "https":
+                raise FootageError("snapgen: no file for the clip")
+            name = f"snapgen_{uuid}.mp4"
+            download(url, os.path.join(FOOTAGE_DIR, name))
+            index["clips"][f"snapgen:{uuid}"].update(file=name, duration=10,
+                                                     fetched_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            index["queries"][query] = f"snapgen:{uuid}"
+            if query not in index.setdefault("checked", []):
+                index["checked"].append(query)
+            save_index(index)
+            return {**index["clips"][f"snapgen:{uuid}"], "file": os.path.join(FOOTAGE_DIR, name)}
+        # RETRY_TRANSIENT (real case 2026-12-17: Muse returned VIDEO_GENERATION_FAILED « please try again » twice, then
+        # made the clip on the 3rd try). A failed/late job costs 0 credit, so re-submit a fresh one before giving up.
+        last_error = str(item.get("error_message") or ("failed" if item.get("status") == 3 else "too long"))[:120]
+    raise FootageError(f"snapgen: the clip was not made after {GENERATION_MAX_ATTEMPTS} attempts ({last_error})")
 
 
 def credit(clip):

@@ -1,0 +1,23 @@
+# L_breeze — control profile read by the harness from the last commit (migrated from the harness config, 2026-12-17).
+files:
+  - app/supervision.py
+  - app/tests/test_supervision.py
+suite: app/tests/test_supervision.py
+tests:
+  - test_cost_is_computed_and_unknown_model_is_none
+  - test_client_records_calls_without_the_key_and_retries_transient
+  - test_client_errors_are_categorised_and_never_switch_model
+  - test_budget_only_lowers_and_stops_calls
+  - test_health_incidents_and_events
+  - test_standup_data_for_the_page
+  - test_model_profiles_by_purpose
+  - test_skills_and_their_approval
+  - test_approvals_apply_only_with_a_handler
+  - test_quality_checks_and_ratings
+  - test_runs_tasks_stages_and_interrupted_runs
+  - test_trash_restore_and_purge
+  - test_operations_backup_startup_disk_brief_and_guard
+  - test_dashboard_has_everything
+  - test_an_approval_is_applied_once
+  - test_an_approved_version_retires_the_earlier_ones
+build: true

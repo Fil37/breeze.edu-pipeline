@@ -178,6 +178,8 @@ def case_brackets():
                                                              "tags": ["a<b", "inégalités"]})
     finally:
         requests.post, requests.put, a008.youtube_access_token = saved
+    if (sent.get("body") or {}).get("status", {}).get("privacyStatus") != "private":
+        problems.append("an upload without a choice is not private")
     snippet = (sent.get("body") or {}).get("snippet") or {}
     text = json.dumps(snippet, ensure_ascii=False)
     if "<" in text or ">" in text:

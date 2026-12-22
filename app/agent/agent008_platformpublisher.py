@@ -4,7 +4,7 @@ INPUT:  app/instance/{channel_id}/video.mp4 + metadata.json + subtitles.srt (age
         + settings (dry_run, enabled_platforms, publisher, youtube_quota_limit,
         youtube_quota_used_today: injected by the orchestrator)
 OUTPUT: one row per platform appended to app/schemas/rows.json, stage "publish",
-        data = {platform, video_id, url, publish_timestamp, quota_used}
+        data = {platform, video_id, url, publish_timestamp, quota_used, privacy}
 NOTES:  The ONLY agent that touches platform APIs. YouTube, and TikTok since 2026-11-26 (app/tiktok.py: the
         vertical video, video_vertical.mp4, on the channel's own TikTok account, through a real browser with that
         account's cookies; private; the cookies' validity watched at every start, COOKIE_WATCH).
@@ -12,7 +12,8 @@ NOTES:  The ONLY agent that touches platform APIs. YouTube, and TikTok since 202
         target "<channel>:<platform>", parameters: the video, its and the metadata's sha256, the title, private);
         it is uploaded when the user approves it on the standup, by publish_approved() given to decide(), and only
         if the video and the metadata are still the ones approved. Without that handler nothing is uploaded.
-        Uploads go out as "private" so a human reviews them before they go public.
+        PRIVACY_CHOSEN (2026-12-22): the user approves "public" or "private"; without an explicit "public" the
+        upload is private. What YouTube really applied is kept ("privacy" of the row and of the approval's outcome).
         On YouTube (direct), the subtitles go up as the video's French captions (captions.insert,
         400 units; the refresh token needs the youtube.force-ssl scope). A caption upload that fails
         leaves the video published: not_healthy, with the reason.
@@ -76,15 +77,16 @@ def youtube_text(text):
     return str(text or "").translate(YOUTUBE_FORBIDDEN)
 
 
-def upload_to_youtube(channel_id, video_path, metadata):
-    """Resumable upload: 1) send metadata, get an upload URL, 2) PUT the video bytes."""
+def upload_to_youtube(channel_id, video_path, metadata, privacy="private"):
+    """Resumable upload: 1) send metadata, get an upload URL, 2) PUT the video bytes. -> (video id, url, the privacy
+    YouTube applied: a public upload may come back private, by its rules or the account's settings)."""
     import requests
     headers = {"Authorization": "Bearer " + youtube_access_token(channel_id)}
     body = {
         "snippet": {"title": youtube_text(metadata["title"]), "description": youtube_text(metadata["description"]),
                     "tags": [youtube_text(t) for t in metadata.get("tags", [])], "categoryId": "27"},  # 27 = Education
         # TODO: review "made for kids" (COPPA) for channels whose age band starts under 13.
-        "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False},
+        "status": {"privacyStatus": "public" if privacy == "public" else "private", "selfDeclaredMadeForKids": False},
     }
     start = requests.post(
         "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
@@ -94,8 +96,9 @@ def upload_to_youtube(channel_id, video_path, metadata):
         upload = requests.put(start.headers["Location"], headers={**headers, "Content-Type": "video/mp4"},
                               data=f, timeout=1800)
     upload.raise_for_status()
-    video_id = upload.json()["id"]
-    return video_id, f"https://www.youtube.com/watch?v={video_id}"
+    answer = upload.json()
+    video_id = answer["id"]
+    return video_id, f"https://www.youtube.com/watch?v={video_id}", (answer.get("status") or {}).get("privacyStatus") or privacy
 
 
 def upload_captions(channel_id, video_id, srt_path):
@@ -171,7 +174,8 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
 
     if platform == "tiktok":
         from app import tiktok
-        status, error, details = tiktok.publish(channel_id, settings, video_path, metadata)
+        chosen = {**settings, "tiktok": {**tiktok.conf(settings), "visibility": publication.get("privacy") or "private"}}
+        status, error, details = tiktok.publish(channel_id, chosen, video_path, metadata)
         publication.update(details)
         return status, error
 
@@ -183,7 +187,8 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
         if uses_uploadpost:
             video_id, url = upload_via_uploadpost(channel_id, platform, video_path, metadata)
         else:
-            video_id, url = upload_to_youtube(channel_id, video_path, metadata)
+            video_id, url, publication["privacy"] = upload_to_youtube(channel_id, video_path, metadata,
+                                                                      publication.get("privacy") or "private")
             publication["quota_used"] = UPLOAD_COST  # Upload-Post spends its own quota, not ours
     except Exception as exc:
         return "critical", f"{platform} upload failed: {exc}"
@@ -237,11 +242,12 @@ def publish_approved(target, parameters, settings=None, upload=None):
     settings = settings or load_json(os.path.join(helpers.SCHEMAS_DIR, "settings.json")) or {}
     helpers.RUN_ID = parameters.get("run_id") or helpers.RUN_ID
     publication = {"platform": platform, "video_id": None, "url": None, "publish_timestamp": None, "quota_used": 0,
-                   "approved": True}
+                   "approved": True, "privacy": "public" if parameters.get("privacy") == "public" else "private"}
     status, error = (upload or publish_one)(channel_id, platform, settings, video_path, load_json(metadata_path), publication)
     append_row({"run_id": helpers.RUN_ID, "channel": channel_id, "agent": AGENT, "stage": "publish",
                 "data": {**publication, **({"error": error} if error else {})}, "timestamp": utc_now(), "status": status})
-    return {"applied": status == "healthy", "status": status, "url": publication.get("url"), "error": error}
+    return {"applied": status == "healthy", "status": status, "url": publication.get("url"), "error": error,
+            "privacy": publication["privacy"]}
 
 
 def run(channel_id: str, settings: dict, routes: list) -> dict:

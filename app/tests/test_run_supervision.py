@@ -208,6 +208,8 @@ def case_publication():
             pass
         fake = lambda channel, platform, st, path, meta, pub: (uploads.append(path), pub.update(url="https://youtu.be/x"), ("healthy", None))[2]
         outcome = s.decide(pending[0]["approval_id"], True, {"publish_video": lambda t, p: a008.publish_approved(t, p, settings, fake)})
+        if outcome.get("privacy") != "private":
+            problems.append(f"uploaded without a choice, not private: {outcome}")
         if not outcome.get("applied") or uploads != [video]:
             problems.append(f"the approved video not uploaded: {outcome} {uploads}")
         a008.publish_one("breeze_(math)", "youtube", settings, video, {"title": "x"}, {})

@@ -42,6 +42,61 @@ def test_the_approval_buttons_send_once():
     assert codes == [302, 302] and calls == ["breeze_(math):youtube"] and missing == 404, (codes, calls, missing)
 
 
+def test_a_video_is_approved_public_or_private():
+    """PRIVACY_CHOSEN (2026-12-22): only the "public" button publishes as public; the standup says what YouTube applied,
+    or why nothing went up; an unknown decision applies nothing."""
+    from unittest.mock import patch
+    import requests
+    from app.agent import agent008_platformpublisher as a008
+    from app.web.app import app
+    st, asked = store(), []
+
+    def handler(target, p):
+        asked.append(p["privacy"])
+        if target.startswith("bad"):
+            return {"applied": False, "reason": "the video changed since the request: nothing uploaded"}
+        return {"applied": True, "privacy": p["privacy"], "url": "https://www.youtube.com/watch?v=x"}
+    app.config.update(SUPERVISION_DB=st.db_path, HANDLERS={"publish_video": handler})
+    try:
+        client = app.test_client()
+        client.get("/lang/fr")
+
+        def ask(target):
+            return st.request_approval("publish_video", target, {"video": "v.mp4", "privacy": "private"})
+        first = ask("a:youtube")
+        page = client.get("/standup").get_data(as_text=True)
+        assert "Publier en public" in page and "Envoyer en privé" in page and "<b>privacy</b>" not in page
+        token = client.get_cookie("csrf").value
+
+        def decide(aid, decision):
+            return client.post(f"/approvals/{aid}", data={"decision": decision, "csrf": token}, follow_redirects=True)
+        assert decide(first, "publish everything").status_code == 400 and not asked
+        assert "<strong>publique</strong>" in decide(first, "approve_public").get_data(as_text=True)
+        assert "<strong>privée</strong>" in decide(ask("b:youtube"), "approve_private").get_data(as_text=True)
+        decide(ask("c:youtube"), "approve")
+        decide(ask("d:youtube"), "reject")
+        assert "the video changed" in decide(ask("bad:youtube"), "approve_public").get_data(as_text=True)
+        assert asked == ["public", "private", "private", "public"], asked
+    finally:
+        app.config.pop("SUPERVISION_DB", None)
+        app.config.pop("HANDLERS", None)
+
+    class Answer:                                        # YouTube keeps private a video sent as public
+        headers = {"Location": "https://upload.example/fake"}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id": "x", "status": {"privacyStatus": "private"}}
+    sent, video = [], Path(tempfile.mkdtemp()) / "video.mp4"
+    video.write_bytes(b"0")
+    with patch.object(requests, "post", lambda url, **kw: (sent.append(kw["json"]["status"]["privacyStatus"]), Answer())[1]), \
+            patch.object(requests, "put", lambda url, **kw: Answer()), patch.object(a008, "youtube_access_token", lambda _: "t"):
+        got = a008.upload_to_youtube("a", str(video), {"title": "t", "description": "d"}, "public")
+    assert sent == ["public"] and got[2] == "private", (sent, got)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted((k, v) for k, v in globals().items() if k.startswith("test_")):

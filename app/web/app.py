@@ -157,6 +157,13 @@ FRENCH = {
     "skipped": "sauté", "this interface starts runs, closes incidents and decides approvals; it publishes nothing without your approval.": "cette interface lance des runs, ferme des incidents et décide des validations ; elle ne publie rien sans votre accord.",
     "Runs in progress": "Runs en cours", "Nothing running.": "Rien en cours.", "Pending approvals": "Validations en attente",
     "Propose skill activations": "Proposer les activations", "Action": "Action", "Target": "Cible", "Parameters": "Paramètres",
+    "A publication is first asked here, then approved on the standup, public or private: only then is the video uploaded.":
+        "Une publication se demande ici, puis se valide sur le point du jour, en public ou en privé : la vidéo ne part qu'à ce moment-là.",
+    "Publish as public": "Publier en public", "Send as private": "Envoyer en privé",
+    "The video is online, visibility:": "La vidéo est en ligne, visibilité :", "See it": "La voir",
+    "The publication was not completed:": "La publication n'est pas complète :",
+    "Public: anyone sees it at once, and your subscribers may be notified. Private: only you, to check it first.":
+        "Public : tout le monde la voit aussitôt, et tes abonnés peuvent être prévenus. Privé : toi seulement, pour la vérifier d'abord.",
     "Decision": "Décision", "Approve": "Approuver", "Reject": "Refuser", "No pending approval.": "Aucune validation en attente.",
     "Skills": "Skills", "Skill": "Skill", "proposed": "proposée", "validated": "validée", "active": "active", "retired": "retirée",
     "Quality checks": "Contrôles qualité", "Check": "Contrôle", "Outcome": "Résultat", "Count": "Nombre", "pass": "réussi",
@@ -573,7 +580,8 @@ def standup():
     from app import youtube_auth
     youtube_tokens = youtube_auth.last_states()          # the last start's check (never a token, no network here)
     return render_template("breeze_standup.html", active="standup", supervision=data, costs=page.costs(),
-                           tiktok_accounts=tiktok_accounts, youtube_tokens=youtube_tokens, **page.standup())
+                           tiktok_accounts=tiktok_accounts, youtube_tokens=youtube_tokens,
+                           decided=publication_outcome(request.args.get("decided", 0, type=int)), **page.standup())
 
 
 def publish_handler(target, parameters):
@@ -588,17 +596,38 @@ APPROVAL_HANDLERS = {"publish_video": publish_handler}
 @app.route("/approvals/<int:approval_id>", methods=["POST"])
 def approval_decide(approval_id):
     """Approve (the handler applies it) or reject a pending approval; CSRF-checked. An action with no handler stays
-    pending: nothing is applied blindly."""
+    pending: nothing is applied blindly. PRIVACY_CHOSEN (2026-12-22): a video is approved "approve_public" or
+    "approve_private"; a plain "approve" stays private. The outcome is shown on the standup."""
     check_csrf()
+    decision = request.form.get("decision")
+    if decision not in ("approve", "approve_public", "approve_private", "reject"):
+        abort(400)
+    handlers = dict(app.config.get("HANDLERS", APPROVAL_HANDLERS))
+    publish = handlers.get("publish_video")
+    if publish:
+        privacy = "public" if decision == "approve_public" else "private"
+        handlers["publish_video"] = lambda target, parameters: publish(target, {**parameters, "privacy": privacy})
     try:
-        supervision().decide(approval_id, request.form.get("decision") == "approve", app.config.get("HANDLERS", APPROVAL_HANDLERS))
+        supervision().decide(approval_id, decision != "reject", handlers)
     except KeyError:
         # already decided (a second click while the first one uploads): back to the list, nothing applied twice
         with supervision().connect() as c:
             row = c.execute("SELECT status FROM approvals WHERE approval_id=?", (approval_id,)).fetchone()
         if row is None or row["status"] == "pending":
             abort(404)
-    return redirect(url_for("standup") + "#approvals")
+    return redirect(url_for("standup", decided=approval_id) + "#approvals")
+
+
+def publication_outcome(approval_id):
+    """What an approved publication gave, for the standup: {applied, privacy, asked, url, reason}, or None."""
+    with supervision().connect() as c:
+        row = c.execute("SELECT action, status, outcome FROM approvals WHERE approval_id=?", (approval_id,)).fetchone()
+    if row is None or row["action"] != "publish_video" or row["status"] != "approved" or not row["outcome"]:
+        return None
+    outcome = json.loads(row["outcome"])
+    url = str(outcome.get("url") or "")
+    return {"applied": outcome.get("applied"), "privacy": outcome.get("privacy"),
+            "url": url if url.startswith("https://") else None, "reason": outcome.get("error") or outcome.get("reason")}
 
 
 STATS = {"running": False, "error": None}      # the reading asked from the Statistics page

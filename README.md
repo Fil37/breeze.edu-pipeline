@@ -1315,9 +1315,10 @@ working provider to get past agent001.
    cookies (Netscape `cookies.txt`, logged-in browser) to `app/instance/secrets/cookies_tiktok_<name>.txt`.
    `python -m app.tiktok` shows each account's state; every chain start checks them (COOKIE_WATCH) and opens an
    incident when a session has expired, ends within 7 days or was refused. The channel page's "Publish" section
-   asks for a publication (YouTube or TikTok, the vertical video); it is uploaded, private, after your approval on
+   asks for a publication (YouTube or TikTok, the vertical video); it is uploaded, public or private as you choose, after your approval on
    the standup, and only if the QA passed it with no blocking error (QA_GATE).
-5. Videos are uploaded as **private**: review them in YouTube Studio, then make them public.
+5. On the standup you approve a video **public** or **private** (to review it in YouTube Studio first); nothing chosen
+   means private. YouTube accepts public uploads from an unaudited project since 2026-11-02.
    Each upload costs 1,600 of the 10,000 daily quota units (400 more for its captions,
    `subtitles.srt`), and agent008 refuses to upload when the quota would be exceeded. Captions that
    fail to go up (a token without `youtube.force-ssl`) leave the video published, agent008 `not_healthy`.

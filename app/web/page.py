@@ -265,13 +265,15 @@ def stats():
     names = {r["channel_id"]: r["name"] for r in routes()}
     videos = sorted(({**v, "name": names.get(v["channel"], v["channel"])} for v in data.get("videos") or []),
                     key=lambda v: (-v["views"], str(v.get("published_at") or "")))
+    gone = [v for v in videos if v.get("privacy") == "gone"]      # no longer on YouTube: listed apart, never counted
+    videos = [v for v in videos if v.get("privacy") != "gone"]
     channels = [{"channel_id": c, "name": names.get(c, c), "videos": sum(v["channel"] == c for v in videos),
                  "views": f["views"], "retention": f["retention"]}
-                for c, f in (data.get("by_channel") or {}).items()] if videos else []
+                for c, f in (data.get("by_channel") or {}).items()] if videos or gone else []
     seen = [v for v in videos if v["views"] and v["retention"] is not None]
     weight = sum(v["views"] for v in seen)
     total = sum(v["views"] for v in videos)
-    return {"videos": videos, "channels": sorted(channels, key=lambda c: -c["views"]), "total_views": total,
+    return {"videos": videos, "gone": gone, "channels": sorted(channels, key=lambda c: -c["views"]), "total_views": total,
             "public": sum(v.get("privacy") == "public" for v in videos), "few": total < FEW_VIEWS,
             "retention": sum(v["retention"] * v["views"] for v in seen) / weight if weight else None,
             "updated_at": data.get("updated_at"), "read_error": data.get("error")}

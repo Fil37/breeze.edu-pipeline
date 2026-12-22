@@ -143,7 +143,7 @@ FRENCH = {
         "Un tiret : personne n'a regardé la vidéo, ou YouTube ne donne pas encore de chiffre. Les chiffres de YouTube peuvent avoir un ou deux jours de retard.",
     "public": "publique", "unlisted": "non répertoriée", "private": "privée", "gone": "introuvable",
     "No video published on YouTube yet.": "Aucune vidéo publiée sur YouTube pour l'instant.",
-    "of them public": "publiques",
+    "of them public": "publiques", "Removed from YouTube, not counted:": "Supprimées de YouTube, non comptées :",
     "Published videos": "Vidéos publiées", "Published": "Publiée le", "Platform": "Plateforme", "Link": "Lien",
     "Nothing published yet (uploads are private).": "Rien de publié pour l'instant (les envois sont privés).",
     "QA rejections": "Rejets du QA", "Scores (acc./simp./clarity)": "Notes (exact./simpl./clarté)",

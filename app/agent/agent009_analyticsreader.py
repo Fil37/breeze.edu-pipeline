@@ -66,7 +66,7 @@ def read_video_stats(channel_id, video_id, token=None):
         raise RuntimeError(google_reason(stats))
     items = stats.json().get("items", [])
     if not items:
-        return {"views": 0, "retention": None, "missing": None, "title": None, "privacy": "gone"}
+        return {"views": 0, "retention": None, "missing": None, "title": None, "privacy": "gone"}   # removed since
     views = int(items[0]["statistics"].get("viewCount", 0))
     found = {"views": views, "retention": None, "missing": None, "title": items[0].get("snippet", {}).get("title"),
              "privacy": items[0].get("status", {}).get("privacyStatus")}
@@ -149,6 +149,8 @@ def refresh(settings, routes):
     views_by_topic, publish_count_by_topic = {}, {}
     for row in published:
         video = known.get(row["data"].get("video_id")) or {}
+        if video.get("privacy") == "gone":       # a duplicate removed from YouTube does not make its topic saturated
+            continue
         topic = topics.get((row["run_id"], row["channel"])) or video.get("title")
         if not topic:
             continue

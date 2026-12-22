@@ -89,10 +89,10 @@ def case_partial():
 def case_file(folder):
     rows = [{"run_id": "r1", "channel": A, "stage": "research", "data": {"concept": "Topic"}},
             {"run_id": "standalone", "channel": B, "stage": "research", "data": {"concept": "Wrong"}},
-            published(A, "v1"), published(A, "v2"), published(B, "w1", "standalone"), published(B, "w2", "standalone")]
+            published(A, "v1"), published(A, "v2"), published(A, "v4"), published(B, "w1", "standalone"), published(B, "w2", "standalone")]
     with open(os.path.join(folder, "rows.json"), "w") as f:
         json.dump(rows, f)
-    figures = {"v1": found(40, 30.0, "<b>Title</b>"), "v2": found(0), "w1": found(5, 80.0, "Other"), "w2": found(0, None, None)}
+    figures = {"v1": found(40, 30.0, "<b>Title</b>"), "v2": found(0), "v4": {**found(0, None, None), "privacy": "gone"}, "w1": found(5, 80.0, "Other"), "w2": found(0, None, None)}
     with patch.object(agent009, "INSTANCE_DIR", folder), patch.object(agent009, "ROWS_PATH", os.path.join(folder, "rows.json")), \
             patch.object(agent009, "youtube_access_token", lambda _: "t"), \
             patch.object(agent009, "read_video_stats", lambda c, v, t: dict(figures[v])):
@@ -126,6 +126,10 @@ def case_page(folder):
             for wanted in ("Statistiques", "&lt;b&gt;Title&lt;/b&gt;", "36 %", "publique", "Moins de 100 vues"):
                 if wanted not in text:
                     problems.append(f"missing: {wanted}")
+            shown = page.stats()
+            if len(shown["videos"]) != 4 or [v["video_id"] for v in shown["gone"]] != ["v4"] or \
+                    next(c for c in shown["channels"] if c["channel_id"] == A)["videos"] != 2 or "non comptées" not in text:
+                problems.append("a video removed from YouTube is counted")
             if "<b>Title</b>" in text:
                 problems.append("a title is not escaped")
             if client.post("/stats/refresh", data={"csrf": "forged"}).status_code != 400 or runs:

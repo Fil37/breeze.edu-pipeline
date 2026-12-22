@@ -19,7 +19,7 @@
   <div class="tile"><div class="label">{{ _('Share watched') }}</div><div class="value">{{ percent(retention) }}</div><div class="sub">{{ _('average, each video weighted by its views') }}</div></div>
   <div class="tile"><div class="label">{{ _('Last reading') }}</div><div class="value">{{ updated_at | local_time if updated_at else '—' }}</div><div class="sub">{{ updated_at | local_day if updated_at else _('not read yet') }}</div></div>
 </div>
-{% if videos %}
+{% if videos or gone %}
 {% if few %}<p class="note">{{ _('Fewer than 100 views in all: too few to conclude anything about a subject or a channel.') }}</p>{% endif %}
 <div class="dash mt-20">
   <section class="panel span-2">
@@ -39,6 +39,8 @@
         <td>{% if v.privacy %}<span class="badge {{ 'ok' if v.privacy == 'public' else 'plain' }}">{{ _(v.privacy) }}</span>{% else %}{{ _('not read yet') }}{% endif %}</td>
         <td class="small">{{ (v.published_at or '')[:10] }}</td></tr>{% endfor %}</tbody>
     </table></div>
+    {% if gone %}<details class="mt-12"><summary class="small">{{ _('Removed from YouTube, not counted:') }} {{ gone | length }}</summary>
+      <ul class="list small">{% for v in gone %}<li><strong lang="fr">{{ v.title or v.video_id }}</strong><span class="faint" lang="fr">{{ v.name }} · {{ (v.published_at or '')[:10] }}</span></li>{% endfor %}</ul></details>{% endif %}
     <p class="hint">{{ _('A dash means nobody watched the video, or YouTube gives no figure yet. The figures YouTube gives may be a day or two late.') }}</p>
   </section>
 </div>

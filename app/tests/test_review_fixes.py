@@ -253,7 +253,73 @@ def case_analytics_error():
     return report("9. agent009's error reaches each channel's incident (no more « failed, no message »)", problems)
 
 
+class Answer:
+    def __init__(self, status, data=None, headers=None):
+        self.status_code, self.ok, self.data, self.headers = status, status < 400, data or {}, headers or {}
+
+    def json(self):
+        return self.data
+
+    def raise_for_status(self):
+        if not self.ok:
+            raise RuntimeError(str(self.status_code))
+
+
+def case_views_without_analytics():
+    """Real case 2026-12-22: the YouTube Analytics API was off in the Google project (403 on every video)."""
+    from unittest.mock import patch
+    import requests
+    from app.agent import agent009_analyticsreader as agent009
+
+    def get(url, **_):
+        if "youtubeanalytics" in url:
+            return Answer(403, {"error": {"message": "YouTube Analytics API has not been used in project 1"}})
+        return Answer(200, {"items": [{"statistics": {"viewCount": "42"}}]})
+    with patch.object(agent009, "youtube_access_token", lambda _: "t"), patch.object(requests, "get", get):
+        got = agent009.read_video_stats("breeze_(math)", "x")
+    expected = (42, None, "403 YouTube Analytics API has not been used in project 1")
+    return report("10. analytics refused: the views are kept and Google's own reason is given",
+                  [] if got == expected else [str(got)])
+
+
+def case_no_useless_wait():
+    """HOST_REFUSES: a site whose quota is used up does not hold the run."""
+    from unittest.mock import patch
+    import requests
+    from app import web_research
+    waits, calls, answers = [], [], {"retry": "3600"}
+
+    def get(url, **_):
+        calls.append(url)
+        return Answer(429, headers={"Retry-After": answers["retry"]}) if answers["retry"] else Answer(200)
+
+    def ask():
+        try:
+            web_research._get("https://quota.example/x")
+        except RuntimeError:
+            pass
+    problems = []
+    with patch.object(requests, "get", get), patch.object(web_research.time, "sleep", waits.append), \
+            patch.dict(web_research.REFUSED, clear=True):
+        ask()
+        if waits or len(calls) != 1:
+            problems.append(f"waited {waits} for a site that asks for an hour")
+        answers["retry"] = "2"
+        ask()
+        if waits != [2, 2]:
+            problems.append(f"a short wait is no longer respected: {waits}")
+        ask()
+        if waits != [2, 2]:
+            problems.append(f"still waiting after 2 requests refused to the end: {waits}")
+        answers["retry"] = ""
+        ask()
+        if any(web_research.REFUSED.values()):
+            problems.append("an accepted request does not put the waits back")
+    return report("11. no wait on a site that keeps refusing (429)", problems)
+
+
 if __name__ == "__main__":
     results = [case_meta_labels(), case_arrow_covered(), case_voice(), case_ducking(), case_plan_pages(),
-               case_two_focus(), case_false_checks(), case_fill_still(), case_analytics_error()]
+               case_two_focus(), case_false_checks(), case_fill_still(), case_analytics_error(),
+               case_views_without_analytics(), case_no_useless_wait()]
     sys.exit(0 if all(results) else 1)

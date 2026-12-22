@@ -72,14 +72,23 @@ HISTORY_TITLES = re.compile(r"histo|origine|découverte|chronolog|history|origin
                             re.IGNORECASE)
 
 
+REFUSED = {}               # host: requests refused (429) to the end, in a row
+
+
 def _get(url, params=None):
+    """HOST_REFUSES (seen in research_planner on 2026-12-21: 41 minutes of waits on a quota used up): no wait when the
+    site asks for more than the waits left, nor after 2 requests in a row refused to the end."""
     import requests
-    for attempt in range(3):                     # 429: too many requests; wait what the site asks, 30 s at most
+    host = urlparse(url).netloc.lower()
+    tries = 1 if REFUSED.get(host, 0) >= 2 else 3
+    for attempt in range(tries):                 # 429: too many requests; wait what the site asks, 30 s at most
         response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
-        if response.status_code != 429 or attempt == 2:
-            break
         asked = str(response.headers.get("Retry-After") or "")
-        time.sleep(min(int(asked) if asked.isdigit() else 5 * (attempt + 1), 30))
+        asked = int(asked) if asked.isdigit() else 0
+        if response.status_code != 429 or attempt == tries - 1 or asked > 30 * (tries - 1 - attempt):
+            break
+        time.sleep(min(asked or 5 * (attempt + 1), 30))
+    REFUSED[host] = REFUSED.get(host, 0) + 1 if response.status_code == 429 else 0
     response.raise_for_status()
     return response
 

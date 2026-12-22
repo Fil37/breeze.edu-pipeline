@@ -42,22 +42,36 @@ def youtube_access_token(channel_id):
     return response.json()["access_token"]
 
 
+def google_reason(response):
+    """What Google answered: "403 YouTube Analytics API has not been used in project …". requests keeps only the code."""
+    try:
+        error = response.json().get("error") or {}
+        message = error.get("message") if isinstance(error, dict) else error
+    except (ValueError, AttributeError):
+        message = None
+    return f"{response.status_code} {str(message or 'no reason given')[:300]}"
+
+
 def read_video_stats(channel_id, video_id):
-    """Return (views, retention %) for one video. Read-only GET calls."""
+    """Return (views, retention % or None, why retention is missing or None) for one video. Read-only GET calls.
+    VIEWS_KEPT (2026-12-22): the Analytics API was off in the Google project; its 403 on the first video also threw
+    away the views of every channel, which another API gives."""
     import requests
     headers = {"Authorization": "Bearer " + youtube_access_token(channel_id)}
     stats = requests.get("https://www.googleapis.com/youtube/v3/videos", headers=headers, timeout=30,
                          params={"part": "statistics", "id": video_id})
-    stats.raise_for_status()
+    if not stats.ok:
+        raise RuntimeError(google_reason(stats))
     items = stats.json().get("items", [])
     views = int(items[0]["statistics"].get("viewCount", 0)) if items else 0
     report = requests.get("https://youtubeanalytics.googleapis.com/v2/reports", headers=headers, timeout=30,
                           params={"ids": "channel==MINE", "startDate": "2020-01-01",
                                   "endDate": date.today().isoformat(),
                                   "metrics": "averageViewPercentage", "filters": f"video=={video_id}"})
-    report.raise_for_status()
+    if not report.ok:
+        return views, None, google_reason(report)
     rows = report.json().get("rows") or [[0]]
-    return views, float(rows[0][0])
+    return views, float(rows[0][0]), None
 
 
 def run(channel_id: str, settings: dict, routes: list) -> dict:
@@ -81,14 +95,17 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         views, retention = 0, 0.0
         if not settings.get("dry_run", True) and row["data"]["platform"] == "youtube":
             try:
-                views, retention = read_video_stats(channel, row["data"]["video_id"])
+                views, retention, missing = read_video_stats(channel, row["data"]["video_id"])
+                if missing:
+                    error = f"YouTube retention not read: {missing}"
             except Exception as exc:
                 error = f"YouTube read failed for {row['data']['video_id']}: {exc}"
                 break
         metrics = by_channel.setdefault(channel, {"views": 0, "retention": 0.0, "ctr": 0.0, "revenue_estimate": 0.0})
         metrics["views"] += views
         metrics["revenue_estimate"] = round(metrics["views"] / 1000 * ESTIMATED_RPM, 2)
-        retentions.setdefault(channel, []).append(retention)
+        if retention is not None:
+            retentions.setdefault(channel, []).append(retention)
         views_by_topic[topic] = views_by_topic.get(topic, 0) + views
         # TODO: ctr needs impression data from YouTube Analytics; it stays 0.0 until wired.
 

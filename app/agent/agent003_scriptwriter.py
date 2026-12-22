@@ -7,6 +7,9 @@ NOTES:  Narration only, aiming at 90-180 s (story mode, outline "format": "story
         its spoken narration and what each later scene shows; null when the LLM's plan does not
         match the scenes (agent010 then builds one from the titles). A scene that cannot be drawn as one visual is split.
         Never names a renderer or a template.
+        On a drawn channel (theme chalk, app/pieces/show.py): each scene also gets "show" {piece, state, sees}, what it
+        shows, chosen from the closed list with its values, and the narration says what is seen; a scene with nothing
+        to show, values a piece refuses or the same picture over and over are sent back once (show_problems).
         Redone after a QA reject (reject_to agent003), it gets the QA's feedback in LBREEZE_QA_FEEDBACK
         (app/qa_feedback.py) as a "Corrections demandées par le QA" section of its prompt, with what the
         animation can show: never reads qa.json itself.
@@ -33,13 +36,14 @@ from app.agent import channel_dir, find_route, finish, llm_call, load_json, pars
 from app.language_examples import foreign_quotes, tokens
 from app import channel_profiles, compute_catalog, provenance, story_contract
 from app.qa_feedback import feedback_section, targeted_scenes
+from app.pieces.show import drawn_channel, show_problems, show_rules
 
 AGENT = "agent003"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "narration_script", "version": "1.2", "objective": "Write the spoken narration, scene by scene",
-     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German; a QA revision aimed at some scenes rewrites only those; a value 0 or 1 said without its article (« un à un ») sent back."},
+    {"skill_id": "narration_script", "version": "1.3", "objective": "Write the spoken narration, scene by scene",
+     "summary": "Pace and length per channel; acronyms said in full; one example per scene for German; a QA revision aimed at some scenes rewrites only those; a value 0 or 1 said without its article (« un à un ») sent back; on a drawn channel (theme chalk) each scene chooses what it shows (a piece with its values, a timeline or a formula) and the narration says what is seen, a scene with nothing to show or the same picture again sent back once."},
 ]
 MIN_SCENE_WORDS = 15      # below this a scene's audio is too short for its animations
 WORDS_PER_SEC = 3.1       # the narrator's pace (ElevenLabs at speed 1.12: 3.0 to 3.3 measured on the run of 2026-11-02)
@@ -454,12 +458,13 @@ def style_rules(outline, domain):
     return channel_profiles.section(domain, "script") + (COMPUTED_RULES if outline.get("computed") else "")
 
 
-def script_problems(answer, domain=None, acts=None, outline=None):
-    """(problems: acronyms used before being said in full, a language channel's repeated examples and acts;
-    the scenes' word count): what a retry is asked to fix."""
+def script_problems(answer, domain=None, acts=None, outline=None, drawn=False):
+    """(problems: acronyms used before being said in full, a language channel's repeated examples and acts, a drawn
+    channel's pictures (show_problems); the scenes' word count): what a retry is asked to fix."""
     scenes = answer.get("scenes") or []
     return (undefined_acronyms(scenes, answer.get("plan")) + bare_digits(scenes, answer.get("plan"))
             + (repeated_examples(scenes) if domain == "language" else [])
+            + (show_problems(scenes, domain) if drawn else [])
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {})
             + story_problems(scenes, outline)
             + (style_problems(scenes) if story_contract.is_contract(outline) else [])
@@ -597,6 +602,8 @@ def targeted_script(previous, targets, rules, pace):
                 done["duration_sec"] = len(done["narration_text"].split()) / pace
             if isinstance(new[sid].get("key_visual_moment"), str) and new[sid]["key_visual_moment"].strip():
                 done["key_visual_moment"] = new[sid]["key_visual_moment"].strip()
+            if isinstance(new[sid].get("show"), dict):          # a drawn channel's picture, chosen again
+                done["show"] = new[sid]["show"]
             scene = done
         scenes.append(scene)
     return {"scenes": scenes, "plan": previous.get("plan"), "question": previous.get("question")}
@@ -633,7 +640,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             factor = pace / WORDS_PER_SEC
             least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
-        rules = qa_section + style_rules(outline, domain) + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
+        drawn = domain != "language" and drawn_channel(channel_id)      # the picture is chosen with the words
+        drawing = show_rules(domain) if drawn else ""
+        rules = drawing + qa_section + style_rules(outline, domain) + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
         answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace) if qa_feedback else None
         if answer:
             print(f"--- {AGENT}: targeted revision: only scene(s) {', '.join(sorted(targeted_scenes()))} asked again",
@@ -647,10 +656,13 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             + episode_rules(outline)
             + style_rules(outline, domain)
             + (STORY_RULES.format(least=least, most=most) if story else "")
-            + "\nAnswer with JSON only", 1)
+            + drawing + "\nAnswer with JSON only", 1)
+        if drawn:
+            prompt = prompt.replace('"key_visual_moment": "..."}]', '"key_visual_moment": "...", "show": {"piece": "...", '
+                                    '"state": {...}, "sees": "..."}}]')
         targeted = bool(answer)
         answer = answer or parse_llm_json(llm_call(prompt))
-        acronyms, words = script_problems(answer, domain, outline.get("acts"), outline)
+        acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
         capped = capped or story               # a story stays under about 5 minutes
@@ -660,14 +672,14 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                 + ([LONG_NOTE.format(words=words, most=most)] if too_long else [])
             print(f"--- {AGENT}: asked again: {notes}", file=sys.stderr, flush=True)
             again = parse_llm_json(llm_call(prompt + RETRY_NOTE.format(problems="\n".join(notes))))
-            left, more = script_problems(again, domain, outline.get("acts"), outline)
+            left, more = script_problems(again, domain, outline.get("acts"), outline, drawn)
             shortfall = lambda n: max(0, least - n) + (max(0, n - most) if capped else 0)
             if again.get("scenes") and len(left) <= len(acronyms) and (len(left), shortfall(more)) < (len(acronyms), shortfall(words)):
                 answer, acronyms, words = again, left, more
         if answer.get("scenes"):
             answer, note = copy_edit(answer, domain, outline.get("acts"), outline)
             print(f"--- {AGENT}: {note}", file=sys.stderr, flush=True)
-            acronyms, words = script_problems(answer, domain, outline.get("acts"), outline)
+            acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
     except (RuntimeError, ValueError) as exc:
         return finish(channel_id, AGENT, "script", "critical", output_path, error=str(exc))
 
@@ -716,7 +728,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     short = [s.get("scene_id") for s in scenes if len(str(s.get("narration_text", "")).split()) < MIN_SCENE_WORDS]
     return finish(channel_id, AGENT, "script", status, output_path,
                   data={"scenes": len(scenes), "total_duration_sec": script["total_duration_sec"],
-                        "word_count": script["word_count"], "short_scenes": short, "acronyms_undefined": acronyms})
+                        "word_count": script["word_count"], "short_scenes": short, "acronyms_undefined": acronyms,
+                        "pictures": [s.get("show", {}).get("piece") for s in scenes] if drawn else None})
 
 
 if __name__ == "__main__":

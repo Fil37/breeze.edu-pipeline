@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 COLORS = {"ink": "var(--ink)", "text": "var(--text)", "muted": "var(--muted)", "accent": "var(--accent)",
-          "card": "var(--card)", "border": "var(--border)"}
+          "card": "var(--card)", "border": "var(--border)", "bg": "var(--bg)",
+          "second": "var(--second, #F59E0B)"}   # the second colour of a theme (chalk: gold), else orange
 BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK = "#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"
 PALETTE = (BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK)
 
@@ -107,7 +108,9 @@ class Layer:
         return self.add("rect", x=r(x), y=r(y), w=r(w), h=r(h), fill=fill, c=c, sw=sw, rx=rx, op=op)
 
     def text(self, x, y, s, size=26, c="text", anchor="middle", bold=False):
-        """A text; white text (on a coloured shape) has no halo around it."""
+        """A text; white text (on a coloured shape) has no halo around it. (The chalk trial of 2026-12-07 raised every text to
+        24 at least; carried as an option on 2026-12-22, that floor would have pushed the other channels' pieces out of their
+        frame: on the chalk theme, agent010 sends back a piece whose texts fall under MIN_PIECE_TEXT instead.)"""
         item = self.add("text", x=r(x), y=r(y), s=str(s), size=size, c=c, anchor=anchor, bold=bold)
         if c == "#FFFFFF":
             item["halo"] = False

@@ -100,8 +100,8 @@ AGENT = "agent010"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "html_render", "version": "1.2", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
-     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs, Pocket TTS or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms)."},
+    {"skill_id": "html_render", "version": "1.3", "objective": "Render each scene as a web page, frame by frame, with its voice-over",
+     "summary": "Playwright frames + ffmpeg; voice by ElevenLabs, Pocket TTS or edge-tts, German examples said apart; -16 LUFS; a scene whose page did not change since the last render keeps its frames (render_cache); a badge's arrow under another thing is a conflict; the acronyms spelled letter by letter listed (spelled_acronyms); theme chalk (on trial, no channel yet): black, fine lines, one small chapter line, its own palette for curves and pieces, close points' labels beside them."},
     {"skill_id": "vertical_format", "version": "2.0",
      "objective": "Draw each video a second time for the phone (TikTok, 1080 x 1920), composed for the vertical",
      "summary": "The same scene page in portrait (portraitLayout): the drawing framed on what it occupies and "
@@ -136,7 +136,20 @@ THEMES = {
              "tokens": {**DARK, "bg": "#0B1120", "card": "#172033", "border": "#2A3A55", "primary": "#38BDF8",
                         "electron": "#38BDF8", "accent": "#38BDF8", "grid": "#38BDF8", "glow1": "#0EA5E9", "glow2": "#14B8A6"}},
 }
-CHANNEL_THEMES = {"electronics": "lab", "physics": "space", "math": "notebook", "economics": "data"}
+# "chalk" (the user, 2026-12-07, after a maths video drawn in fine lines on black: "j'aime bien comment ses graphiques
+# sont ses illustrations"): black, thin light lines, one bright accent on the value at work and a second one (gold)
+# for what it is compared with; flat (no card shadow, no frame round a formula); the titles one small line top left,
+# the screen left to the mathematical object.
+THEMES["chalk"] = {"mode": "dark", "background": "plain", "title": "chapter", "subtitle": "chapter", "fonts": ["Inter"],
+                   "effects": [],
+                   "tokens": {**DARK, "bg": "#000000", "card": "#000000", "border": "#3A3A3A", "ink": "#D4D4D4",
+                              "text": "#F5F5F5", "muted": "#8C8C8C", "wire": "#BDBDBD", "icon": "#E5E5E5", "ring": "#000000",
+                              "bulb-off": "#141414", "primary": "#2FD3F5", "electron": "#2FD3F5", "accent": "#2FD3F5",
+                              "grid": "#FFFFFF", "glow1": "#2FD3F5", "glow2": "#F2B705", "second": "#F2B705"},
+                   # the value at work in cyan, what it is compared with in gold, then quiet greys and softer hues
+                   "palette": ["#2FD3F5", "#F2B705", "#E5E5E5", "#FF6B6B", "#9B8CFF", "#7AE7C7", "#FF9F43"],
+                   "flat": True}
+CHANNEL_THEMES = {"electronics": "lab", "physics": "space", "math": "notebook", "economics": "data"}   # "chalk": on trial only
 DEFAULT_STYLE = {"name": "notebook", **THEMES["notebook"]}
 
 
@@ -1480,7 +1493,8 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
             "events": motion_tracks(brief, timeline(brief, voice_duration, planned_duration, spoken), voice_duration + TAIL_PAUSE),
             "laid_out": sorted(laid_out or ()),
             "layout": layout, "panels": [str(t) for t in panel_titles or []][:2],
-            "style": {k: style.get(k) for k in ("name", "mode", "background", "title", "subtitle", "tokens", "effects")},
+            "style": {k: style.get(k) for k in ("name", "mode", "background", "title", "subtitle", "tokens", "effects",
+                                                "palette", "flat")},
             "fonts": list(style.get("fonts", [])), "scene_number": int(scene_number)}
 
 
@@ -1636,6 +1650,17 @@ PAGE_TEMPLATE = r"""<!doctype html>
   #title.glow { text-shadow:0 0 28px color-mix(in srgb, var(--accent) 45%, transparent); }
   #title.display { font-family:"Space Grotesk", "Inter", "DejaVu Sans", sans-serif; font-weight:700; }
   #title .word { display:inline-block; white-space:pre; }
+  /* "chapter": one small line top left, the subtitle (a date, a name) under it; nothing centred over the object */
+  #title.chapter { top:30px; left:56px; width:auto; max-width:1300px; text-align:left; font-size:30px; font-weight:600;
+                   letter-spacing:0; color:var(--text); padding:0; }
+  #subtitle.chapter { top:70px; left:56px; width:auto; max-width:1300px; text-align:left; font-size:22px; color:var(--muted); }
+  body.portrait #title.chapter { top:120px; left:60px; padding:0; font-size:40px; }
+  body.portrait #subtitle.chapter { top:172px; left:60px; padding:0; font-size:30px; }
+  /* "chalk": flat and fine, drawn on black */
+  .theme-chalk .card { box-shadow:none; border-width:1px; }
+  .theme-chalk .card.formula { border:none; background:transparent; }
+  .theme-chalk .label { background:transparent; }
+  .theme-chalk .focus-light { display:none; }          /* black, no spotlight */
   #subtitle { position:absolute; top:136px; width:100%; text-align:center; font-size:40px; color:var(--muted); }
   #subtitle.code { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:32px; letter-spacing:2px; color:var(--accent);
                    text-transform:uppercase; }
@@ -1909,6 +1934,9 @@ const D = JSON.parse(document.getElementById("scene").textContent);
 const stage = document.getElementById("stage"), svg = document.getElementById("wires");
 // The channel's theme (fixed in Python): its tokens (each checked to be a "#RRGGBB"), light or dark.
 const STYLE = D.style || {tokens: {}};
+// The room the titles take at the top: "chapter" (the math channel's dark theme, 2026-12-07) is one small line, the
+// rest of the screen left to the mathematical object; else the title, and the subtitle under it.
+const TITLE_ROOM = STYLE.title === "chapter" ? 100 : (D.subtitle || D.strip ? 200 : 150);
 for (const [key, value] of Object.entries(STYLE.tokens || {}))
   if (/^[a-z0-9-]+$/.test(key) && /^#[0-9A-Fa-f]{6}$/.test(value)) document.documentElement.style.setProperty(`--${key}`, value);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -2050,6 +2078,24 @@ function hideCoveredTicks() {
       if (labels.some(b => hit(b, r, 20)) || (last && hit(last, r, 14))) { t.style.display = "none"; continue; }
       last = r;
     }
+  }
+}
+// Points anchored close together on one graph (the zeros of ζ at 21,02 and 25,01, 2026-12-07): each label under
+// its dot covered the next one. When any two of a graph's point labels meet, all its points carry their label
+// beside them, right and left in turn, the dots then sitting exactly on their values.
+function spreadPointLabels() {
+  const meet = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+  const groups = {};
+  for (const e of Object.values(E)) {
+    const anchor = e.box && e.pop && e.data.body && e.data.body.anchor;
+    if (anchor && anchor.axes && e.pop.querySelector(":scope > .label")) (groups[anchor.axes] ||= []).push(e);
+  }
+  for (const points of Object.values(groups)) {
+    const rects = points.map(e => [e, e.pop.querySelector(":scope > .label").getBoundingClientRect(), e.shape.getBoundingClientRect()]);
+    const crowded = rects.some(([a, la], i) => rects.some(([b, lb, sb], j) => i !== j && (meet(la, lb) || meet(la, sb))));
+    if (!crowded) continue;
+    points.sort((a, b) => a.data.xy[1] - b.data.xy[1] || a.data.xy[0] - b.data.xy[0])
+      .forEach((e, i) => { e.pop.classList.add("aside"); e.pop.classList.toggle("flip", i % 2 === 1); });
   }
 }
 function curvePath(points, map, closed) {   // gaps (null y) split the curve into separate segments
@@ -2680,6 +2726,10 @@ function seekChain(e, t) {
 // SVG, every text from the brief as textContent. Things come in one after the other: set_state {"step": n}
 // (or {"level": n} for a tree), else one every SIMPLE_STEP s from the pop.
 const SIMPLE_STEP = 0.8, SIMPLE_COLORS = ["#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"];
+// a theme's own palette (chalk) replaces the defaults, for the pieces and the curves alike
+if (Array.isArray(STYLE.palette) && STYLE.palette.length) {
+  SIMPLE_COLORS.splice(0, SIMPLE_COLORS.length, ...STYLE.palette); CURVE_COLORS.splice(0, CURVE_COLORS.length, ...STYLE.palette);
+}
 function inTurn(e, key, i, t0 = 0.4) {          // when the i-th thing comes in
   const given = e.states.filter(s => s.at >= 0 && s.state && Number.isInteger(s.state[key]));
   if (!given.length) return (e.spawn || 0) + t0 + i * SIMPLE_STEP;
@@ -2699,6 +2749,14 @@ function arc(cx, cy, r, a0, a1) {               // an SVG pie slice from angle a
 // The drawn pieces (app/pieces/draw.py): layers of plain shapes worked out in Python. Layer i comes in on
 // {"step": i + 1} (else one every SIMPLE_STEP s from the pop); a path draws itself; an item with "from" slides in;
 // "fade_after": j dims the layer when layer j comes; particles bounce and rings grow without end.
+// The drawn pieces' default colours (app/pieces/draw.py PALETTE), turned into the theme's own palette (chalk): the
+// first (blue) becomes the accent, the second (orange) the second colour, and so on.
+const PIECE_DEFAULTS = ["#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"];
+const pieceColour = c => {
+  if (!Array.isArray(STYLE.palette) || typeof c !== "string") return c;
+  const i = PIECE_DEFAULTS.indexOf(c.toUpperCase());
+  return i >= 0 ? STYLE.palette[i % STYLE.palette.length] : c;
+};
 function buildLayers(ent, z, s, p) {
   const uid = `dp-${String(ent.id).replace(/[^\w-]/g, "_")}`, defs = sv("defs", {}, s), markers = {};
   const marker = color => {
@@ -2720,6 +2778,9 @@ function buildLayers(ent, z, s, p) {
     }
     for (const it of L.items) {
       let node = null;
+      if (it.c) it.c = pieceColour(it.c);
+      if (it.fill) it.fill = pieceColour(it.fill);
+      if (it.parts) it.parts = it.parts.map(([part, colour]) => [part, pieceColour(colour)]);
       const stroke = it.c ? {style: `stroke:${it.c}`, "stroke-width": it.w ?? 3, "stroke-linecap": "round", "stroke-linejoin": "round"} : {};
       if (it.k === "line" || it.k === "path") {
         node = it.k === "line" ? sv("line", {x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2, ...stroke}, g)
@@ -4563,6 +4624,7 @@ if (FULL) {   // one large visual: positions spread 1.25 x from the centre
 
 // ---- build the scene once; seek(t) only sets styles
 const GLOW = (STYLE.effects || []).includes("glow"), AREA = (STYLE.effects || []).includes("area");
+if (STYLE.name) stage.classList.add(`theme-${STYLE.name}`);
 if (GLOW) stage.classList.add("fx-glow");
 // The background, built once (the same stars and traces every time: a seeded generator) and moved by
 // seekBackground(t): glows drifting on slow ellipses, a grid sliding, star layers at three speeds,
@@ -4574,7 +4636,9 @@ function addGlow(color, cx, cy, opacity) {
   const g = el("div", "glow"); g.style.background = `radial-gradient(circle, ${color} 0%, transparent 62%)`; g.style.opacity = opacity;
   BG.append(g); GLOWS.push({node: g, cx: cx * D.width, cy: cy * D.height, phase: SEED * 1.7 + GLOWS.length * 2.3});
 }
-if (BGK === "stars") {
+if (BGK === "plain") {
+  // nothing behind the object: black (chalk)
+} else if (BGK === "stars") {
   addGlow("var(--glow1)", 0.2, 0.3, 0.22); addGlow("var(--glow2)", 0.85, 0.75, 0.16);
   for (const [count, size, speed] of [[260, 1.3, 5], [90, 2.2, 12], [24, 3.2, 22]]) {   // far, middle, near: parallax
     const layer = sv("svg", {width: D.width * 2, height: D.height}, BG);
@@ -4748,10 +4812,12 @@ for (const ent of D.entities) {
   else if (ent.vector || ent.type === "CURVE_PLOT") shape = null;   // drawn in SVG below
   else if (ent.body) {                 // a disc (satellite, planet, ball); anchorVectors puts it on its curve
     if (!/^#[0-9A-Fa-f]{6}$/.test(ent.body.color)) ent.body.color = "#F59E0B";   // a colour from the brief: a "#RRGGBB" only
+    if (STYLE.flat && ent.body.color === "#F59E0B" && STYLE.palette) ent.body.color = STYLE.palette[0];   // the default: the accent
     shape = el("div", "body-disc");      // lit from the top left, as the spheres; on a dark theme, glowing in its colour
     Object.assign(shape.style, {width: 2 * ent.body.radius + "px", height: 2 * ent.body.radius + "px",
-      background: `radial-gradient(circle at 35% 30%, color-mix(in srgb, ${ent.body.color} 45%, #FFFFFF) 0%, ${ent.body.color} 45%,`
-                  + ` color-mix(in srgb, ${ent.body.color} 70%, #000000) 100%)`});
+      background: STYLE.flat ? ent.body.color       // flat: a plain point, as drawn with a pen
+        : `radial-gradient(circle at 35% 30%, color-mix(in srgb, ${ent.body.color} 45%, #FFFFFF) 0%, ${ent.body.color} 45%,`
+          + ` color-mix(in srgb, ${ent.body.color} 70%, #000000) 100%)`});
     if (GLOW) shape.style.boxShadow = `0 0 0 3px var(--ring), 0 0 22px color-mix(in srgb, ${ent.body.color} 70%, transparent)`;
   }
   else if (ent.lanes) shape = buildLanes(ent);
@@ -5168,7 +5234,7 @@ function route(a, b, ends, placed, net) {
 // ordinary components move half each. Everything stays inside the stage, below the titles.
 const GAP = 20;
 function place(e, x, y) {
-  const w = e.box.offsetWidth, h = e.box.offsetHeight, top = below(D.subtitle || D.strip ? 200 : 150) + h / 2 + (PANELS ? 12 : 0);
+  const w = e.box.offsetWidth, h = e.box.offsetHeight, top = below(TITLE_ROOM) + h / 2 + (PANELS ? 12 : 0);
   const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel]     // its panel, the backdrop, or the main area
     : FULL ? [40, D.width - 40] : [0, MAIN_RIGHT];
   // Under the titles (and a comparison's row and panel titles) while it fits; taller than the room, centred.
@@ -5184,7 +5250,7 @@ function place(e, x, y) {
 function layoutZones() {           // outside "circuit": where the diagram starts, under the titles and the row
   if (LAYOUT === "circuit") return;
   const row = SIDE ? side.offsetTop + side.offsetHeight + 24 : 0;
-  CONTENT_TOP = Math.max(D.subtitle || D.strip ? 200 : 150, row) + (PANELS ? PANEL_HEAD : 0);
+  CONTENT_TOP = Math.max(TITLE_ROOM, row) + (PANELS ? PANEL_HEAD : 0);
   const titles = Array.isArray(D.panels) && D.panels.length === 2 ? D.panels
     : LAYOUT === "myth_reveal" ? ["Idée reçue", "En réalité"] : [];
   stage.querySelectorAll("[data-panel]").forEach((panel, i) => {
@@ -5519,7 +5585,7 @@ function placePassengers() {
     const host = E[id], s = shapeOf(host), heights = list.map(p => p.box.offsetHeight);
     const right = PANELS && host.panel !== undefined ? PANELS[host.panel][1] : MAIN_RIGHT;
     let y = Math.max((s.t + s.b) / 2 - (heights.reduce((a, b) => a + b, 0) + PASSENGER_GAP * (list.length - 1)) / 2,
-                     below(D.subtitle || D.strip ? 200 : 150));
+                     below(TITLE_ROOM));
     // A stack reaching down to the host's label (below its drawing) goes past that label too.
     const label = labelOf(host), low = y + heights.reduce((a, b) => a + b, 0) + PASSENGER_GAP * (list.length - 1);
     const [l, r] = label && low > label.t ? [Math.min(s.l, label.l), Math.max(s.r, label.r)] : [s.l, s.r];
@@ -5553,7 +5619,7 @@ function fitFrame(r, host) {
   const [x, y] = r.data.xy, v = r.vector;
   const [left, right] = PANELS && host.panel !== undefined ? PANELS[host.panel] : [0, MAIN_RIGHT];
   const reach = (p, d, low, high) => d > 1e-9 ? (high - p) / d : d < -1e-9 ? (low - p) / d : Infinity;
-  let room = Math.min(reach(x, v.dx, left, right), reach(y, v.dy, below(D.subtitle || D.strip ? 200 : 150), FLOOR)) - FRAME_ROOM;
+  let room = Math.min(reach(x, v.dx, left, right), reach(y, v.dy, below(TITLE_ROOM), FLOOR)) - FRAME_ROOM;
   for (const o of Object.values(E)) {        // where the ray enters another component's box (slab method)
     if (!o.box || o.inSide || o === host || o.data.rides === host.data.id || o.data.annotation || o.data.axes) continue;
     const q = boxOf(o);
@@ -5577,7 +5643,7 @@ function makeRoom() {
     const b = boxOf(host), want = Math.min(r.vector.full, MIN_ARROW) + FRAME_ROOM + 6, {dx, dy} = r.vector;
     const [left, right] = PANELS && host.panel !== undefined ? PANELS[host.panel] : [0, MAIN_RIGHT];
     const sx = dx < -0.5 ? Math.max(0, left + want - b.l) : dx > 0.5 ? -Math.max(0, b.r + want - right) : 0;
-    const sy = dy < -0.5 ? Math.max(0, below(D.subtitle || D.strip ? 200 : 150) + want - b.t) : dy > 0.5 ? -Math.max(0, b.b + want - FLOOR) : 0;
+    const sy = dy < -0.5 ? Math.max(0, below(TITLE_ROOM) + want - b.t) : dy > 0.5 ? -Math.max(0, b.b + want - FLOOR) : 0;
     if (sx || sy) place(host, host.data.xy[0] + sx, host.data.xy[1] + sy);
   }
 }
@@ -5711,7 +5777,7 @@ function moveScale(e) {
   const [left, right] = PANELS && e.panel !== undefined ? PANELS[e.panel] : [0, MAIN_RIGHT];
   const total = [0, 0];
   for (const ev of SHIFTS) if (ev.target === e.data.id) { total[0] += ev.shift[0]; total[1] += ev.shift[1]; }
-  const room = [[left + 10 - g.l, right - 10 - g.r], [below(D.subtitle || D.strip ? 200 : 150) - g.t, FLOOR - 10 - g.b]];
+  const room = [[left + 10 - g.l, right - 10 - g.r], [below(TITLE_ROOM) - g.t, FLOOR - 10 - g.b]];
   return total.map((d, i) => {
     const [low, high] = room[i], allowed = clamp(d, Math.min(low, 0), Math.max(high, 0));
     return Math.abs(d) > 1e-6 ? allowed / d : 1;
@@ -5734,7 +5800,7 @@ function curveCentre(curve) {        // the middle of a curve's drawing, stage p
 function placeOutward(host, riders) {
   const c = curveCentre(E[host.data.body.anchor.curve]), s = shapeOf(host), hc = [(s.l + s.r) / 2, (s.t + s.b) / 2];
   const n = Math.hypot(hc[0] - c[0], hc[1] - c[1]) || 1, u = [(hc[0] - c[0]) / n, (hc[1] - c[1]) / n], tg = [-u[1], u[0]];
-  const top = below(D.subtitle || D.strip ? 200 : 150), graph = host.anchorHost;
+  const top = below(TITLE_ROOM), graph = host.anchorHost;
   const legend = graph && graph.data.legend && graph.data.legend.offsetHeight ? rectIn(graph, graph.data.legend) : null;
   const hits = (p, q) => Math.min(p.r, q.r) > Math.max(p.l, q.l) && Math.min(p.b, q.b) > Math.max(p.t, q.t);
   const taken = [shapeOf(host), labelOf(host)].filter(Boolean);   // its disc and its label, not the box around both
@@ -5781,7 +5847,7 @@ function orbitBadge(a, host) {
     const half = Math.min(Math.abs(u[0]) > 1e-9 ? w / 2 / Math.abs(u[0]) : Infinity, Math.abs(u[1]) > 1e-9 ? h / 2 / Math.abs(u[1]) : Infinity);
     const tail = [tip[0] + u[0] * arrow, tip[1] + u[1] * arrow];
     const c = [clamp(tail[0] + u[0] * half, w / 2 + 10, MAIN_RIGHT - w / 2 - 10),
-               clamp(tail[1] + u[1] * half, below(D.subtitle || D.strip ? 200 : 150) + h / 2, FLOOR - h / 2 - 10)];
+               clamp(tail[1] + u[1] * half, below(TITLE_ROOM) + h / 2, FLOOR - h / 2 - 10)];
     const r = {l: c[0] - w / 2, t: c[1] - h / 2, r: c[0] + w / 2, b: c[1] + h / 2};
     return {u, tip, tail, c, clear: !avoid.some(q => Math.min(r.r, q.r) > Math.max(r.l, q.l) && Math.min(r.b, q.b) > Math.max(r.t, q.t))};
   };
@@ -5881,7 +5947,7 @@ function seekMotion(t) {
     const shift = p => [p[0] + d[0], p[1] + d[1]];
     // Kept under the titles (placed for where its target ends, it may start too high): pushed down,
     // its arrow shorter, its tip still on the target.
-    const top = below(D.subtitle || D.strip ? 200 : 150), xy = shift(a.annBase.xy), tail = shift(a.annBase.tail);
+    const top = below(TITLE_ROOM), xy = shift(a.annBase.xy), tail = shift(a.annBase.tail);
     const down = Math.max(0, top - (xy[1] - a.box.offsetHeight / 2));
     setXY(a, [xy[0], xy[1] + down]);
     Object.assign(a.ann, {tip: shift(a.annBase.tip), tail: [tail[0], tail[1] + down], end: shift(a.annBase.end)});
@@ -5900,7 +5966,7 @@ function seekMotion(t) {
 const LABEL_ALONG = [0.5, 0.3, 0.7], LABEL_SHIFTS = [0, 1, -1, 2, -2, 3, -3], STACK_GAP = 8, FAR = 0.3;   // FAR: cost per px moved up or down
 const LABEL_REACH = 80;           // px beyond half the label's width: the farthest a label's centre may sit from its arrow
 function placeVectorLabels() {
-  const header = below(D.subtitle || D.strip ? 200 : 150), placed = [];
+  const header = below(TITLE_ROOM), placed = [];
   const overlaps = (p, q) => Math.min(p.r, q.r) > Math.max(p.l, q.l) && Math.min(p.b, q.b) > Math.max(p.t, q.t);
   const shafts = Object.values(E).filter(o => o.vector).map(o => { const [x, y] = o.data.xy, v = o.vector;
     return [[x, y], [x + v.dx * v.length, y + v.dy * v.length]]; });
@@ -5946,7 +6012,7 @@ function placeVectorLabels() {
   }
 }
 function placeAnnotations() {
-  const header = below(D.subtitle || D.strip ? 200 : 150);
+  const header = below(TITLE_ROOM);
   const placed = Object.values(E).filter(o => o.vector && o.vector.labelBox).map(o => o.vector.labelBox);   // badges avoid vector labels
   const solids = Object.values(E).filter(o => o.box && !o.inSide && !o.data.annotation);
   const axisTitles = solids.filter(o => o.data.axes).flatMap(h => { const p = plotOf(h);   // every graph's: SVG units are stage pixels
@@ -6196,7 +6262,7 @@ function cableArc(jack, tip) {
   const crossed = Object.values(E).filter(o => o.box && !o.inSide).map(boxOf)
     .filter(r => !(tip[0] >= r.l - 4 && tip[0] <= r.r + 4 && tip[1] >= r.t - 4 && tip[1] <= r.b + 4) && segmentHits(jack, tip, r));
   if (!crossed.length) return null;
-  return Math.max(Math.min(...crossed.map(r => r.t), jack[1], tip[1]) - CABLE_ARC, below(D.subtitle || D.strip ? 200 : 150));
+  return Math.max(Math.min(...crossed.map(r => r.t), jack[1], tip[1]) - CABLE_ARC, below(TITLE_ROOM));
 }
 const OHM_BEEP = 30;               // ohms: under this a multimeter in continuity mode beeps
 function ohmReading(v) {           // 470,0 Ω, 1,000 kΩ, 2,200 MΩ: the range a multimeter picks
@@ -6619,6 +6685,18 @@ function cutTexts() {
       if (d.scrollWidth > d.clientWidth + 1 || d.scrollHeight > d.clientHeight + 1)
         found.push(`${e.data.id} cuts the text "${d.textContent.slice(0, 40)}": shorter cells (a few words each)`); });
   }
+  // A drawn piece shrunk until its texts cannot be read (the chalk trial of 2026-12-07: ZETA_ZEROS beside a timeline
+  // and two formulas, its values at 8 px): on the drawn channels (flat theme), where the piece is the scene.
+  if (STYLE.flat) for (const e of Object.values(E)) {
+    if (!e.box || !e.data.simpleParts || !e.data.simpleParts.layers) continue;
+    let smallest = Infinity;
+    e.box.querySelectorAll("svg text").forEach(node => {
+      const size = parseFloat(node.style.fontSize) || 0, ctm = node.getScreenCTM();
+      if (size && ctm && node.textContent.trim()) smallest = Math.min(smallest, size * Math.hypot(ctm.a, ctm.b));
+    });
+    if (smallest < MIN_PIECE_TEXT)
+      found.push(`${e.data.id}'s texts are too small (${Math.round(smallest)} px): give the piece the scene alone, at most one short formula with it`);
+  }
   return found;
 }
 // A drawing's texts may reach past its box (the svg overflows): their real place in the frame.
@@ -6637,8 +6715,9 @@ function textsOutside() {
   }
   return found;
 }
+const MIN_PIECE_TEXT = 17;          // px on the 1920 x 1080 frame: the smallest text of a drawn piece still read on a phone
 function layoutConflicts() {
-  const found = [], header = below(D.subtitle || D.strip ? 200 : 150);
+  const found = [], header = below(TITLE_ROOM);
   const items = Object.values(E).filter(e => e.box && !e.inSide && !e.placedForMotion).map(e => ({id: e.data.id, r: boxOf(e),
     shown: [e.spawn ?? 0, e.out ?? Infinity],
     origin: e.ann ? e.ann.tip : (e.anchorHost ? e.data.xy : null), rides: e.data.rides, badge: !!e.ann,
@@ -6670,6 +6749,13 @@ function layoutConflicts() {
     const hosted = (x, y) => holds(x, y.origin) && (y.badge || !!x.plot || y.id.endsWith(" (label)") || !y.anchorPeer);
     if (a.anchorPeer && b.anchorPeer && Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) < 4)
       continue;                                                 // one point named twice (0,999... and 1): on purpose
+    if (a.anchorPeer && b.anchorPeer && E[a.id].pop.classList.contains("aside") && E[b.id].pop.classList.contains("aside")) {
+      // labels beside their dots (spreadPointLabels): the dots and the labels compared one by one, not their boxes
+      const parts = x => [shapeOf(E[x.id]), labelOf(E[x.id])].filter(Boolean);
+      const meet = (p, q) => Math.min(p.r, q.r) > Math.max(p.l, q.l) + 1 && Math.min(p.b, q.b) > Math.max(p.t, q.t) + 1;
+      if (parts(a).some(p => parts(b).some(q => meet(p, q)))) found.push(`${a.id} overlaps ${b.id}`);
+      continue;
+    }
     if (hosted(a, b) || hosted(b, a)) {
       // ...but never over that thing's name (the transistor video of 2026-12-05: a badge hid « T1 NPN »)
       const [badge, host] = hosted(a, b) ? [b, a] : [a, b];
@@ -6835,7 +6921,7 @@ function buildTimeline() {
   TL.fromTo(SUBTITLE, {autoAlpha: 0, y: 20}, {autoAlpha: 1, y: 0, duration: 0.6}, 0.3);
 }
 document.fonts.ready.then(() => {
-  locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
+  locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); spreadPointLabels(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
   window.layoutConflicts = [...new Set([...layoutConflicts(), ...textsOutside(), ...wireProblems(), ...cutTexts()])];
   buildCamera();
   portraitLayout();

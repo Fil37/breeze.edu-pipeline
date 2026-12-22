@@ -223,6 +223,18 @@ once: `app/assets/pronunciation/README.md`; without it, "not_checked". Measured 
 (3,500 words): 17 words reported; simulated faults found: 127 of 150 wrong consonants, 75 of 80 clearly wrong vowels. Not judged: accent,
 tone, pace. Check: `python app/tests/test_pronunciation.py`.
 
+**Drawn style, an option (2026-12-07, carried onto the story pieces 2026-12-22)**: a theme `chalk` (black, fine lines,
+one accent and a gold second colour, the titles one small line top left) and the number theory pieces worked out by the
+program (the story's PRIME_SIEVE, ZETA_LINE, PRIME_STAIRS, CONVERGENCE, and `app/pieces/numbers.py`: PRIME_BLOCKS). On a channel with this theme, agent004 is told to show
+the mathematics itself and a slide (cards, icons and formulas only) is sent back, and blocks in agent005
+(`slide_decks`). No channel has the theme yet: the math channel keeps `notebook` until the trial run is approved
+(to try it: `"math": "chalk"` in `CHANNEL_THEMES`, app/agent/agent010_html_renderer.py; every other channel is unchanged)
+(`app/tests/test_drawn_style.py`). The picture is chosen with the words (`app/pieces/show.py`): agent002 plans
+beats of things to see, agent003 gives each scene a `show` (a piece with its values, a timeline or a formula, from a
+closed list) and is sent back once for a scene with nothing to show or the same picture again, agent004 draws that
+picture; a story puts its dates on a timeline in 2 scenes at most. A piece's text is never under 24
+(`app/tests/test_drawn_show.py`).
+
 **Cancel and time left (2026-12-07)**: agent000 writes `app/instance/<channel>/progress.json` (the agent at work,
 the time spent in each); the channel page shows the step, the time elapsed and about how long is left (per agent, the
 median of its time over the channel's last 10 runs, minus what this run spent in it), refreshed every 10 s, and a

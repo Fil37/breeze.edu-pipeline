@@ -67,14 +67,14 @@ AGENT = "agent005"
 SKILLS = [
     {"skill_id": "education_qa", "version": "1.0", "objective": "Review accuracy, simplicity and clarity of the video",
      "summary": "Pass, or reject to agent003/agent004 with blocking issues; domain rules per channel."},
-    {"skill_id": "visual_gate", "version": "1.2",
+    {"skill_id": "visual_gate", "version": "1.3",
      "objective": "Send back to agent004 a storyboard, or a rendered video, that still shows visual defects",
      "summary": "Blocking issues (kind layout): before the render, a comparison or focus page that does not fit (a "
                 "circuit across both panels) and a box naming a kind of content instead of a real one (« Code source "
                 "lisible »); after the render (agent000), what agent010 measured on the real page "
                 "(overlaps, frame edges) and a scene with nothing new for more than 8 s on the real voice. Estimates "
                 "never block. Still there after max_revisions: nothing delivered. Setting visual_gate. Seen in qa.json "
-                "issues and the run's revisions."},
+                "issues and the run's revisions.; on a drawn channel (theme chalk), a scene of cards, icons and formulas only (a slide)"},
 ]
 PASS_SCORE = 7             # a score at this level passes, with a warning; below it fails
 SWITCH_LEAD_SEC = 0.6      # an inserted "close the switch" comes this long before the flow
@@ -635,12 +635,12 @@ def fix_circuits(brief, corrections):
     brief["actions"].sort(key=lambda a: a.get("at", 0))
 
 
-def visual_gate(briefs, templates):
+def visual_gate(briefs, templates, drawn=False):
     """The blocking visual problems of the corrected storyboard (see the module's docstring, 4.): a comparison or
     focus page that does not fit its template (agent004's empty_panels), and a box that names a kind of content
     instead of showing one (agent004's meta_labels, INSTANCE_NOT_LABEL). Only facts of the storyboard: what can only
     be estimated before the render (overlaps, still time) is judged after it, on the real page and voice."""
-    from app.agent.agent004_visualbriefgenerator import empty_panels, meta_labels
+    from app.agent.agent004_visualbriefgenerator import empty_panels, meta_labels, slide_decks
     from app.models.visual_brief_schema import SceneVisualBrief as Brief
     valid = {}
     for scene_id, brief in briefs.items():
@@ -648,7 +648,8 @@ def visual_gate(briefs, templates):
             valid[scene_id] = Brief.model_validate(brief)
         except ValueError:                     # the schema check of run() reports it
             pass
-    return list(empty_panels(valid, templates)) + meta_labels(list(valid), valid)
+    return (list(empty_panels(valid, templates)) + meta_labels(list(valid), valid)
+            + (slide_decks(list(valid), valid) if drawn else []))   # a slide, on a drawn channel (REJECT_SLIDE_DECK)
 
 
 # ---------------------------------------------------------------- issue severity (observation mode)
@@ -778,7 +779,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         layout_conflicts += solve_layout(brief, corrections, templates.get(scene_id, "circuit"))
     issues = issue_severities(answer.get("issues"), applied, corrections[from_patches:], briefs)
     if settings.get("visual_gate", True) and skill_active(VISUAL_GATE_SKILL):
-        for text in visual_gate(briefs, templates):
+        from app.agent.agent004_visualbriefgenerator import drawn_channel
+        for text in visual_gate(briefs, templates, drawn_channel(channel_id)):
             found = SCENE_IN_TEXT.search(text)
             issues.append({"scene_id": found.group(1) if found else None, "text": f"layout: {text}", "kind": "layout",
                            "severity": "blocking", "fixed_by": []})

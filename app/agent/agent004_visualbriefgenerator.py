@@ -69,8 +69,8 @@ AGENT = "agent004"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "visual_storyboard", "version": "1.2", "objective": "Turn each scene into a visual brief the renderer can draw",
-     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus; a box naming a kind of content (« Code source lisible ») instead of a real one sent back."},
+    {"skill_id": "visual_storyboard", "version": "1.4", "objective": "Turn each scene into a visual brief the renderer can draw",
+     "summary": "Checked for coherence with the narration and measured on the page before the render; a retry, or a QA revision aimed at some scenes, redraws only the scenes with a problem; an opposition or a corrected statement found in the words opens comparison or myth_reveal, two formulas in a row go to circuit or focus; a box naming a kind of content (« Code source lisible ») instead of a real one sent back; number theory drawn from the program's values (PRIME_GRID, PRIME_COUNT, PRIME_BLOCKS, ZETA_ZEROS, ZETA_SUM); on a drawn channel (theme chalk) the mathematics on screen, a slide (cards and icons only) sent back.; on a drawn channel the script's chosen picture is drawn with its values, and a story puts its dates on a timeline in 2 scenes at most"},
     {"skill_id": "german_sentences", "version": "1.0", "objective": "Show German word order happening on SENTENCE pieces",
      "summary": "Wrong orders marked, the said sentence shown whole, verdicts timed on the move."},
     {"skill_id": "generated_hook_film", "version": "1.0",
@@ -429,6 +429,128 @@ def meta_labels(order, briefs):
                               f"one: put on screen the real {noun.group(0).lower()} the narration means (a real sentence "
                               f"« Bonjour ! », real code « if bouton == 1: », the real bits « 01000010 », real numbers "
                               f"« 2, 3, 5, 7 »), its kind at most as a short title")
+    return errors
+
+
+# The "drawn" channels (theme chalk, user request 2026-12-07 after a maths video drawn from real data: « remplacer
+# les cartes textuelles par des démonstrations mathématiques »): what a slide is made of. A scene of these only, with
+# at least one card or icon, presents the subject instead of showing it (the Riemann run of 2026-12-07, scene 5:
+# three cards « Hardy, 1914 », « Infinité de zéros », « Pas encore tous » and a formula).
+DECK_TYPES = frozenset(ComponentType(t) for t in (
+    "CARD_SCENE", "OBJECT", "ARROW_ANNOTATION", "TEX_FORMULA", "COINS", "BANK", "CART", "TRENDING_UP",
+    "TRENDING_DOWN", "SCALE", "WATER_TANK", "PIPE_VALVE"))
+DECK_MARKS = frozenset(ComponentType(t) for t in ("CARD_SCENE", "OBJECT"))
+DRAWN_NOTE = """
+
+DRAWN STYLE (this channel: fine lines on black, the user wants the mathematics itself on screen, never slides):
+- Every scene shows the mathematical object: a worked-out piece, a graph with its curve, points at their true values,
+  a number grid. The program works out every value: prime numbers with PRIME_SIEVE, PRIME_STAIRS, PRIME_BLOCKS; the
+  zeta function with ZETA_LINE, a series reaching its value with CONVERGENCE; any function with AXES_GRAPH and
+  CURVE_PLOT. Never write a value yourself.
+- A date, a person, an event: a TIMELINE (the date on it) and ONE drawing of what was found (its curve, its formula,
+  its points), never cards about it.
+- A worked-out piece FILLS ITS SCENE: alone, with at most one short formula above it (no TIMELINE, no second piece,
+  no annotation beside it); the piece already writes its values: never a formula repeating them (the critical line
+  Re(s) = 1/2 beside ZETA_LINE, π²/6 beside CONVERGENCE).
+- Choose the piece from what the sentence is about: the primes themselves PRIME_SIEVE, how many there are PRIME_STAIRS,
+  their thinning PRIME_BLOCKS, the zeros ZETA_LINE, a series adding up CONVERGENCE; a date or a person: a TIMELINE
+  with one formula. Never the same picture in more than 2 scenes (a piece with the same kind of drawing, whatever its numbers),
+  never the same one twice in a row unchanged.
+- A scene that comes with "show" (the script chose its picture): draw EXACTLY that, its piece with that initial_state
+  (a TIMELINE: those events; a TEX_FORMULA: that relation), spawned as "sees" says; you may add one short formula
+  above a piece, nothing else. Never another piece, never other values.
+- CARD_SCENE and OBJECT icons only for what no piece can show, and never as the whole scene.
+- Minimal text: labels are numbers, symbols or a few words; never a sentence on screen (the voice says it)."""
+
+
+def slide_decks(order, briefs):
+    """A scene of cards, icons, formulas and notes only (DECK_TYPES), with a card or an icon: a slide. Only for the
+    drawn channels (DRAWN_NOTE); blocking for agent005 there too (visual_gate)."""
+    errors = []
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        kinds = {e.type for e in brief.entities} if brief is not None else set()
+        if kinds and kinds <= DECK_TYPES and kinds & DECK_MARKS:
+            errors.append(f"scene {scene_id} is a slide (only {', '.join(sorted(k.value for k in kinds))}): show the "
+                          f"mathematical object itself: a worked-out piece (PRIME_SIEVE, PRIME_STAIRS, ZETA_LINE, "
+                          f"CONVERGENCE...) or a graph with its curve; for a date or a person, a TIMELINE and one drawing "
+                          f"of what was found; cards only beside them, for what no piece shows")
+    return errors
+
+
+# what a piece already writes beside it: a formula saying it again is an echo (the chalk trial: Re(s) = 1/2 above
+# ZETA_LINE, which writes « la droite critique : Re(s) = 1/2 »)
+PIECE_SAYS = {"ZETA_LINE": re.compile(r"(?:\\Re|Re)\s*\(?s\)?\s*=\s*(?:\\frac\{1\}\{2\}|1/2|\\tfrac\{1\}\{2\}|0[.,]5)"),
+              "CONVERGENCE": re.compile(r"\\pi\s*\^\s*\{?2\}?\s*/\s*6|\\frac\{\\pi\s*\^\s*\{?2\}?\}\{6\}|\\sum"),
+              "PRIME_STAIRS": re.compile(r"\\frac\{x\}\{\\ln\s*x\}|x\s*/\s*\\ln\s*x|\\pi\s*\(x\)")}
+
+
+def piece_problems(order, briefs):
+    """A drawn channel's pieces (the chalk trial of 2026-12-07): a piece sharing its scene with more than one short
+    formula (shrunk until unreadable), a formula repeating what the piece writes, and the same piece too often."""
+    from app.pieces import DRAWN
+    errors, used = [], {}
+    previous = None
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        if brief is None:
+            continue
+        pieces = [e for e in brief.entities if e.type.value in DRAWN]
+        if not pieces:
+            previous = None
+            continue
+        others = [e for e in brief.entities if e not in pieces]
+        formulas = [e for e in others if e.type == ComponentType.TEX_FORMULA]
+        if len(pieces) > 1 or len(others) > 1 or (others and not formulas):
+            errors.append(f"scene {scene_id}: {pieces[0].id} shares the scene with "
+                          f"{', '.join(e.id for e in pieces[1:] + others)}: a worked-out piece fills its scene, alone "
+                          f"with at most one short formula above it (it is shrunk until its values cannot be read)")
+        for piece in pieces:
+            says = PIECE_SAYS.get(piece.type.value)
+            for f in formulas:
+                if says and says.search(str(f.initial_state.get("latex") or "")):
+                    errors.append(f"scene {scene_id}: {f.id} repeats what {piece.id} already writes beside it: "
+                                  f"remove it, or show something the piece does not")
+            used.setdefault(picture(piece.type.value, piece.initial_state), []).append(scene_id)
+        mark = [(p.type.value, json.dumps(p.initial_state, sort_keys=True)) for p in pieces]
+        if mark == previous:
+            errors.append(f"scene {scene_id}: the same {pieces[0].type.value} as the scene before, unchanged: show "
+                          f"what this sentence adds (another piece, other values, a step further)")
+        previous = mark
+    timelines = [s for s in order if briefs.get(s) is not None
+                 and any(e.type == ComponentType.TIMELINE for e in briefs[s].entities)]
+    if len(timelines) > TIMELINE_SCENES_MAX:
+        errors.append(f"scenes {', '.join(timelines)}: a TIMELINE in {len(timelines)} scenes (at most "
+                      f"{TIMELINE_SCENES_MAX}): the dates are said; show what was found instead")
+    for (kind, mode), scenes in used.items():
+        if len(scenes) > PIECE_SCENES_MAX:
+            errors.append(f"scenes {', '.join(scenes)}: {kind}{'' if mode == '{}' else ' ' + mode} in {len(scenes)} scenes "
+                          f"(at most {PIECE_SCENES_MAX}, whatever its numbers): the "
+                          f"video says one thing over and over; pick each scene's piece from its sentence (the primes: "
+                          f"PRIME_SIEVE, PRIME_STAIRS, PRIME_BLOCKS; a series: CONVERGENCE; a date: a TIMELINE)")
+    return errors
+
+
+from app.pieces.show import PIECE_SCENES_MAX, drawn_channel, picture, shown   # noqa: E402  (the theme draws: chalk)
+TIMELINE_SCENES_MAX = 2     # dates are said; 6 timelines in 12 scenes (trial 3) is a history lesson
+
+
+def show_kept(order, briefs, shows):
+    """A scene whose script chose its picture (app/pieces/show.py) drawn with another one, or other values."""
+    errors = []
+    for scene_id in order:
+        chosen, brief = shows.get(scene_id), briefs.get(scene_id)
+        if not chosen or brief is None:
+            continue
+        name, state = chosen
+        found = [e for e in brief.entities if e.type.value == name]
+        if not found:
+            errors.append(f"scene {scene_id}: the script shows {name} {json.dumps(state, ensure_ascii=False)} here: draw "
+                          f"it, with these values")
+        elif name not in ("TIMELINE", "TEX_FORMULA") and not any(        # their words may be reworded, not a piece's values
+                all(e.initial_state.get(k) == v for k, v in state.items()) for e in found):
+            errors.append(f"scene {scene_id}: {found[0].id} must have the script's values "
+                          f"{json.dumps(state, ensure_ascii=False)}")
     return errors
 
 
@@ -869,7 +991,7 @@ STRICT RULES:
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
     two variables: SURFACE_3D; the prime numbers up to n: PRIME_SIEVE; the zeros of zeta on the critical line: ZETA_LINE;
-    how many primes up to x, how they thin out, x / ln x: PRIME_STAIRS.
+    how many primes up to x, x / ln x: PRIME_STAIRS; how many primes in each block of numbers, fewer and fewer: PRIME_BLOCKS.
   * Every subject: values going step by step towards one (a sum, a product, a saving towards its goal, a charge towards
     its voltage): CONVERGENCE; values thousands of times apart, or a count set against infinity: MAGNITUDE_BARS; the closing picture of a story, what led to what: SUMMARY_FLOW.
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
@@ -3673,6 +3795,18 @@ STORY MODE: this video first tells the history leading to the subject, then expl
 - In act 2 (the explanation), no timeline: the usual pieces, as for any other video; the last scene may show
   the full TIMELINE again to tie the story to the explanation."""
 
+# A drawn channel (theme chalk): the rule above put a TIMELINE in all 6 scenes of act 1 of the chalk trial 3 of
+# 2026-12-07 (a timeline and a formula, the pieces dropped: a piece fills its scene alone there). The dates are said;
+# what each step found is the picture, chosen by the script ("show").
+DRAWN_STORY_NOTE = """
+
+STORY MODE: this video first tells the history leading to the subject, then explains it. The chronology:
+{events}
+- The dates and names are SAID: the picture of a step is what that step found, the scene's "show" (the count of the
+  primes, the zeros on their line, the series...), never a timeline beside it.
+- A TIMELINE with these events (same dates, same labels, same order) only where the script's "show" asks for it:
+  2 scenes at most in the whole video."""
+
 
 # The story told by phases (app/story_contract.py): its dates are over every scene, drawn by agent010 from the script
 # (story_contract.story_strip), so the whole picture is left to what each event found (the user's simulation, the model
@@ -3779,13 +3913,14 @@ def script_is_story(script):
     return isinstance(script, dict) and script.get("format") == "story"
 
 
-def story_section(script, photos=()):
+def story_section(script, photos=(), drawn=False):
     """The storyboard rules of a story: the chronology's events (date and short label) to draw or, for a story told by
-    phases, the event each scene tells and the people whose photo is ready."""
+    phases, the event each scene tells and the people whose photo is ready; on a drawn channel the timeline is not
+    the picture of every step (DRAWN_STORY_NOTE)."""
     def short(text, size=36):
         text = " ".join(str(text or "").split())
         return text if len(text) <= size else text[:size].rsplit(" ", 1)[0]
-    def drawn(timeline):
+    def events_of(timeline):
         events = [{"date": short(e.get("when"), 20), "label": short(e.get("label") or e.get("event"))}
                   for e in (timeline or []) if isinstance(e, dict)]
         return events[:story_contract.TIMELINE_PIECE_MAX]
@@ -3794,8 +3929,8 @@ def story_section(script, photos=()):
         steps = "\n".join(f'  scene {scene_id}: ' + "; ".join(f'{strip["events"][i]["date"]}, {strip["events"][i]["label"]}' for i in strip["new"])
                           for scene_id, strip in strips.items() if strip["new"])
         return STORY_PHASES_NOTE.format(steps=steps, photos=PHOTOS_NOTE.format(photos=", ".join(photos)) if photos else NO_PHOTOS_NOTE)
-    events = drawn(script.get("timeline"))
-    return STORY_NOTE.format(events=json.dumps(events, ensure_ascii=False))
+    events = events_of(script.get("timeline"))
+    return (DRAWN_STORY_NOTE if drawn else STORY_NOTE).format(events=json.dumps(events, ensure_ascii=False))
 
 
 def narration_mark(narration, duration):
@@ -3840,7 +3975,7 @@ def scenes_named(problems, order):
 
 
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
-                       banned=frozenset(), kept=None):
+                       banned=frozenset(), kept=None, drawn=False):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
     hidden = banned | ({"REAL_PART"} if channel_domain != "electronics" else frozenset())
     """Call the LLM until its answer is right. Two kinds of problems, both sent back for a retry
@@ -3860,7 +3995,10 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
     durations = {s["scene_id"]: s["duration_sec"] for s in scenes_for_prompt}
     narrations = {s["scene_id"]: s["narration_text"] for s in scenes_for_prompt}
     order = [s["scene_id"] for s in scenes_for_prompt]
+    shows = {s["scene_id"]: shown(s) for s in scenes_for_prompt if shown(s)}     # the script's pictures (drawn channels)
     eligible = layout_eligibility(narrations)
+    if drawn:                      # a drawn channel (chalk): the mathematics on screen, never slides
+        qa_section = DRAWN_NOTE + qa_section
     if banned:
         qa_section = (f"\n\nNOT WANTED on this channel (the user dislikes them, never use them): {', '.join(sorted(banned))}."
                       + qa_section)
@@ -3908,6 +4046,8 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += sentence_problems(order, briefs, narrations, channel_domain, pair)
         coherence += banned_problems(order, briefs, hidden)
         coherence += card_problems(order, briefs) + meta_labels(order, briefs)
+        coherence += (slide_decks(order, briefs) + piece_problems(order, briefs)
+                      + show_kept(order, briefs, shows)) if drawn else []
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get
@@ -3943,7 +4083,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     photos, photos_waiting = story_photos(told) if phases else ([], [])
     photos += [name for name in named_photos(told) if name not in {p.casefold() for p in photos}]
     if script_is_story(told):
-        qa_section = story_section(told, photos) + qa_section
+        qa_section = story_section(told, photos, drawn_channel(channel_id)) + qa_section
     if photos and not phases:
         qa_section = "\n" + PHOTOS_NOTE.format(photos=", ".join(photos)) + qa_section
     qa_section = "\n" + PICTURE_RULE + qa_section
@@ -3966,7 +4106,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     scenes_for_prompt = [{"scene_id": str(s["scene_id"]),
                           "duration_sec": scene_field(s, "duration_sec", "duration_seconds"),
                           "narration_text": scene_field(s, "narration_text", "narration"),
-                          "key_visual_moment": scene_field(s, "key_visual_moment", "visual_intent")}
+                          "key_visual_moment": scene_field(s, "key_visual_moment", "visual_intent"),
+                          **({"show": s["show"]} if isinstance(s.get("show"), dict) else {})}
                          for s in script["scenes"]]
     announce(scenes_for_prompt, script.get("plan"))
     if script.get("question") and scenes_for_prompt:     # the hook's title, written as is (ask_the_question)
@@ -3998,7 +4139,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS,
             (find_route(routes, channel_id) or {}).get("domain"),
             (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
-            banned_visuals(settings, channel_id), kept_briefs)
+            banned_visuals(settings, channel_id), kept_briefs, drawn_channel(channel_id))
     except RuntimeError as exc:
         return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
     order = [s["scene_id"] for s in scenes_for_prompt]

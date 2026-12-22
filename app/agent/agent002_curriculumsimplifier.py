@@ -6,7 +6,8 @@ NOTES:  Builds the pedagogical arc only, rewritten for the age band.
         Story mode (research "format": "story"): act 1 the origins and the turning point, act 2 the
         explanation, then what came after; outline.json carries "beats" (id, phase, timeline_refs; checked by
         app/story_contract.py), "timeline" and "story_hook".
-        Never writes narration. Never picks visuals or renderers.
+        Never writes narration. Never picks visuals or renderers. On a drawn channel (theme chalk, app/pieces/show.py),
+        each beat names the mathematical thing that can be shown (DRAWN_OUTLINE): the script then picks the piece.
 HEALTH: not_healthy if aha_moment is empty;
         critical if research.json is missing, llm_call fails, fewer than 3 beats, or a story's beats break
         the contract after one retry.
@@ -20,13 +21,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
 from app import channel_profiles, compute_catalog, provenance, story_contract
+from app.pieces.show import drawn_channel
 
 AGENT = "agent002"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "learning_outline", "version": "1.0", "objective": "Build the learning arc, from the misconception to the aha moment",
-     "summary": "Formats: concept, project, problem, course; five acts for an exam error."},
+    {"skill_id": "learning_outline", "version": "1.1", "objective": "Build the learning arc, from the misconception to the aha moment",
+     "summary": "Formats: concept, project, problem, course, story; five acts for an exam error; on a drawn channel (theme chalk) each beat says what the viewer will see, two beats of dates at most."},
 ]
 
 PROMPT = """You are a curriculum designer. Turn this research into a learning arc for age {age}.
@@ -135,6 +137,18 @@ def story_outline(prompt, timeline):
     return outline
 
 
+# A drawn channel (theme chalk): the chalk trial of 2026-12-07 got a chronology (« 1859 : Riemann… », « 1896 :
+# Hadamard… », « 1900 : Hilbert… », « 1914 : Hardy… »): beats of dates and names, drawn as 6 timelines out of 12.
+DRAWN_OUTLINE = """
+DRAWN CHANNEL: every beat will be ONE PICTURE of the mathematics itself (the program draws it: a sieve of the primes,
+the count of the primes against x / ln x, the zeros of zeta on their line, a series adding up, a complex number
+turning...). So each beat says WHAT THE VIEWER WILL SEE and what it reveals, not only who and when: « Riemann relie
+les zéros aux nombres premiers » becomes « compter les nombres premiers jusqu'à 1000 : la marche suit presque x / ln
+x ; Riemann voit que l'écart vient des zéros ». Dates and names stay in the beat as words; at most two beats are
+only a matter of dates. Act 2 works ONE example through, with its numbers, step by step.
+"""
+
+
 # A language channel (route "domain": "language"): every video is one exam error taken apart, in five acts
 # (the channel's contract, from the obwohl / trotzdem episode of 2026-11-20); act 3 depends on the kind.
 LANGUAGE_ACTS = ["L'erreur d'examen", "Le piège du français", "La mécanique", "La version B2", "Le mémo du jour J"]
@@ -211,6 +225,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         told = research if kind != "story" else {       # what failed its proof is never offered to the story
             k: v for k, v in research.items() if k not in ("unsourced_events", "unsourced_facts", "story_problems")}
         domain = route.get("domain")
+        if domain != "language" and drawn_channel(channel_id):      # the picture is chosen with the words
+            prompt = prompt.replace("\nAnswer with JSON only", DRAWN_OUTLINE.replace("{", "{{").replace("}", "}}")
+                                    + "Answer with JSON only", 1)
         prompt = prompt.format(age=route["target_age_band"], research=told).replace(
             "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
             + "\nAnswer with JSON only", 1)

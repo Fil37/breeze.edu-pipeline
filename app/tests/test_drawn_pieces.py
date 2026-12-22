@@ -53,6 +53,7 @@ EXAMPLES = {
     "SUMMARY_FLOW": {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "symbol", "symbol": "ζ", "label": "zéros de zêta"},
                                {"picture": "critical_line", "label": "droite critique"}],
                      "sentence": "Tous les zéros non triviaux sont sur la droite critique"},
+    "PRIME_BLOCKS": {"block": 1000, "count": 8},
     "DECLENSION": {"article": "definite", "nouns": {"m": "Hund", "f": "Katze", "n": "Haus", "pl": "Kinder"}, "highlight": [["akkusativ", "m"]]},
     "CONJUGATION": {"verb": "fahren"},
     "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "m", "plural": "Hunde", "translation": "le chien", "icon": "dog", "example": "Der Hund schläft."},
@@ -86,6 +87,7 @@ MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "objec
         "SUMMARY_FOUR": ("SUMMARY_FLOW", {"parts": [{"picture": "symbol", "symbol": "1,5×10⁹", "label": "zéros vérifiés"}, {"picture": "curve", "label": "la croissance"},
                                                     {"picture": "bars", "label": "les prix"}, {"picture": "symbol", "symbol": "€", "label": "le salaire"}]}),
         "SURFACE_WAVE": ("SURFACE_3D", {"surface": "wave"}),
+        "PRIME_BLOCKS_TEN": ("PRIME_BLOCKS", {"block": 100, "count": 10}),
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
         "CONJUGATION_ARBEITEN": ("CONJUGATION", {"verb": "arbeiten"}),
         "CONJUGATION_PERFEKT": ("CONJUGATION", {"verb": "gehen", "tense": "perfekt", "auxiliary": "sein", "participle": "gegangen"})}
@@ -100,7 +102,7 @@ WRONG = {"MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"
          "VECTOR_FIELD": {"field": "chaos"}, "PRIME_SIEVE": {"n": 35}, "ZETA_LINE": {"zeros": 0},
          "CONVERGENCE": {"series": "basel", "at": [10, 2]}, "PRIME_STAIRS": {"x": 5000}, "MAGNITUDE_BARS": {"bars": [{"label": "a", "value": 0}]},
          "SUMMARY_FLOW": {"parts": [{"picture": "cat", "label": "x"}] * 2},
-         "SURFACE_3D": {"surface": "torus"}, "DECLENSION": {"article": "the"},
+         "SURFACE_3D": {"surface": "torus"}, "PRIME_BLOCKS": {"block": 1000000, "count": 8}, "DECLENSION": {"article": "the"},
          "CONJUGATION": {"verb": "Spielen"}, "VOCAB_CARD": {"cards": [{"word": "Hund", "gender": "x"}]}}
 
 
@@ -167,7 +169,10 @@ def figures():
     return checks + [check for kind in EXAMPLES for check in EXTRA_FIGURES.get(kind, lambda d: [])(D[kind])]
 
 
-EXTRA_FIGURES = {}
+EXTRA_FIGURES = {
+    # counted from the published tables: the blocks of a thousand (168, 135, 127, 120, 119, 114, 117, 107)
+    "PRIME_BLOCKS": lambda d: [("primes per thousand", d["counts"], [168, 135, 127, 120, 119, 114, 117, 107])],
+}
 
 
 def brief(kind, state):

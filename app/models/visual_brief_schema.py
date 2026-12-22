@@ -138,6 +138,7 @@ class ComponentType(str, Enum):
     MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
     VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin
     SURFACE_3D = "SURFACE_3D"                # a surface z = f(x, y) in perspective, its level curves, its critical point
+    PRIME_BLOCKS = "PRIME_BLOCKS"            # the primes in each block of numbers: fewer and fewer
     DECLENSION = "DECLENSION"                # German articles by case and gender (from the grammar's tables)
     CONJUGATION = "CONJUGATION"              # a German verb conjugated: stem and endings, vowel change, Perfekt
     VOCAB_CARD = "VOCAB_CARD"                # German nouns as cards: the article coloured by gender, the plural

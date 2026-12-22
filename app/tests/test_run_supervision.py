@@ -227,6 +227,47 @@ def case_publication():
     return report("7. a publication waits for the user's approval; only the approved video goes up, by the handler", problems)
 
 
+def case_quota():
+    """YOUTUBE_QUOTA (2026-12-22): 100 uploads a day in their own count, captions on the 10,000 units; an approved
+    upload looks at them too (it started from zero)."""
+    from datetime import datetime, timezone
+    from app.agent import agent008_platformpublisher as a008
+    problems, sent = [], []
+    folder, restore = publish_folder()
+    saved = a008.ROWS_PATH, a008.upload_to_youtube, a008.upload_captions
+    a008.ROWS_PATH = os.path.join(os.path.dirname(folder), "rows.json")
+    a008.upload_to_youtube = lambda *a: (sent.append("video"), ("id", "https://youtu.be/id", "private"))[1]
+    a008.upload_captions = lambda *a: sent.append("captions")
+    open(os.path.join(folder, "subtitles.srt"), "w").close()
+
+    def rows(n, captions, at=None):
+        row = {"stage": "publish", "timestamp": at or datetime.now(timezone.utc).isoformat(),
+               "data": {"platform": "youtube", "video_id": "v", "captions": captions}}
+        with open(a008.ROWS_PATH, "w") as f:
+            json.dump([row] * n, f)
+
+    def publish():
+        sent.clear()
+        return a008.publish_one("breeze_(math)", "youtube", {"enabled_platforms": ["youtube"], "dry_run": False},
+                                os.path.join(folder, "video.mp4"), {"title": "x"}, {"approved": True})
+    try:
+        for n, captions, status, wanted in ((24, True, "healthy", ["video", "captions"]), (25, True, "not_healthy", ["video"]),
+                                            (99, False, "healthy", ["video", "captions"]), (100, False, "critical", [])):
+            rows(n, captions)
+            got = publish()
+            if got[0] != status or sent != wanted:
+                problems.append(f"after {n} uploads (captions {captions}): {got} {sent}")
+        rows(3, True, "2026-12-22T07:30:00+00:00")             # 23:30 the day before, in California
+        if a008.quota_today(datetime(2026, 12, 22, 9, tzinfo=timezone.utc)) != (0, 0):
+            problems.append("the day does not start at midnight, Pacific time")
+        if a008.quota_today(datetime(2026, 12, 22, 7, 50, tzinfo=timezone.utc)) != (3, 1200):
+            problems.append("the uploads of the same day are not counted")
+    finally:
+        a008.ROWS_PATH, a008.upload_to_youtube, a008.upload_captions = saved
+        restore()
+    return report("14. YouTube's quota: uploads and units counted apart, for an approved upload too", problems)
+
+
 def case_checks():
     problems, s = [], temp_store()
     rs.register_skills_and_checks(s, [])
@@ -370,6 +411,6 @@ def case_tests_leave_the_real_base():
 
 if __name__ == "__main__":
     results = [case_categories(), case_health(), case_secrets(), case_orchestrator(), case_page(), case_skills(),
-               case_publication(), case_checks(), case_startup(), case_backup(), case_guard_and_orchestrator(),
+               case_publication(), case_quota(), case_checks(), case_startup(), case_backup(), case_guard_and_orchestrator(),
                case_dashboard_page(), case_tests_leave_the_real_base()]
     sys.exit(0 if all(results) else 1)

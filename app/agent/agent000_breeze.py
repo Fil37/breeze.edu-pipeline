@@ -145,13 +145,6 @@ def qa_feedback(qa, revision):
             "revision": revision}
 
 
-def youtube_quota_used_today():
-    """Units spent today, summed from agent008's publish rows (quota resets daily)."""
-    today = datetime.now(timezone.utc).date().isoformat()
-    return sum(r["data"].get("quota_used", 0) for r in load_json(ROWS_PATH) or []
-               if r.get("stage") == "publish" and r.get("timestamp", "").startswith(today))
-
-
 def overall_status(statuses):
     """Worst status among the channel's agents (001-005, the renderer agent010, 007, 008);
     agent009 is advisory and left out, and "skipped" (--skip-agents) counts as no problem."""
@@ -204,7 +197,6 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
 def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error, progress):
     channel_id = route["channel_id"]
     started_at, start = utc_now(), time.perf_counter()
-    settings = dict(settings, youtube_quota_used_today=youtube_quota_used_today())
     timings = []
     # Provenance: this channel's run id, for every agent below (they read LBREEZE_RUN_ID).
     provenance_run_id = provenance.generate_run_id(channel_id)

@@ -1,8 +1,8 @@
 """
 INPUT:  app/instance/{channel_id}/video.mp4 + metadata.json + subtitles.srt (agent010; optional)
         + app/schemas/routes.json (publish_platforms)
-        + settings (dry_run, enabled_platforms, publisher, youtube_quota_limit,
-        youtube_quota_used_today: injected by the orchestrator)
+        + settings (dry_run, enabled_platforms, publisher, youtube_upload_limit, youtube_quota_limit)
+        + app/schemas/rows.json (what YouTube's quota already gave today, quota_today)
 OUTPUT: one row per platform appended to app/schemas/rows.json, stage "publish",
         data = {platform, video_id, url, publish_timestamp, quota_used, privacy}
 NOTES:  The ONLY agent that touches platform APIs. YouTube, and TikTok since 2026-11-26 (app/tiktok.py: the
@@ -26,6 +26,8 @@ HEALTH: not_healthy if dry_run, a platform is disabled, there is no real video t
 import json
 import os
 import sys
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
@@ -48,8 +50,12 @@ SKILLS = [
                 "that needs renewing opens an incident; the standup lists the accounts."},
 ]
 VIDEO_FILE = {"youtube": "video.mp4", "tiktok": "video_vertical.mp4"}   # what each platform receives
-UPLOAD_COST = 1600  # YouTube Data API units for one videos.insert
-CAPTION_COST = 400  # ... and for one captions.insert
+# YOUTUBE_QUOTA (Google's table read on 2026-12-22): uploads have their own daily count (100 videos.insert); the other
+# calls share 10,000 units a day. Before, 1600 units an upload; and an approved upload never looked at what the day had
+# already used (the orchestrator gave it to the run only).
+UPLOAD_LIMIT = 100
+UNIT_LIMIT = 10000
+CAPTION_COST = 400  # units of one captions.insert
 MIN_VIDEO_BYTES = 1024  # anything smaller is a dry-run placeholder, never uploaded
 SEVERITY = {"healthy": 0, "not_healthy": 1, "critical": 2}
 
@@ -132,6 +138,22 @@ def upload_via_uploadpost(channel_id, platform, video_path, metadata):
     return answer.get("video_id"), answer.get("url")
 
 
+def quota_today(now=None):
+    """(uploads, units) already used today by every channel, from the publish rows. YouTube's day starts at midnight,
+    Pacific time."""
+    pacific = ZoneInfo("America/Los_Angeles")
+    today = (now or datetime.now(timezone.utc)).astimezone(pacific).date()
+    uploads = units = 0
+    for row in load_json(ROWS_PATH) or []:
+        data = row.get("data") or {}
+        if row.get("stage") != "publish" or data.get("platform") != "youtube" or not data.get("video_id"):
+            continue
+        if datetime.fromisoformat(row["timestamp"]).astimezone(pacific).date() == today:
+            uploads += 1
+            units += CAPTION_COST if data.get("captions") else 0
+    return uploads, units
+
+
 def qa_problem(folder):
     """QA_GATE (2026-11-26): why this video cannot go out, or None. Its qa.json must say "pass" with no blocking
     issue left (the physics video of 2026-11-26 had passed with one, before BLOCKING_REJECTS)."""
@@ -180,27 +202,26 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
         return status, error
 
     uses_uploadpost = settings.get("publisher") == "uploadpost"
-    quota_used_today = settings.get("youtube_quota_used_today", 0)
-    if not uses_uploadpost and quota_used_today + UPLOAD_COST > settings.get("youtube_quota_limit", 10000):
-        return "critical", f"YouTube quota exhausted ({quota_used_today} units used today)"
+    uploads, units = (0, 0) if uses_uploadpost else quota_today()   # Upload-Post spends its own quota, not ours
+    if uploads >= settings.get("youtube_upload_limit", UPLOAD_LIMIT):
+        return "critical", f"YouTube quota exhausted ({uploads} uploads today); it restarts at midnight, Pacific time"
     try:
         if uses_uploadpost:
             video_id, url = upload_via_uploadpost(channel_id, platform, video_path, metadata)
         else:
             video_id, url, publication["privacy"] = upload_to_youtube(channel_id, video_path, metadata,
                                                                       publication.get("privacy") or "private")
-            publication["quota_used"] = UPLOAD_COST  # Upload-Post spends its own quota, not ours
     except Exception as exc:
         return "critical", f"{platform} upload failed: {exc}"
     publication.update(video_id=video_id, url=url, publish_timestamp=utc_now())
     srt_path = os.path.join(os.path.dirname(video_path), "subtitles.srt")
     if uses_uploadpost or not os.path.isfile(srt_path):
         return "healthy", None
-    if quota_used_today + UPLOAD_COST + CAPTION_COST > settings.get("youtube_quota_limit", 10000):
+    if units + CAPTION_COST > settings.get("youtube_quota_limit", UNIT_LIMIT):
         return "not_healthy", "captions not uploaded: YouTube quota exhausted"
     try:
         upload_captions(channel_id, video_id, srt_path)
-        publication["quota_used"] += CAPTION_COST
+        publication["quota_used"] = CAPTION_COST
         publication["captions"] = True
     except Exception as exc:
         return "not_healthy", f"captions not uploaded (the token needs the youtube.force-ssl scope): {exc}"

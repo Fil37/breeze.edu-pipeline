@@ -1319,8 +1319,9 @@ working provider to get past agent001.
    the standup, and only if the QA passed it with no blocking error (QA_GATE).
 5. On the standup you approve a video **public** or **private** (to review it in YouTube Studio first); nothing chosen
    means private. YouTube accepts public uploads from an unaudited project since 2026-11-02.
-   Each upload costs 1,600 of the 10,000 daily quota units (400 more for its captions,
-   `subtitles.srt`), and agent008 refuses to upload when the quota would be exceeded. Captions that
+   YouTube accepts 100 uploads a day (their own count) and 10,000 units for the rest, of which 400 for a video's
+   captions (`subtitles.srt`): 25 videos a day with captions. Its day starts at midnight, Pacific time. agent008 counts
+   what the day already used, all channels together, and refuses to go over. Captions that
    fail to go up (a token without `youtube.force-ssl`) leave the video published, agent008 `not_healthy`.
 6. To publish through Upload-Post instead, set `"publisher": "uploadpost"` and `UPLOADPOST_API_KEY`.
 

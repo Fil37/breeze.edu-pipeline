@@ -11,6 +11,7 @@
     "breeze_(allemand)": "html"
   },
   "publisher": "direct",
+  "youtube_upload_limit": 100,
   "youtube_quota_limit": 10000,
   "enabled_platforms": [
     "youtube",

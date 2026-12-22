@@ -25,6 +25,8 @@ import subprocess
 import time
 import secrets
 import sys
+import threading
+from datetime import datetime
 from urllib.parse import quote, unquote, urlencode
 
 import jinja2
@@ -58,6 +60,18 @@ def clock(value):
 
 
 app.jinja_env.filters["clock"] = clock
+
+
+def local(value, form):
+    """An ISO time (UTC) in this computer's time; what cannot be read is shown as it is."""
+    try:
+        return datetime.fromisoformat(value).astimezone().strftime(form)
+    except (TypeError, ValueError):
+        return value or "—"
+
+
+app.jinja_env.filters["local_time"] = lambda value: local(value, "%H:%M")
+app.jinja_env.filters["local_day"] = lambda value: local(value, "%Y-%m-%d")
 
 
 # The kit's colours by state: breeze's agent statuses -> the kit's badge and step classes.
@@ -113,6 +127,23 @@ FRENCH = {
     "blocking": "bloquant(s)", "scene": "scène", "No issue found.": "Aucun problème relevé.",
     "Last 10 runs": "Les 10 derniers passages", "Run": "Passage", "Status": "État", "Topic": "Sujet",
     "QA revisions": "Révisions QA", "Duration": "Durée", "No run yet.": "Aucun passage pour l'instant.",
+    "Channel": "Chaîne", "Statistics": "Statistiques", "Views and share watched of each video, read on YouTube.":
+        "Les vues et la part regardée de chaque vidéo, lues sur YouTube.",
+    "Refresh": "Actualiser", "Reading YouTube… this page refreshes by itself.":
+        "Lecture de YouTube en cours… la page se recharge toute seule.",
+    "Views": "Vues", "Videos": "Vidéos", "Share watched": "Part regardée", "Read": "Lu le", "Visibility": "Visibilité",
+    "on YouTube": "sur YouTube", "average, each video weighted by its views": "moyenne, chaque vidéo comptant selon ses vues",
+    "Last reading": "Dernière lecture", "By channel": "Par chaîne", "By video": "Par vidéo", "not read yet": "pas encore lu",
+    "The last reading was incomplete:": "La dernière lecture est incomplète :",
+    "The reading failed:": "La lecture a échoué :",
+    "dry_run is on in settings.json: YouTube is not read": "dry_run est activé dans settings.json : YouTube n'est pas lu",
+    "Fewer than 100 views in all: too few to conclude anything about a subject or a channel.":
+        "Moins de 100 vues en tout : trop peu pour conclure sur un sujet ou une chaîne.",
+    "A dash means nobody watched the video, or YouTube gives no figure yet. The figures YouTube gives may be a day or two late.":
+        "Un tiret : personne n'a regardé la vidéo, ou YouTube ne donne pas encore de chiffre. Les chiffres de YouTube peuvent avoir un ou deux jours de retard.",
+    "public": "publique", "unlisted": "non répertoriée", "private": "privée", "gone": "introuvable",
+    "No video published on YouTube yet.": "Aucune vidéo publiée sur YouTube pour l'instant.",
+    "of them public": "publiques",
     "Published videos": "Vidéos publiées", "Published": "Publiée le", "Platform": "Plateforme", "Link": "Lien",
     "Nothing published yet (uploads are private).": "Rien de publié pour l'instant (les envois sont privés).",
     "QA rejections": "Rejets du QA", "Scores (acc./simp./clarity)": "Notes (exact./simpl./clarté)",
@@ -568,6 +599,48 @@ def approval_decide(approval_id):
         if row is None or row["status"] == "pending":
             abort(404)
     return redirect(url_for("standup") + "#approvals")
+
+
+STATS = {"running": False, "error": None}      # the reading asked from the Statistics page
+STATS_LOCK = threading.Lock()
+
+
+def refresh_stats():
+    """agent009's reading, in the background: about ten seconds. Its result, or why it failed, is kept for the page."""
+    error = None
+    try:
+        settings = page.load_json(os.path.join(page.SCHEMAS_DIR, "settings.json")) or {}
+        if settings.get("dry_run", True):
+            error = "dry_run is on in settings.json: YouTube is not read"
+        else:
+            from app.agent import agent009_analyticsreader
+            agent009_analyticsreader.refresh(settings, page.routes())
+    except Exception as exc:  # noqa: BLE001 - shown on the page, whatever it is
+        error = f"{type(exc).__name__}: {str(exc)[:200]}"
+        for secret in run_supervision.env_secrets():
+            error = error.replace(secret, "***")
+    finally:
+        with STATS_LOCK:
+            STATS.update(running=False, error=error)
+
+
+@app.route("/stats")
+def stats():
+    with STATS_LOCK:
+        state = dict(STATS)
+    return render_template("breeze_stats.html", active="stats", state=state, **page.stats())
+
+
+@app.route("/stats/refresh", methods=["POST"])
+def stats_refresh():
+    check_csrf()
+    with STATS_LOCK:
+        start = not STATS["running"]              # clicked twice: one reading
+        if start:
+            STATS.update(running=True, error=None)
+    if start:
+        threading.Thread(target=app.config.get("STATS_READER") or refresh_stats, daemon=True).start()
+    return redirect(url_for("stats"))
 
 
 @app.route("/skills/propose", methods=["POST"])

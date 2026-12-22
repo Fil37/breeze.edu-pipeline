@@ -276,7 +276,8 @@ def case_views_without_analytics():
             return Answer(403, {"error": {"message": "YouTube Analytics API has not been used in project 1"}})
         return Answer(200, {"items": [{"statistics": {"viewCount": "42"}}]})
     with patch.object(agent009, "youtube_access_token", lambda _: "t"), patch.object(requests, "get", get):
-        got = agent009.read_video_stats("breeze_(math)", "x")
+        found = agent009.read_video_stats("breeze_(math)", "x")
+    got = (found["views"], found["retention"], found["missing"])
     expected = (42, None, "403 YouTube Analytics API has not been used in project 1")
     return report("10. analytics refused: the views are kept and Google's own reason is given",
                   [] if got == expected else [str(got)])

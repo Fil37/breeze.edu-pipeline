@@ -330,7 +330,7 @@ Run a single agent on one channel (it reads the previous agent's file from `app/
 ```bash
 python app/agent/agent004_visualbriefgenerator.py --channel "breeze_(electronics)"
 python app/agent/agent010_html_renderer.py --channel "breeze_(electronics)"   # the renderer
-python app/agent/agent009_analyticsreader.py          # global agent, no --channel
+python app/agent/agent009_analyticsreader.py          # global agent, no --channel (the site's Statistics page reads too)
 ```
 
 Running agents one by one does not re-run the ones after them: after changing a script, run

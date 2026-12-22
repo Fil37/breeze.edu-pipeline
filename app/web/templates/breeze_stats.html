@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Statistics') }}{% endblock %}
+{% macro percent(value) %}{{ '%.0f' | format(value) ~ ' %' if value is not none else '—' }}{% endmacro %}
+{% block content %}
+{#- What agent009 last read on YouTube (analytics.json); « Refresh » reads again, in the background. -#}
+<div class="page-head">
+  <div><h1>{{ _('Statistics') }}</h1><p class="muted">{{ _('Views and share watched of each video, read on YouTube.') }}</p></div>
+  <form method="post" action="{{ url_for('stats_refresh') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit"{% if state.running %} disabled{% endif %}>{{ _('Refresh') }}</button></form>
+</div>
+{% if state.running %}<p class="note" role="status">{{ _('Reading YouTube… this page refreshes by itself.') }}</p>
+<script nonce="{{ csp_nonce }}">setTimeout(() => location.reload(), 2000)</script>
+{% elif state.error %}<p class="alert"><span>{{ _('The reading failed:') }} {{ _(state.error) }}</span></p>
+{% elif read_error %}<p class="alert"><span>{{ _('The last reading was incomplete:') }} {{ read_error }}</span></p>{% endif %}
+
+<div class="tiles">
+  <div class="tile"><div class="label">{{ _('Views') }}</div><div class="value">{{ total_views }}</div><div class="sub">{{ _('on YouTube') }}</div></div>
+  <div class="tile"><div class="label">{{ _('Videos') }}</div><div class="value">{{ videos | length }}</div><div class="sub">{{ public }} {{ _('of them public') }}</div></div>
+  <div class="tile"><div class="label">{{ _('Share watched') }}</div><div class="value">{{ percent(retention) }}</div><div class="sub">{{ _('average, each video weighted by its views') }}</div></div>
+  <div class="tile"><div class="label">{{ _('Last reading') }}</div><div class="value">{{ updated_at | local_time if updated_at else '—' }}</div><div class="sub">{{ updated_at | local_day if updated_at else _('not read yet') }}</div></div>
+</div>
+{% if videos %}
+{% if few %}<p class="note">{{ _('Fewer than 100 views in all: too few to conclude anything about a subject or a channel.') }}</p>{% endif %}
+<div class="dash mt-20">
+  <section class="panel span-2">
+    <div class="panel-title"><h2>{{ _('By channel') }}</h2><span class="count">{{ channels | length }}</span></div>
+    <div class="scroll-box"><table>
+      <thead><tr><th>{{ _('Channel') }}</th><th>{{ _('Videos') }}</th><th>{{ _('Views') }}</th><th>{{ _('Share watched') }}</th></tr></thead>
+      <tbody>{% for c in channels %}<tr><td><a href="{{ url_for('channel', channel_id=c.channel_id) }}"><strong lang="fr">{{ c.name }}</strong></a></td>
+        <td>{{ c.videos }}</td><td>{{ c.views }}</td><td>{{ percent(c.retention) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="panel span-2">
+    <div class="panel-title"><h2>{{ _('By video') }}</h2><span class="count">{{ videos | length }}</span></div>
+    <div class="scroll-box"><table>
+      <thead><tr><th>{{ _('Video') }}</th><th>{{ _('Views') }}</th><th>{{ _('Share watched') }}</th><th>{{ _('Visibility') }}</th><th>{{ _('Published') }}</th></tr></thead>
+      <tbody>{% for v in videos %}<tr><td><a href="{{ v.url }}" target="_blank" rel="noopener noreferrer"><strong lang="fr">{{ v.title or v.video_id }}</strong></a><br><span class="small faint" lang="fr">{{ v.name }}</span></td>
+        <td>{{ v.views if v.read_at else '—' }}</td><td>{{ percent(v.retention) }}</td>
+        <td>{% if v.privacy %}<span class="badge {{ 'ok' if v.privacy == 'public' else 'plain' }}">{{ _(v.privacy) }}</span>{% else %}{{ _('not read yet') }}{% endif %}</td>
+        <td class="small">{{ (v.published_at or '')[:10] }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="hint">{{ _('A dash means nobody watched the video, or YouTube gives no figure yet. The figures YouTube gives may be a day or two late.') }}</p>
+  </section>
+</div>
+{% else %}<p class="panel empty">{{ _('No video published on YouTube yet.') }}</p>{% endif %}
+{% endblock %}

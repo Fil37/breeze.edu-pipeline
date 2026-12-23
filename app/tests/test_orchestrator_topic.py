@@ -48,7 +48,7 @@ def run_main(argv):
     with tempfile.TemporaryDirectory() as root:
         schemas = os.path.join(root, "schemas")
         os.makedirs(schemas)
-        for name, content in (("settings.json", {"render_engine_by_channel": {CHANNEL: "html"}, "max_revisions": 3,
+        for name, content in (("settings.json", {"render_engine_by_channel": {CHANNEL: "html"}, "max_revisions": 3, "series": {"enabled": False},
                                                  "dry_run": True}),
                               ("routes.json", ROUTES), ("words.json", {"banned_clickbait": []})):
             with open(os.path.join(schemas, name), "w", encoding="utf-8") as f:

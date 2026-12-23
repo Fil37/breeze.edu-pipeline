@@ -266,6 +266,9 @@ def formula_problem(state):
 FILM_WORDS = (6, 32)       # said over the opening film: 10 seconds of picture at most
 
 
+SHOT_WORDS = 8              # the words one shot needs
+
+
 def film_fitted(scene):
     """The scene, its film said over whole sentences only, as many as fit: a passage 5 words too long lost its film without a word
     (part 1 of the series, 2026-12-22: « on retire le ventilateur » over a still chip)."""
@@ -287,9 +290,16 @@ def film_fitted(scene):
         return scene
     shots = film.get("shots")
     fitted = {**film, "over": " ".join(kept)}
-    if isinstance(shots, list) and len(shots) > len(kept):       # a shot whose sentence is not said over the film is not filmed
-        fitted["shots"] = shots[:len(kept)]
+    # a shot nothing is said over is not filmed; one sentence may hold two (« une grande carte électronique et un petit carré au centre »
+    # lost its close-up on the square, the real part 1, 2026-12-23)
+    most = max(len(kept), count // SHOT_WORDS)
+    if isinstance(shots, list) and len(shots) > most:
+        fitted["shots"] = shots[:most]
     return {**scene, "film": fitted}
+
+
+# the film shows the processor's bare metal lid (footage.BARE); the voice said « un petit carré noir » over it (2026-12-23)
+DARK_SQUARE = re.compile(r"\b(?:carré|puce|processeur|microprocesseur)\s+(?:\w+\s+)?(?:noire?|sombre|foncée?|verte?|dorée?)\b", re.I)
 
 
 def film_problem(scene, is_first):
@@ -304,6 +314,8 @@ def film_problem(scene, is_first):
     if any(UNCOVERED.search(s) for s in shots):
         return ("a film cannot be trusted to take one thing off another (the fan came off beside the processor, which was in plain sight): film the "
                 "object already in view, and say only that")
+    if DARK_SQUARE.search(str(scene.get("narration_text") or "")):
+        return "the film shows the processor as it is: a small square of light grey metal. Say « un petit carré de métal », no other colour"
     words = len(str(film.get("over") or "").split())
     if not FILM_WORDS[0] <= words <= FILM_WORDS[1] or words >= len(str(scene.get("narration_text") or "").split()):
         return f'the film\'s "over" is {words} words: the first sentences of the narration, {FILM_WORDS[0]} to {FILM_WORDS[1]} words, the drawing coming after them'
@@ -373,6 +385,8 @@ def series_problems(scenes, part):
                 problems.append(f"scene {scene.get('scene_id')}: {why}")
         if re.search(r"doubl[^.!?]{0,60}\b(?:8|huit)\W+(?:4|quatre)\b", text, re.I):
             problems.append(f"scene {scene.get('scene_id')}: « en doublant : 8, 4, 2, 1 » goes down: say « 1, 2, 4, 8 », or that it doubles from right to left")
+        if name == "SUMMARY_FLOW" and timing.summary_problem_said(state, text):
+            problems.append(f"scene {scene.get('scene_id')}: {timing.summary_problem_said(state, text)}")
         if name == "SUMMARY_FLOW" and scene is not scenes[-1]:
             problems.append(f"scene {scene.get('scene_id')}: SUMMARY_FLOW is the closing picture, in the last scene only: join the two, or show what happens here")
         if re.search(r"n[’']importe quel nombre", f"{text} {state.get('sentence') or ''}", re.I) and not re.search(r"assez d", text, re.I):

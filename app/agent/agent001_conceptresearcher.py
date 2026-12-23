@@ -490,7 +490,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                       data={"concept": research["concept"], "episode": episode["id"], **live})
     # a series under way (app/series.py): its next part, on the research already done, before any new subject
     in_parts = (series.enabled(settings) and route.get("domain") != "language" and drawn_channel(channel_id) and not story_mode())
-    waiting = series.pending(channel_id, past) if in_parts and not topic else None
+    waiting = (series.asked(channel_id, topic) if topic else series.pending(channel_id, past)) if in_parts else None      # a part's question as the topic: that part again
     if waiting:
         research = series.part_research(*waiting)
         save_json(output_path, research)

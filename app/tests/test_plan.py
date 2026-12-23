@@ -214,7 +214,7 @@ def run_agent001(answers, past, topic=None):
             os.environ[agent001.TOPIC_ENV] = topic
         stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
         try:
-            result = agent001.run("breeze_(physics)", {}, [{"channel_id": "breeze_(physics)", "name": "Physique",
+            result = agent001.run("breeze_(physics)", {"series": {"enabled": False}}, [{"channel_id": "breeze_(physics)", "name": "Physique",
                                   "domain": "physics_math", "target_age_band": "14-18", "persona": "lycéen"}])
         finally:
             sys.stderr.close()

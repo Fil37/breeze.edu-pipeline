@@ -46,7 +46,7 @@ def scene_metrics(brief, entry):
     # only the brief's planned times exist, an estimate the gate does not block on (2026-12-07)
     times = sorted(float(t) for t in entry["action_times"]) if entry.get("action_times") is not None else \
         sorted(float(a.get("at", 0)) for a in brief.get("actions") or [] if isinstance(a, dict))
-    start, end = (0.0, 0.0) if entry.get("footage") else longest_still(times, duration)   # a film moves on its own
+    start, end = (0.0, 0.0) if entry.get("footage") and entry.get("action_times") is None else longest_still(times, duration)   # agent010 counts the film as moving, only while it plays
     still = end - start
     return {"scene_id": str(entry.get("scene_id") or brief.get("scene_id")), "template": entry.get("layout_template"),
             "entities": len(brief.get("entities") or []), "actions": len(times) if entry.get("changes") is None else int(entry["changes"]),   # what changes, not what appears

@@ -1,0 +1,216 @@
+"""
+What a viewer would see, looked at before the paid voice (2026-12-23, the user: « chercher profondément d'où viennent les erreurs
+et faire de la prévention »). The reviewer (agent005) only reads text: it gave 10/10 to a video whose « Intel 4004 » was a whole
+calculator board, whose « carré noir » was silver, and whose first drawing left the screen empty for 13 s.
+
+  look(shots)     shots: [{"id", "image" (path), "says" (the words heard over it), "before", "after"}] -> [{"id", "kind", "sees", "text"}]
+                  what a model that sees finds wrong; raises when it cannot be asked (never taken for « all right »)
+  empty(path)     the share of the picture the drawing takes, titles and subtitles left out (a program, no model)
+"""
+
+import base64
+import json
+import os
+import sys
+
+KINDS = {"wrong_thing": "the picture shows another thing than the one the voice names",
+         "wrong_look": "a colour, a number, a shape or a state said is not the one on the picture",
+         "missing": "the voice says it happens or is there now, and it is not on the picture",
+         "false": "what the picture itself writes or draws is false (a wrong sum, 01 read as 5)",
+         "unreadable": "the thing the voice speaks of is there but too small or too hidden to be seen on a phone"}
+SCRIPT_KINDS = ("wrong_thing", "wrong_look")          # the words or the choice of picture to change: agent003; the others: agent004
+ALWAYS = ("wrong_thing", "wrong_look", "false")      # what is false always counts; what is missing, only when the line is about it
+EMPTY_BELOW = 0.11                                    # share of the stage; under it for EMPTY_SECONDS, the screen looks empty
+EMPTY_SECONDS = 4.0
+
+PROMPT = """You check a French educational video for beginners, picture by picture, before it is voiced. You are its last viewer: what you let through
+is published. For each numbered picture you get SAID, the exact words heard while it is on screen, and BEFORE and AFTER, the words around them.
+
+For each picture, in this order:
+1. "sees": first, WITHOUT thinking of the words, what is really on the picture: the main thing (one object? a whole board?), its colour, what is written, how large it is.
+2. Then compare with SAID, and only SAID. The faults are:
+{kinds}
+What is NOT a fault: a schematic drawing in place of a real thing (a blue square for a chip, a switch for a transistor, green for « on »); a thing named in BEFORE or
+AFTER only; the title; a general sentence, a question or an announcement of the next video, which need no picture of their own; a detail you would have drawn otherwise;
+a label that is on screen a little before it is said. When you hesitate, there is no fault.
+A label under a photo of a THING proves nothing: the photo itself must be that thing, alone or clearly the main one. Never judge WHO a person is: a human checked the portraits.
+"severe": true when a beginner is misled (he learns something false, takes one thing for another), or when the very thing this line is about is not on the picture, or the action it announces
+(« agrandissons », « on ouvre », « la lampe s'allume ») has not happened there; false when
+the picture is only incomplete, less telling than it could be, or shows by a label or a symbol what is said.
+
+Answer with JSON only, one entry for every picture:
+{{"pictures": [{{"id": "<its number>", "sees": "<at most 30 words>", "fault": null or one of {names}, "severe": true or false, "text": "<in French: what is said, what is seen, what to change; empty without a fault>"}}]}}"""
+
+
+def ask_model(content, model):
+    """One question with pictures to a model of Neon's gateway (app/agent/__init__.py keeps the text ones)."""
+    import openai
+    from app.agent import checked_answer, require_env, tracked
+    client = openai.OpenAI(base_url=require_env("NEON_AI_GATEWAY_BASE_URL").rstrip("/") + "/v1", api_key=require_env("NEON_AI_GATEWAY_TOKEN"), timeout=180, max_retries=1)
+    return checked_answer(tracked(client.chat.completions.create(model=model, messages=[{"role": "user", "content": content}], max_tokens=16000), "neon", model), "neon")
+
+
+def look(shots, model="gemini-3-8-flash", ask=None):
+    from app.agent import parse_llm_json
+    content = [{"type": "text", "text": PROMPT.format(kinds="\n".join(f'- "{k}": {v}' for k, v in KINDS.items()), names=", ".join(f'"{k}"' for k in KINDS))}]
+    for n, shot in enumerate(shots, 1):
+        with open(shot["image"], "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        kind = "png" if shot["image"].endswith("png") else "jpeg"
+        content += [{"type": "text", "text": f"PICTURE {n}\nBEFORE: {shot.get('before') or '-'}\nSAID: « {shot['says']} »\nAFTER: {shot.get('after') or '-'}"},
+                    {"type": "image_url", "image_url": {"url": f"data:image/{kind};base64,{data}"}}]
+    for turn in (1, 2):                              # a badly formed or partial answer: asked once more
+        try:
+            seen = {str(p.get("id")): p for p in parse_llm_json((ask or ask_model)(content, model))["pictures"]}
+            if all(str(n) in seen for n in range(1, len(shots) + 1)):
+                break
+            raise ValueError(f"{len(seen)} pictures answered of {len(shots)}")
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            if turn == 2:
+                raise RuntimeError(f"the pictures were not checked: {exc}") from exc
+            print(f"--- look: {str(exc)[:150]}: asked once more", file=sys.stderr, flush=True)
+    return [{"id": shot["id"], "kind": seen[str(n)]["fault"], "sees": str(seen[str(n)].get("sees") or "")[:300], "text": str(seen[str(n)].get("text") or "")[:400]}
+            for n, shot in enumerate(shots, 1) if seen[str(n)].get("fault") in KINDS and (seen[str(n)]["fault"] in ALWAYS or seen[str(n)].get("severe") is True)]
+
+
+def empty(path, top=0.13, bottom=0.12):
+    """The share of the stage the drawing's box takes. The backgrounds are dark or light and move a little: what counts stands out from its surroundings."""
+    from PIL import Image, ImageChops, ImageFilter
+    image = Image.open(path).convert("RGB")
+    w, h = image.size
+    stage = image.crop((0, int(h * top), w, int(h * (1 - bottom)))).resize((480, 270))
+    marks = ImageChops.difference(stage, stage.filter(ImageFilter.GaussianBlur(14))).convert("L").point(lambda v: 255 if v > 26 else 0)
+    blocks = marks.resize((48, 27), Image.BOX).point(lambda v: 255 if v > 22 else 0)
+    box = blocks.getbbox()
+    return 0.0 if not box else (box[2] - box[0]) * (box[3] - box[1]) / (48 * 27)
+
+
+# ---- the whole storyboard, before its voice
+VERDICTS = {}                                          # (picture, words) -> fault: a scene unchanged since the last revision is not judged again
+MODEL = "gpt-6-1-terra"                                # measured on app/tests/look_cases (2026-12-23): 3 readings, no right picture refused; gemini misses « 01 -> 5 »
+BATCH = 6
+
+
+def judged(shots, ask=None):
+    """look() twice over every picture, a third time where the two disagree: the fault two of three readings give."""
+    from concurrent.futures import ThreadPoolExecutor
+    new = [s for s in shots if mark_of(s) not in VERDICTS]
+
+    def read(some, turn):
+        parts = [some[i:i + BATCH] for i in range(0, len(some), BATCH)]
+        with ThreadPoolExecutor(6) as pool:
+            return {f["id"]: f for found in pool.map(lambda part: look(part, MODEL, ask), parts) for f in found}
+    if new:
+        with ThreadPoolExecutor(2) as pool:
+            one, two = pool.map(lambda turn: read(new[::turn], turn), (1, -1))
+        doubt = [s for s in new if (s["id"] in one) != (s["id"] in two)]
+        three = read(doubt, 3) if doubt else {}
+        for s in new:
+            votes = [f[s["id"]] for f in (one, two, three) if s["id"] in f]
+            VERDICTS[mark_of(s)] = {k: votes[0][k] for k in ("kind", "sees", "text")} if len(votes) >= 2 else None
+    return [{"id": s["id"], **VERDICTS[mark_of(s)]} for s in shots if VERDICTS[mark_of(s)]]
+
+
+def mark_of(shot):
+    import hashlib
+    with open(shot["image"], "rb") as f:
+        return hashlib.sha256(f.read() + shot["says"].encode()).hexdigest()
+
+
+def estimated_words(narration, seconds):
+    """[(second, word)] as the voice would say them, from the letters before each: the paid voice is not made yet."""
+    from app.models.visual_brief_schema import narration_words
+    size = max(len(narration), 1)
+    return [(round(seconds * at / size, 2), word) for at, word in narration_words(narration)]
+
+
+def pictures(channel_id, folder):
+    """One picture for each line of the voice, at its last moment: what it speaks of is there by then. [{"id", "scene_id", "image", "says", "before", "after", "seconds", "film"}]"""
+    import copy
+    import subprocess
+    import tempfile
+    import imageio_ffmpeg
+    from playwright.sync_api import sync_playwright
+    from app.agent import INSTANCE_DIR, load_json
+    from app.agent import agent010_html_renderer as page_of
+    from app.render import footage
+    source = os.path.join(INSTANCE_DIR, channel_id)
+    script = {str(s.get("scene_id")): s for s in load_json(os.path.join(source, "script.json"))["scenes"]}
+    style, shots = page_of.channel_style(channel_id), []
+    os.makedirs(folder, exist_ok=True)
+    for name in os.listdir(folder):
+        if name.startswith("look_"):
+            os.remove(os.path.join(folder, name))
+    with tempfile.TemporaryDirectory() as temp, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": page_of.WIDTH, "height": page_of.HEIGHT})
+        for number, scene in enumerate(load_json(os.path.join(source, "storyboard.json"))["scenes"], 1):
+            sid = str(scene.get("scene_id"))
+            said = page_of.normalize_text_for_tts(str((script.get(sid) or {}).get("narration_text") or ""))
+            seconds = max(3.0, len(said.split()) / 2.6)
+            spoken = estimated_words(said, seconds)
+            if not spoken:
+                continue
+            scene = copy.deepcopy(scene)
+            layout, _ = page_of.scene_layout(scene)
+            data = page_of.page_data(scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, layout, scene.get("panel_titles"), style, number)
+            wanted, clear, clip = scene.get("footage"), None, None
+            if wanted and wanted.get("clip"):
+                clear = page_of.film_length(wanted, spoken, seconds)
+                clip = footage.clip_by_name(wanted["clip"]) if clear else None
+                page_of.after_film(data.get("events") or [], clear)
+            html = os.path.join(temp, "scene.html")
+            with open(html, "w", encoding="utf-8") as f:
+                f.write(page_of.build_page(data))
+            page_of.open_scene(page, html)
+            lines = said_lines(said, spoken, seconds)
+            for k, (start, end, words) in enumerate(lines):
+                image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), max(start, end - 0.2)
+                if clip and at < clear:
+                    whole = clip.get("duration") or footage.FILM_SECONDS
+                    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-ss", f"{whole * at / clear:.2f}", "-i", clip["file"], "-frames:v", "1", "-vf", "scale=960:-1", image],
+                                   check=True, timeout=60)
+                else:
+                    page.evaluate(f"window.seek({at})")
+                    page.screenshot(path=image, type="jpeg", quality=82, scale="css")
+                shots.append({"id": f"{sid}.{k + 1}", "scene_id": sid, "image": image, "says": words, "seconds": round(end - start, 2), "film": bool(clip and at < clear),
+                              "before": lines[k - 1][2] if k else "", "after": lines[k + 1][2] if k + 1 < len(lines) else ""})
+        browser.close()
+    return shots
+
+
+def said_lines(said, spoken, seconds):
+    """[(start, end, words)]: the voice cut where it breathes, 5 words at least, so that a picture is judged on what is said over it."""
+    import re
+    out, word = [], 0
+    pieces, held = re.split(r"(?<=[.!?…;:,])\s+", said), ""
+    for i, piece in enumerate(pieces):
+        held = f"{held} {piece}".strip()
+        if (len(held.split()) >= 5 or held[-1:] in ".!?…") or i == len(pieces) - 1:
+            n = len(re.findall(r"\w+", held))
+            if n:
+                start = spoken[min(word, len(spoken) - 1)][0]
+                word += n
+                out.append((start, spoken[word][0] if word < len(spoken) else seconds, held))
+            held = ""
+    return out
+
+
+def check(channel_id, folder, ask=None):
+    """{"checked", "pictures", "problems": [{"scene_id", "kind", "text", "to"}]}: `to` is the agent that can change it."""
+    shots = pictures(channel_id, folder)
+    found = [{**f, "scene_id": f["id"].split(".")[0], "to": "agent003" if f["kind"] in SCRIPT_KINDS else "agent004"} for f in judged(shots, ask)]
+    run = []
+    for shot in shots + [None]:                        # a screen nearly empty, line after line
+        if shot and not shot["film"] and (not run or run[0]["scene_id"] == shot["scene_id"]) and empty(shot["image"]) < EMPTY_BELOW:
+            run.append(shot)
+            continue
+        if sum(s["seconds"] for s in run) >= EMPTY_SECONDS:
+            said = " ".join(s["says"] for s in run)
+            found.append({"id": run[0]["id"], "scene_id": run[0]["scene_id"], "kind": "empty", "to": "agent004", "sees": "",
+                          "text": f"l'écran est presque vide pendant {sum(s['seconds'] for s in run):.0f} s, sur « {said[:200]} » : fais venir l'étape suivante plus tôt, ou montre autre chose"})
+        run = [shot] if shot and not shot["film"] and empty(shot["image"]) < EMPTY_BELOW else []
+    report = {"checked": True, "model": MODEL, "pictures": [{k: s[k] for k in ("id", "says", "seconds")} | {"image": os.path.basename(s["image"])} for s in shots], "problems": found}
+    with open(os.path.join(folder, "look.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=1)
+    return report

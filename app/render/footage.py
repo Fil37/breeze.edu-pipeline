@@ -328,11 +328,18 @@ FILM_SHOTS_MAX = 3
 FILM_SECONDS = 10
 
 
+BARE = (" The computer has no cooler, no fan and no heatsink on its processor: the bare processor, a flat square of plain metal, is in plain sight "
+        "at the centre of the green circuit board in every shot.")
+SQUARE = re.compile(r"\b(?:processor|cpu|chip|(?:metal|metallic)\b[^.]{0,20}\bsquare|square\b[^.]{0,20}\bmetal\w*)\b", re.I)
+
+
 def shots_prompt(shots):
     n = len(shots)
     each = f"in exactly {('one', 'two', 'three')[n - 1]} shot{'s with clean hard cuts' if n > 1 else ''}, about {round(FILM_SECONDS / n)} seconds each"
     told = " ".join(f"Shot {i}: {' '.join(str(s).split()).rstrip('.')}." for i, s in enumerate(shots, 1))
     end = " No people in the foreground, no text, no letters, no logos, no brand."
+    if any(SQUARE.search(str(s)) for s in shots):      # the cooler hid the « petit carré » the voice was naming (2026-12-23)
+        end = BARE + end
     return (f"Photorealistic video {each}, same calm soft lighting. " + told)[:PROMPT_MAX_CHARS - len(end)] + end
 
 

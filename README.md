@@ -1396,3 +1396,9 @@ The parentheses are part of the id.
 ## Agent count clarification
 
 The repository has ten agent modules: `agent000` is the orchestrator and nine processing modules are `agent001`-`agent005` and `agent007`-`agent010` (`agent006` is retired). `agent009` runs once per full cycle; the other eight processing agents run once per channel, including `agent010` for rendering. The introductory phrase “all nine per channel” counts the shared `agent009` role, not nine separate executions on every channel.
+
+**Pictures looked at before the voice (2026-12-23).** After the QA, each line of the voice is drawn and a model that sees judges it
+(`app/render/look.py`, about 0.10 to 0.20 $ a round): what is false or absent goes back to agent 003 or 004, and after `max_revisions` the run stops
+with no voice paid. `"look_gate": false` in settings.json turns it off, and the run says so. Known faults are kept as exercises in `app/tests/look_cases/`
+(add one with its line in `cases.json`). A part of a series is made again by giving its question as the topic; an empty topic makes the next part.
+A test has no key and cannot write a real channel (`app/env.py`). Check: `python app/tests/test_look.py`, `python app/tests/test_env.py`.

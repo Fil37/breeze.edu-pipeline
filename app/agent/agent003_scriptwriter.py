@@ -32,7 +32,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
-from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
+from app.agent import channel_dir, find_route, finish, llm_call, load_json, ask_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
 from app import channel_profiles, compute_catalog, provenance, series, story_contract
 from app.qa_feedback import feedback_section, targeted_scenes
@@ -541,7 +541,7 @@ def copy_edit(answer, domain, acts, outline, drawn=False):
     before = {"scenes": [{"scene_id": s.get("scene_id"), "narration_text": s.get("narration_text", "")} for s in answer.get("scenes") or []],
               "plan": plan.get("narration") if plan else None}
     try:
-        after = parse_llm_json(llm_call(EDIT_PROMPT.format(texts=json.dumps(before, ensure_ascii=False))))
+        after = ask_json(llm_call, EDIT_PROMPT.format(texts=json.dumps(before, ensure_ascii=False)))
     except Exception as exc:               # the edit is a bonus: never the reason a script is lost
         return answer, f"copy-edit skipped ({type(exc).__name__}: {exc})"
     cues = [str(p.get("cue") or "") for p in (plan or {}).get("parts") or [] if p.get("cue")]
@@ -586,8 +586,8 @@ def targeted_script(previous, targets, rules, pace, drawn=False):
         return None
     wanted = [i for i in ids if i in targets]
     script = {"scenes": old, "plan": (previous.get("plan") or {}).get("narration") if isinstance(previous.get("plan"), dict) else None}
-    answer = parse_llm_json(llm_call(TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
-                                                            pace=pace, rules=rules, show=TARGETED_SHOW if drawn else "")))
+    answer = ask_json(llm_call, TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
+                                                            pace=pace, rules=rules, show=TARGETED_SHOW if drawn else ""))
     new = {str(s.get("scene_id")): s for s in (answer or {}).get("scenes") or []
            if isinstance(s, dict) and isinstance(s.get("narration_text"), str) and s["narration_text"].strip()}
     if not set(wanted) <= set(new):
@@ -666,7 +666,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             prompt = prompt.replace('"key_visual_moment": "..."}]', '"key_visual_moment": "...", "show": {"piece": "...", '
                                     '"state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}}]')
         targeted = bool(answer)
-        answer = answer or parse_llm_json(llm_call(prompt))
+        answer = answer or ask_json(llm_call, prompt)
         acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
@@ -682,7 +682,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                 + ([LONG_NOTE.format(words=words, most=most)] if too_long else [])
             print(f"--- {AGENT}: asked again: {notes}", file=sys.stderr, flush=True)
             before = f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n" if outline.get("series") else ""
-            again = parse_llm_json(llm_call(prompt + before + RETRY_NOTE.format(problems="\n".join(notes))))
+            again = ask_json(llm_call, prompt + before + RETRY_NOTE.format(problems="\n".join(notes)))
             left, more = script_problems(again, domain, outline.get("acts"), outline, drawn)
             shortfall = lambda n: max(0, least - n) + (max(0, n - most) if capped else 0)
             if again.get("scenes") and len(left) <= len(acronyms) and (len(left), shortfall(more)) < (len(acronyms), shortfall(words)):
@@ -690,8 +690,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         stuck = undrawable(answer.get("scenes") or [], domain) if drawn else []
         if stuck:                              # the same impossible picture after every attempt: the stronger model, once
             print(f"--- {AGENT}: pictures that cannot be drawn, asked to the stronger model: {stuck}", file=sys.stderr, flush=True)
-            again = parse_llm_json(llm_call(prompt + f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n"
-                                            + RETRY_NOTE.format(problems="\n".join(stuck + [a for a in acronyms if a not in stuck])), difficult=True))
+            again = ask_json(llm_call, prompt + f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n"
+                                            + RETRY_NOTE.format(problems="\n".join(stuck + [a for a in acronyms if a not in stuck])), difficult=True)
             if again.get("scenes") and len(undrawable(again["scenes"], domain)) < len(stuck):
                 answer = again
                 acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)

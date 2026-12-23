@@ -47,11 +47,10 @@ def token_name(channel_id):
 
 
 def load_env():
-    try:
-        from dotenv import load_dotenv
-        load_dotenv(ENV_FILE)
-    except ImportError:
-        pass
+    if str(PROJECT_ROOT) not in sys.path:             # started as a script
+        sys.path.insert(0, str(PROJECT_ROOT))
+    from app import env
+    env.load(ENV_FILE)
 
 
 def publishing_channels(settings, routes):

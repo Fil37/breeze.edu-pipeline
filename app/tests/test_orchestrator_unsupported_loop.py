@@ -27,6 +27,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
 sys.path.insert(0, ROOT)
@@ -78,7 +79,8 @@ def run_case(answers):
                 helpers.DB_PATH, helpers.INSTANCE_DIR = saved
 
         saved_db_connect = orchestrator.db_connect
-        patched = {"AGENTS": {name: agent(name) for name in orchestrator.AGENTS},
+        patched = {"look": types.SimpleNamespace(check=lambda *a: {"problems": []}, ALWAYS=()),      # the pictures: test_render_gate.py, case 4b
+                   "AGENTS": {name: agent(name) for name in orchestrator.AGENTS},
                    "INSTANCE_DIR": root, "REPORTS_PATH": os.path.join(root, "reports.json"),
                    "ROWS_PATH": os.path.join(root, "rows.json"), "db_connect": db_connect,
                    "log_status": lambda *args, **kwargs: None}

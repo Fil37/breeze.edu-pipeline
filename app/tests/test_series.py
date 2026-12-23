@@ -65,6 +65,11 @@ def case_file():
                 past.append(part["concept"])
             if series.pending("c", past) is not None:
                 problems.append("a finished series still gives a part")
+            question = made["parts"][0]["question"]        # a part made again: its question, or its whole title, given as the topic
+            for topic, wanted in ((question.upper().rstrip(" ?"), 0), (series.label(made, 1), 1), ("Les diodes", None), ("", None), ("processeur", None)):
+                again = series.asked("c", topic)
+                if (again and again[1]) != wanted:
+                    problems.append(f"the topic {topic!r} gives the part {again and again[1]}, expected {wanted}")
             series.add("c", PLAN, RESEARCH)
             if len(series.load("c")) != 1:
                 problems.append("the same subject planned again is kept twice")
@@ -138,7 +143,7 @@ def case_one_idea():
         problems.append("« mémoire » written on screen and never said passes")
     if said("Le disque garde le fichier ; la mémoire et le microprocesseur sont vides, le courant est coupé.", "POWER_CUT", {"text": "2+3"}):
         problems.append("a drawing whose words are said is sent back")
-    right = "Le transistor : sa commande à 0 V, le courant est bloqué ; à 5 V, il passe."
+    right = "Le transistor et la lampe : sa commande à 0 V, le courant est bloqué ; à 5 V, il passe."
     if said(right, "TRANSISTOR_SWITCH", {}):
         problems.append(f"a right scene is sent back: {said(right, 'TRANSISTOR_SWITCH', {})}")
     for wrong, why in ((" Aucune pièce ne bouge.", "nothing moves"), (" Il n'est ni roue ni disque.", "ni ... ni"), (" En 1971, Intel le vend.", "date")):

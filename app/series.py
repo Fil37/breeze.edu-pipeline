@@ -9,7 +9,7 @@ following parts (no new subject until the series is over, unless one is imposed)
 A part is made when its label is the topic of a finished run, as for the German programme (agent001 past_topics).
 
   plan(research, age, domain)       {"subject", "parts"} or None (one idea only, or an answer that does not hold)
-  add(channel_id, planned, research), pending(channel_id, past)   the series file
+  add(channel_id, planned, research), pending(channel_id, past), asked(channel_id, topic)   the series file
   part_research(series, index)      research.json of a part
   outline_note(research), script_rules(outline), qa_note(script)   what the next agents are told
 Settings: "series": {"enabled": true, "max_parts": 6}. Never for a story, a build, a worked problem or the language channel.
@@ -124,6 +124,17 @@ def pending(channel_id, past):
     return None
 
 
+def asked(channel_id, topic):
+    """(series, index) of the part whose question or whole title is the topic given: it is made again. None for any other topic."""
+    def plain(text):
+        return " ".join("".join(c.lower() if c.isalnum() else " " for c in str(text or "").replace("’", "'")).split())
+    for series in load(channel_id):
+        for index, part in enumerate(series["parts"]):
+            if plain(topic) and plain(topic) in (plain(part.get("question")), plain(label(series, index))):
+                return series, index
+    return None
+
+
 def part_research(series, index):
     """research.json of a part: the subject's facts, and the one idea of this video."""
     parts = series["parts"]
@@ -202,7 +213,7 @@ def title(text, script, most=TITLE_MAX):
     if not part:
         return str(text)[:most].strip()
     place = f" ({part['part']}/{part['of']})"
-    text = str(text).replace(place.strip(), "").strip()
+    text = re.sub(rf"\s*\(?\b{part['part']}\s*/\s*{part['of']}\b\)?", "", str(text)).strip(" |·-–")      # « … | Microprocesseurs 1/6 (1/6) »
     room = most - len(place)
     if len(text) > room:                        # never cut inside a word (« Comment écrire un nom… »)
         text = text[:room].rsplit(" ", 1)[0].rstrip(" ,;:«(-") + ("" if not text.endswith("?") else " ?")

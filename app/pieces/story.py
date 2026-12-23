@@ -612,7 +612,7 @@ SUMMARY_DOC = ('{"step": n} the first n layers: one for each part (its arrow com
                'initial_state {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "symbol", "symbol": "ζ", '
                '"label": "zéros de zêta"}, {"picture": "critical_line", "label": "droite critique"}], "sentence": "Riemann le pense, personne ne '
                'l\'a prouvé"} (the sentence is TRUE as written: what is not proved is said so, « n\'importe quel » only when it is; 2 to 4 parts; "picture": "primes" a grid of the primes, "critical_line", '
-               '"curve" and "bars" (only when the video drew one), "switch" opening and closing, "clock" its ticks, "lamp" lit, "chip", or "symbol" (a value: "5") with a symbol of 8 characters at most; an arrow says « makes » or « leads to » (one switch -> the chip full of them, the small before the whole): a part that the one before does not make gets "apart": true, no arrow, or is left out)')
+               '"curve" and "bars" (only when the video drew one), "switch" opening and closing, "clock" its ticks, "lamp" lit, "chip", or "symbol" (a value: "5") with a symbol of 8 characters at most; an arrow says « makes » or « leads to » (one switch -> the chip full of them, the small before the whole): a part that the one before does not make gets "apart": true, no arrow, or is left out; the voice names the parts in the order they are drawn)')
 
 
 PIECES = {

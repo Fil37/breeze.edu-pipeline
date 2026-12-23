@@ -47,6 +47,10 @@ def main():
             llm.ask_provider, llm.load_json = broken, lambda path: SETTINGS
             expect("Neon down", eval("llm_call('x')", vars(writer)), "answer")        # called from agent003's own module
             expect("who was asked", asked, [("neon", "writer"), ("deepseek", "usual")])
+            asked.clear()
+            llm.ask_provider = lambda provider, model, prompt, settings: asked.append((provider, model)) or '{"a": 1}'
+            expect("asked through ask_json", eval("ask_json(llm_call, 'x')", vars(writer)), {"a": 1})
+            expect("ask_json keeps the agent's model", asked, [("neon", "writer")])
     finally:
         costs.neon_spent, llm.ask_provider, llm.load_json = spent, ask, load
         os.environ.pop(FEEDBACK, None)

@@ -26,6 +26,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
 sys.path.insert(0, ROOT)
+os.environ["LBREEZE_LIVE_TEST"] = "1"      # this test pays, on purpose (app/env.py)
 from app import tts_manager   # noqa: E402  (loads .env)
 
 TEXT = "Ceci est un test de la voix ElevenLabs pour L_breeze."

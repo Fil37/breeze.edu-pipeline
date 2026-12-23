@@ -1493,7 +1493,8 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
                              bool(c.get("dashed"))] for c in brief.get("connections", [])],
             "events": motion_tracks(brief, timeline(brief, voice_duration, planned_duration, spoken), voice_duration + TAIL_PAUSE),
             "laid_out": sorted(laid_out or ()),
-            "layout": layout, "panels": [str(t) for t in panel_titles or []][:2],
+            # a photo alone is seen large (a quarter of the width in the "circuit" layout, nothing readable on it, 2026-12-23)
+            "layout": "focus" if len(entities) == 1 and entities[0].get("photo") and not panel else layout, "panels": [str(t) for t in panel_titles or []][:2],
             "style": {k: style.get(k) for k in ("name", "mode", "background", "title", "subtitle", "tokens", "effects",
                                                 "palette", "flat")},
             "fonts": list(style.get("fonts", [])), "scene_number": int(scene_number)}
@@ -2775,8 +2776,9 @@ function buildLayers(ent, z, s, p) {
     return markers[color];
   };
   p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = []; p.blinks = [];
+  p.camera = sv("g", {}, s);
   z.layers.forEach((L, i) => {
-    const g = sv("g", {opacity: 0}, s), layer = {g, fade_after: L.fade_after, hide: L.hide};
+    const g = sv("g", {opacity: 0}, p.camera), layer = {g, fade_after: L.fade_after, hide: L.hide, whole: L.items.some(it => it.k === "rings")};
     if (L.clip) {                      // the layer kept inside a box (x, y, w, h)
       const cid = `${uid}-l${i}`, cp = sv("clipPath", {id: cid}, defs);
       sv("rect", {x: L.clip[0], y: L.clip[1], width: L.clip[2], height: L.clip[3]}, cp);
@@ -2857,8 +2859,35 @@ function layerAt(e, i) {
   const from = k > 0 ? Math.max(given[k - 1].state.step, 0) : 0;     // the layers already in before that set_state
   return at + Math.max(0, i - from) * LAYER_JUMP;
 }
+// What is drawn so far fills the stage: the camera is close on the first layers and backs off as the others come. 25 pieces of 43 had
+// a step under 30 % of their canvas (one small chip and an empty screen for 13 s, the real part 1, 2026-12-23): one rule for all of them.
+const CAMERA_MAX = 1.75, CAMERA_PAD = 26;
+function layerShots(z, p) {
+  const boxes = p.layers.map(L => {
+    if (L.whole) return [0, 0, z.width, z.height];
+    const b = L.g.getBBox(); return b.width || b.height ? [b.x, b.y, b.x + b.width, b.y + b.height] : null;
+  });
+  return p.layers.map((_, i) => {
+    const seen = boxes.filter((b, j) => b && j <= i && !(p.layers[j].hide && Number.isInteger(p.layers[j].fade_after) && p.layers[j].fade_after <= i));
+    if (!seen.length) return {k: 1, x: 0, y: 0};
+    const x0 = Math.min(...seen.map(b => b[0])) - CAMERA_PAD, y0 = Math.min(...seen.map(b => b[1])) - CAMERA_PAD;
+    const x1 = Math.max(...seen.map(b => b[2])) + CAMERA_PAD, y1 = Math.max(...seen.map(b => b[3])) + CAMERA_PAD;
+    const k = Math.min(CAMERA_MAX, z.width / (x1 - x0), z.height / (y1 - y0));
+    if (k < 1.12) return {k: 1, x: x1 - x0 < 0.6 * z.width ? z.width / 2 - (x0 + x1) / 2 : 0, y: 0};     // nearly full: as it was drawn, in the middle
+    return {k, x: z.width / 2 - k * (x0 + x1) / 2, y: z.height / 2 - k * (y0 + y1) / 2};
+  });
+}
 function seekLayers(e, t, z, p, ease) {
   const ks = p.layers.map((L, i) => ease(layerAt(e, i)));
+  p.shots = p.shots || layerShots(z, p);
+  if (p.shots.length) {
+    let shot = p.shots[0];
+    for (let i = 1; i < p.shots.length; i++) {
+      const u = easeInOut(ease(layerAt(e, i) - 0.15, 0.7)), next = p.shots[i];
+      if (u > 0) shot = {k: shot.k + (next.k - shot.k) * u, x: shot.x + (next.x - shot.x) * u, y: shot.y + (next.y - shot.y) * u};
+    }
+    p.camera.setAttribute("transform", `translate(${shot.x} ${shot.y}) scale(${shot.k})`);
+  }
   p.layers.forEach((L, i) => {
     const faded = Number.isInteger(L.fade_after) && ks[L.fade_after] !== undefined ? ks[L.fade_after] : 0;
     L.g.setAttribute("opacity", ks[i] * (1 - (L.hide ? 1 : 0.72) * faded));
@@ -4721,7 +4750,7 @@ if (STYLE.title === "kinetic") String(D.title || "").split(/(\s+)/).forEach(part
   if (!part.trim()) { TITLE.append(document.createTextNode(part)); return; }
   const w = el("span", "word", part); TITLE.append(w); TITLE_WORDS.push(w); });
 else TITLE.textContent = D.title || "";
-SUBTITLE.textContent = (STYLE.subtitle === "code" && !D.plan && D.subtitle ? `// étape ${String(D.scene_number || 1).padStart(2, "0")} : ` : "") + (D.subtitle || "");
+SUBTITLE.textContent = D.subtitle || "";
 // Title and subtitle on one line each, smaller if need be: a title on two lines ran over its subtitle
 // (physics, 2026-11-06: "Pourquoi la période d'un pendule augmente-t-elle avec l'amplitude ?").
 function oneLine(node, smallest) {

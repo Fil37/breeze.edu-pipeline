@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
 from app.agent import (SCHEMAS_DIR, channel_dir, find_route, finish, llm_call, load_json,
-                       parse_llm_json, run_standalone, save_json)
+                       ask_json, run_standalone, save_json)
 from app import pocket_voice, provenance, series
 from app.render import fritzing
 
@@ -165,7 +165,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                            scenes=[s.get("narration_text") for s in script["scenes"]],
                            part=part_line(script))
     try:
-        answer = parse_llm_json(llm_call(prompt))
+        answer = ask_json(llm_call, prompt)
     except (RuntimeError, ValueError) as exc:
         return finish(channel_id, AGENT, "metadata", "critical", output_path, error=str(exc))
 

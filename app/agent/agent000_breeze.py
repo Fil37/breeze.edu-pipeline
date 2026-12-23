@@ -55,6 +55,8 @@ from app import costs
 from app import run_supervision
 from app.pieces import choice
 from app.agent import skill_active
+from app.pieces.show import drawn_channel
+from app.render import look
 from app.render.quality import render_problems
 from app.agent import (INSTANCE_DIR, REPORTS_PATH, ROWS_PATH, SCHEMAS_DIR, db_connect,
                        load_json, log_status, save_json, utc_now)
@@ -236,6 +238,32 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             provenance.set_topic(channel_id, load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json")).get("concept"))
         return statuses[name] != "critical"
 
+    def looked():
+        """What a model that sees finds wrong on the pictures, before the voice is paid (app/render/look.py); [] too when it could not look, and it is said."""
+        if RENDERER in skip or not settings.get("look_gate", True) or not skill_active("visual_gate"):
+            if RENDERER not in skip:                  # never in silence: a trial went on to its render without it (2026-12-23)
+                why = "the pictures were not looked at: switched off (settings.json look_gate, or the skill visual_gate is not active)"
+                log_status(run_id, "agent005", statuses["agent005"], why, channel_id)
+                print(f"  {channel_id}: {why}")
+            return []
+        folder = os.path.join(INSTANCE_DIR, channel_id, "look")
+        progress.start("agent005", revisions)
+        try:
+            found = look.check(channel_id, folder)["problems"]
+        except Exception as exc:                      # noqa: BLE001 - said in the report, never taken for « all right »
+            why = f"the pictures were NOT looked at: {type(exc).__name__}: {str(exc)[:300]}"
+            timings.append({"agent": "agent005", "status": "not_healthy", "duration_sec": 0, "error": why})
+            log_status(run_id, "agent005", "not_healthy", why, channel_id)
+            statuses["agent005"] = "not_healthy"
+            print(f"  {channel_id}: {why}")
+            return []
+        finally:
+            costs.settle(channel_id, "agent005")
+            progress.end("agent005")
+        if not drawn_channel(channel_id):              # a story tells more than it draws: only what is false sends it back
+            found = [f for f in found if f["kind"] in look.ALWAYS]
+        return found
+
     revisions, missing_rounds = 0, 0
     if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
         wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))
@@ -292,6 +320,32 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     break
             if not qa_passed:
                 break
+            seen = looked()
+            if seen:
+                told = "; ".join(f"scene {f['scene_id']}: {f['text']}" for f in seen)[:600]
+                if revisions >= settings.get("max_revisions", 3):
+                    error = f"the pictures are still wrong after {revisions} revisions, no voice paid: {told}"
+                    statuses["agent005"] = "critical"
+                    timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
+                    log_status(run_id, "agent005", "critical", error, channel_id)
+                    print(f"  {channel_id}: not delivered, {error}")
+                    break
+                revisions += 1
+                writer = any(f["to"] == "agent003" for f in seen)
+                feedback = {"rejection_notes": "Each scene was drawn and looked at with the words said over it: this is what the viewer sees wrong. Change only these scenes.",
+                            "blocking_issues": [{"scene_id": f["scene_id"], "text": f"vu à l'image : {f['text']}", "kind": "factual", "severity": "blocking"} for f in seen],
+                            "revision": revisions}
+                redo = ["agent003", "agent004"] if writer else ["agent004"]
+                print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)} (pictures looked at): {told}")
+                log_status(run_id, "agent005", "revision_needed", f"pictures looked at, revision {revisions}: {told}", channel_id)
+                os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
+                try:
+                    redone = all(step(name) for name in redo)
+                finally:
+                    os.environ.pop(QA_FEEDBACK_ENV, None)
+                if not redone:
+                    break
+                continue
             if not step(RENDERER):
                 break
             problems = render_problems(load_json(os.path.join(INSTANCE_DIR, channel_id, "render_manifest.json")))

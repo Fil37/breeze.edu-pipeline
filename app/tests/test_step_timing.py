@@ -85,6 +85,44 @@ def main():
         problems.append("a closing picture whose bits do not make its number passes, or a true one is refused")
     if timing.said(21) != ["vingt", "et", "un"] or timing.said(255) != ["deux", "cent", "cinquante", "cinq"] or timing.said(80) != ["quatre", "vingts"]:
         problems.append("numbers in letters")
+    # the real part 1 (2026-12-23): the zoom 7 s after « agrandissons », the closing chip 3 s after « microprocesseur »
+    def at_words(piece, state, text):
+        found = timing.named_steps(piece, state, text)
+        return [narration_words(text)[i][1] for _, i in sorted(found.items())]
+    for piece, state, text, wanted in (
+            ("CHIP_ZOOM", {"switches": 96}, "Agrandissons ce composant au microscope. Sa surface révèle un immense quadrillage.", ["agrandissons"]),
+            ("HAIR_SCALE", {}, "Comparons un transistor à un cheveu. Vous pouvez aligner plus de 1 000 transistors dans sa largeur.", ["transistor", "plus"]),
+            ("TRANSISTOR_SWITCH", {}, "Si vous appliquez 0 V sur la commande, le courant est bloqué. Dès que vous appliquez 5 V, le courant passe.", ["0", "5"]),
+            ("TRANSISTOR_SWITCH", {}, "La commande passe de 0 V à 5 V et la lampe s'allume.", []),
+            ("TRANSISTOR_SWITCH", {"by": "hand"}, "À 0 V rien ne passe dans le circuit. À 5 V le courant passe.", [])):
+        if at_words(piece, state, text) != wanted:
+            problems.append(f"{piece}: steps on {at_words(piece, state, text)}, expected {wanted}")
+    opening = {"entities": [{"id": "c", "type": "CHIP_ZOOM", "initial_state": {}}], "actions": [{"at": 0, "action": "set_state", "target": "c", "state": {"step": 1}}]}
+    timing.on_the_words(opening, "Au microscope, que voit-on ?", 5)
+    if len(opening["actions"]) != 1:
+        problems.append("the opening enlarges a chip its script keeps closed")
+    end = {"parts": [{"picture": "symbol", "symbol": "0/5 V", "label": "0 V ou 5 V"}, {"picture": "switch", "label": "transistor"}, {"picture": "chip", "label": "microprocesseur"}]}
+    if not timing.summary_problem_said(end, "Le carré est donc un microprocesseur, une grille de transistors.") or timing.summary_problem_said(end, "Des millions de transistors forment un microprocesseur."):
+        problems.append("a closing picture said in another order passes, or a right one is refused")
+    scene = {"narration_text": "Quand vous ouvrez un ordinateur, vous découvrez une grande carte électronique et un petit carré métallique au centre. Mais qu'y a-t-il dedans ?",
+             "film": {"shots": ["An open desktop computer on a desk.", "Close-up on the flat metallic square in the center of the board."],
+                      "over": "Quand vous ouvrez un ordinateur, vous découvrez une grande carte électronique et un petit carré métallique au centre."}}
+    from app import series
+    from app.render import footage
+    if len(show.film_fitted(scene)["film"]["shots"]) != 2 or "bare processor" not in footage.shots_prompt(scene["film"]["shots"]) or "bare processor" in footage.shots_prompt(["A dam."]):
+        problems.append("the film loses its close-up, or hides the processor under its cooler")
+    if series.title("Le carré ? | Microprocesseurs 1/6", {"series": {"part": 1, "of": 6}}) != "Le carré ? | Microprocesseurs (1/6)":
+        problems.append(f"the place in the series twice: {series.title('Le carré ? | Microprocesseurs 1/6', {'series': {'part': 1, 'of': 6}})}")
+    black = {**scene, "narration_text": "Sur la carte, un petit carré noir est au centre de tout, bien visible. Qu'y a-t-il dedans ?"}
+    if "grey metal" not in str(show.film_problem(black, True)) or "grey metal" in str(show.film_problem(scene, True)):
+        problems.append("« un carré noir » over a metal lid passes, or a right text is refused")
+    from app.pieces import choice
+    if "Busicom" in choice.photo_shows("david hilbert") or "Hilbert" not in choice.photo_shows("david hilbert"):
+        problems.append("a photo is not told as what it shows")
+    from app.agent import ask_json
+    answers = iter(['{"a": 1 "b": 2}', '{"a": 1}'])
+    if ask_json(lambda prompt: next(answers), "p") != {"a": 1}:
+        problems.append("a badly formed answer is not asked again")
     print(("FAIL  " if problems else "PASS  ") + "each step on the word that says it")
     for p in problems:
         print("      problem:", p)

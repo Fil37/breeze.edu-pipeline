@@ -65,6 +65,13 @@ def photos_ready(about=""):
     return [name for name, titles in commons.load_index()["approved"].items() if titles and set(name.casefold().split()) <= words]
 
 
+def photo_shows(name):
+    """What the approved photo shows, its file's title: « Intel 4004 » was a whole calculator board, over « voici son boîtier » (2026-12-23)."""
+    from app.render import commons
+    titles = {n.casefold(): t for n, t in commons.load_index()["approved"].items()}.get(str(name).casefold()) or [str(name)]
+    return re.sub(r"^File:|\.\w{3,4}$", "", titles[0])
+
+
 def real_lines(domain, about=""):
     lines = {}
     if domain in TURNING:
@@ -75,7 +82,7 @@ def real_lines(domain, about=""):
         lines["LANDSCAPE"] = f"  LANDSCAPE: {LANDSCAPE}"
     ready = photos_ready(about)
     if ready:
-        lines["PHOTO"] = f'  PHOTO: the real photo of ONE precise person or device: {{"name": one of {", ".join(ready)}; "label": "<its name, as said>"}}; no other photo exists'
+        lines["PHOTO"] = f'  PHOTO: the real photo of ONE precise person or device: {{"name": one of {", ".join(ready)}; "label": "<its name, as said>"}}; no other photo exists. What each one shows, and nothing else may be said of it: {"; ".join(f"{n}: « {photo_shows(n)} »" for n in ready)}'
     return lines
 
 

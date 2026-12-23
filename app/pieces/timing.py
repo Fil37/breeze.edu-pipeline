@@ -89,6 +89,66 @@ def bit_problem(state, narration):
             f"(« allumez la case {', puis la case '.join(lit)} : ... {' plus '.join(lit)} font {state['number']} »); never one case alone, then another alone")
 
 
+# STEP_WORDS (2026-12-23, the real part 1: « agrandissons ce composant » said at 13 s, the zoom at 20 s): the pieces whose steps show one named
+# thing each. Only the command's voltage for the transistor: « le courant ne passe pas » is not a step.
+STEP_WORDS = {
+    "CHIP_ZOOM": {2: r"agrandi\w*|zoom\w*|microscope|loupe|révèl\w*|quadrillage|à l intérieur"},
+    "HAIR_SCALE": {2: r"transistors?", 3: r"(?:plus de )?(?:1 ?000|mille|milliers?)"},
+    "TEXT_BITS": {2: r"numéro|nombre", 3: r"bits?|cases?|binaire"},
+    "TRANSISTOR_SWITCH": {2: r"(?:0|zéro) v(?:olts?)?", 3: r"(?:5|cinq) v(?:olts?)?"},
+}
+
+# The other pieces, declared one by one: the model places their steps and app/render/look.py judges each sentence on its picture. Reading the words
+# off what a step writes was tried on 58 real scenes and made them worse (an image 17 s too early, « deux mille ans » for « 2 termes »). A new
+# piece is in one of the two lists, or the tests fail.
+JUDGED = set("""MARKET TAX_BRACKETS BREAK_EVEN COMPOUND EXCHANGE POWER_CUT CODE_RUN GATE_SWITCHES BINARY_ADD CLOCK_RACE LED_RESISTOR LAMPS VOLTAGE_DIVIDER
+RC_CHARGE PWM_LIGHT AMPLIFIER FIELD_LINES OPTICS GAS PV_CYCLE INTERFERENCE DOPPLER ATOM_SPECTRUM POLYGON COMPLEX_PLANE MATRIX VECTOR_FIELD SURFACE_3D
+PRIME_BLOCKS DECLENSION CONJUGATION VOCAB_CARD PRIME_SIEVE ZETA_LINE CONVERGENCE PRIME_STAIRS MAGNITUDE_BARS""".split())
+
+
+def named_steps(name, state, narration):
+    """{step: index of its word} for a piece of STEP_WORDS or the closing picture; {} when the voice does not say them in the drawn order."""
+    from app.models.visual_brief_schema import narration_words
+    words = [w for _, w in narration_words(narration)]
+    if name == "SUMMARY_FLOW":
+        wanted = {k: rf"{label_word(p)}\w*" for k, p in enumerate(state.get("parts") or [], 1) if label_word(p)}
+    elif name == "TRANSISTOR_SWITCH" and state.get("by") == "hand":
+        return {}
+    elif name in STEP_WORDS:
+        wanted = STEP_WORDS[name]
+    else:
+        return {}
+    text, starts, at = " ".join(words), [], 0
+    for w in words:
+        starts.append(at)
+        at += len(w) + 1
+    out, after = {}, 0
+    for step, pattern in sorted(wanted.items()):
+        m = re.compile(rf"(?<!\S)(?:{pattern})(?!\S)").search(text, after)
+        if not m:
+            return {}
+        out[step] = starts.index(m.start())
+        after = m.end()
+    if name == "TRANSISTOR_SWITCH" and out and out[3] - out[2] < 5:       # « entre 0 V et 5 V »: both named, neither shown
+        return {}
+    return out
+
+
+def label_word(part):
+    """The word of a closing part's label to look for in the voice (« microprocesseur »), without its plural; None for « 0 V ou 5 V »."""
+    found = re.findall(r"[^\W\d_]{5,}", str((part or {}).get("label") or "").lower())
+    return re.sub(r"[sx]$", "", max(found, key=len)) if found else None
+
+
+def summary_problem_said(state, narration):
+    """The closing picture's parts said in another order than they are drawn: « microprocesseur » was heard 3 s before it came."""
+    text = str(narration or "").lower()
+    named = [p for p in state.get("parts") or [] if label_word(p) and label_word(p) in text]
+    if len(named) < 2 or named_steps("SUMMARY_FLOW", {"parts": named}, narration):
+        return None
+    return f"the closing picture draws {', then '.join(str(p['label']) for p in named)}: the voice names them in this order"
+
+
 def cue_at(words, i, narration):
     """The words from i on, enough of them to be found there and nowhere before."""
     from app.models.visual_brief_schema import find_cue
@@ -100,13 +160,15 @@ def cue_at(words, i, narration):
 
 
 def on_the_words(brief, narration, duration=None):
-    """`brief`: a dict (model_dump). BIT_VALUES' steps start on the words that say what they show. The other pieces keep the model's words:
-    looking for the words they write lit a lamp on « le courant ne passe pas » (tried and removed, 2026-12-23)."""
+    """`brief`: a dict (model_dump). The steps of BIT_VALUES, STEP_WORDS and SUMMARY_FLOW start on the words that say what they show. The other
+    pieces keep the model's words: looking for the words they write lit a lamp on « le courant ne passe pas » (tried and removed, 2026-12-23)."""
     from app.models.visual_brief_schema import narration_words
     words, length = narration_words(narration), max(len(str(narration or "")), 1)
     pieces = [e for e in brief["entities"] if e["type"] == "BIT_VALUES"]
-    if len(pieces) != 1 or not words:
+    if not words:
         return []
+    if len(pieces) != 1:
+        return named_on_the_words(brief, words, narration, duration)
     entity = pieces[0]
     mine = lambda a: a.get("action") == "set_state" and a.get("target") == entity["id"] and isinstance((a.get("state") or {}).get("step"), int)      # noqa: E731
     place = lambda i: round(float(duration) * words[i][0] / length, 2) if duration else None      # noqa: E731
@@ -129,3 +191,20 @@ def on_the_words(brief, narration, duration=None):
                                  "state": {"step": k}, **({"cue": cue_at(words, i, narration)} if k > 1 else {})})
     brief["actions"].sort(key=lambda a: a.get("at") or 0)
     return [f"{entity['id']}: {len(steps)} steps on their words"]
+
+
+def named_on_the_words(brief, words, narration, duration):
+    """The steps the brief already plays, moved onto their words (never one more: the opening shows the chip and does not enlarge it)."""
+    moved, length = [], max(len(str(narration or "")), 1)
+    for entity in brief["entities"]:
+        found = named_steps(entity["type"], entity.get("initial_state") or {}, narration)
+        for a in brief["actions"]:
+            step = (a.get("state") or {}).get("step") if a.get("action") == "set_state" and a.get("target") == entity["id"] else None
+            if step not in found:
+                continue
+            a["cue"] = cue_at(words, found[step], narration)
+            if duration:
+                a["at"] = round(float(duration) * words[found[step]][0] / length, 2)
+            moved.append(f"{entity['id']}: step {step} on « {a['cue']} »")
+    brief["actions"].sort(key=lambda a: a.get("at") or 0)
+    return moved

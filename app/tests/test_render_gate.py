@@ -31,6 +31,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
@@ -40,7 +41,7 @@ from app.agent import agent000_breeze as orchestrator             # noqa: E402
 from app.agent import agent001_conceptresearcher as agent001      # noqa: E402
 from app.agent import agent005_educationqa as agent005            # noqa: E402
 from app.agent import agent010_html_renderer as agent010          # noqa: E402
-from app.render import quality                                    # noqa: E402
+from app.render import look, quality                              # noqa: E402
 
 
 def report(label, problems, notes=()):
@@ -111,7 +112,7 @@ CHANNEL = "breeze_(test)"
 ROUTE = {"channel_id": CHANNEL, "name": "Test", "domain": "electronics", "schedule_cron": "0 6 * * *", "enabled": True}
 
 
-def run_orchestrator(manifests, max_revisions=2, active=True):
+def run_orchestrator(manifests, max_revisions=2, active=True, seen=None, drawn=True):
     """run_channel() with stubbed agents: agent005 passes, agent010 writes manifests[i] on its i-th call."""
     calls, feedback = {}, []
     with tempfile.TemporaryDirectory() as root:
@@ -121,6 +122,7 @@ def run_orchestrator(manifests, max_revisions=2, active=True):
         def agent(name):
             def run(channel_id, settings, routes):
                 calls[name] = calls.get(name, 0) + 1
+                calls.setdefault("order", []).append(name[-3:]) if seen else None
                 if name == "agent004" and os.environ.get(orchestrator.QA_FEEDBACK_ENV):
                     feedback.append(json.loads(os.environ[orchestrator.QA_FEEDBACK_ENV]))
                 if name == "agent005":
@@ -141,7 +143,16 @@ def run_orchestrator(manifests, max_revisions=2, active=True):
                 helpers.DB_PATH, helpers.INSTANCE_DIR = saved
 
         saved_db_connect = orchestrator.db_connect
-        patched = {"AGENTS": {name: agent(name) for name in orchestrator.AGENTS},
+        looks = []
+
+        def check(channel_id, folder):                 # the pictures: what the i-th look finds
+            looks.append(1)
+            found = (seen or [[]])[min(len(looks), len(seen or [[]])) - 1]
+            if isinstance(found, Exception):
+                raise found
+            return {"problems": found}
+        patched = {"look": types.SimpleNamespace(check=check, ALWAYS=look.ALWAYS), "drawn_channel": lambda channel_id: drawn,
+                   "AGENTS": {name: agent(name) for name in orchestrator.AGENTS},
                    "INSTANCE_DIR": root, "REPORTS_PATH": os.path.join(root, "reports.json"),
                    "ROWS_PATH": os.path.join(root, "rows.json"), "db_connect": db_connect,
                    "log_status": lambda *args, **kwargs: None, "skill_active": lambda skill_id: active}
@@ -186,6 +197,33 @@ def case_orchestrator():
     if calls.get("agent010") != 1 or calls.get("agent007") != 1:
         problems.append(f"the render gate works though visual_gate is not approved: {calls}")
     return report("4. orchestrator: the render gate sends agent004 back, then stops undelivered", problems, notes)
+
+
+def case_look():
+    """The pictures looked at before the voice: nothing is rendered (so no voice paid) while one is wrong."""
+    good, problems = {"scenes": []}, []
+    fault = {"id": "2.1", "scene_id": "2", "kind": "missing", "to": "agent004", "text": "le carré n'est pas visible"}
+    calls, statuses, feedback, _ = run_orchestrator([good], seen=[[fault], []])
+    if calls["order"][3:] != ["004", "005", "004", "005", "010", "007", "008", "009"][0:len(calls["order"]) - 3] or calls.get("agent003") != 1:
+        problems.append(f"one fault: {calls['order']}")
+    if not feedback or feedback[0]["blocking_issues"][0]["scene_id"] != "2" or "pas visible" not in feedback[0]["blocking_issues"][0]["text"]:
+        problems.append(f"agent004 is not told what is seen: {feedback}")
+    calls, _, _, _ = run_orchestrator([good], seen=[[{**fault, "to": "agent003", "kind": "wrong_look"}], []])
+    if calls.get("agent003") != 2 or calls.get("agent004") != 2 or calls.get("agent010") != 1:
+        problems.append(f"a fault in the words: {calls}")
+    calls, statuses, _, out = run_orchestrator([good], seen=[[fault]])
+    if calls.get("agent010") or calls.get("agent007") or statuses.get("agent005") != "critical" or "no voice paid" not in out:
+        problems.append(f"never right: {calls}, {statuses}")
+    calls, statuses, _, out = run_orchestrator([good], seen=[RuntimeError("model down")])
+    if calls.get("agent010") != 1 or statuses.get("agent005") != "not_healthy" or "NOT looked at" not in out:
+        problems.append(f"could not look: {statuses}, {out[-200:]}")
+    calls, _, _, _ = run_orchestrator([good], seen=[[fault]], drawn=False)
+    if calls.get("agent010") != 1:
+        problems.append(f"a story sent back for what is only missing: {calls}")
+    _, _, _, out = run_orchestrator([good], active=False)
+    if "not looked at: switched off" not in out:
+        problems.append("switched off in silence")
+    return report("4b. the pictures looked at before the voice: corrected first, never paid while wrong, never skipped in silence", problems)
 
 
 def case_renderer():
@@ -731,7 +769,7 @@ def case_layout_eligibility():
                   problems, [str(eligible)])
 
 
-results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_renderer(),
+results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_look(), case_renderer(),
            case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap(),
            case_targeted_script(), case_targeted_attempts(), case_frame_reuse(), case_crossref_wikidata(),
            case_layout_eligibility()]

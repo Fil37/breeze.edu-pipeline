@@ -54,7 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from pydantic import ValidationError
 
-from app.agent import (channel_dir, finish, find_route, llm_call, load_json, parse_llm_json, run_standalone, save_json,
+from app.agent import (channel_dir, finish, find_route, llm_call, load_json, ask_json, run_standalone, save_json,
                        skill_active)
 from app.pieces.show import drawn_channel
 from app import provenance, series
@@ -271,7 +271,7 @@ DEMO_CHECK = """
 
 
 def put_back(brief, scene):
-    """The steps of BIT_VALUES on their words again, whatever the patches did (app/pieces/timing.py); in place."""
+    """The steps of the drawn pieces on their words again, whatever the patches did (app/pieces/timing.py); in place."""
     from app.pieces import timing
     done = copy.deepcopy(brief)
     if timing.on_the_words(done, str(scene.get("narration_text") or ""), scene.get("duration_sec")):
@@ -286,7 +286,10 @@ def drawn_by(script):
     """What each piece of this script draws, step by step (the reviewer only had their names, audit of 2026-12-23)."""
     from app.pieces import DRAWN
     names = [name for name in dict.fromkeys((s.get("show") or {}).get("piece") for s in script.get("scenes") or []) if name in DRAWN]
-    return " | ".join(f"{name}: {DRAWN[name].doc}" for name in names) or "none here"
+    from app.pieces import choice
+    photos = [f"PHOTO {s['show']['state'].get('name')}: what is on it: « {choice.photo_shows(s['show']['state'].get('name'))} »; the voice says nothing else of it"
+              for s in script.get("scenes") or [] if (s.get("show") or {}).get("piece") == "PHOTO" and isinstance(s["show"].get("state"), dict)]
+    return " | ".join([f"{name}: {DRAWN[name].doc}" for name in names] + photos) or "none here"
 
 
 def film_note(scene):
@@ -380,6 +383,11 @@ def patch_problem(brief, patch):
     entities = {e["id"]: e for e in brief["entities"]}
     if op == "set_overlay":
         overlay = brief.get("text_overlay") or {"clear_previous": True}
+        from app.pieces import DRAWN
+        if any(e.get("type") in DRAWN for e in brief["entities"]):       # a line the voice does not say, over a drawing that says it all (2026-12-23)
+            patch = {**patch, "subtitle": None}
+            if not str(patch.get("title") or "").strip():
+                return "a drawn piece takes no subtitle"
         for key in ("title", "subtitle"):
             if isinstance(patch.get(key), str) and patch[key].strip():
                 overlay[key] = patch[key].strip()
@@ -851,7 +859,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if drawn_channel(channel_id):
         prompt = prompt.replace("\n\nAnswer with JSON only", DEMO_CHECK.replace("{drawn}", drawn_by(script)) + series.qa_note(script) + "\n\nAnswer with JSON only", 1)
     try:
-        answer = parse_llm_json(llm_call(prompt))
+        answer = ask_json(llm_call, prompt)
         scores = {key: float(answer["scores"][key]) for key in ("accuracy", "simplicity", "clarity")}
     except (RuntimeError, ValueError, KeyError, TypeError) as exc:
         return finish(channel_id, AGENT, "qa", "critical", output_path, error=f"QA failed: {exc}")

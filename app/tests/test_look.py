@@ -1,0 +1,69 @@
+"""The pictures looked at before the voice (app/render/look.py): the faults the user and I found by eye are the exercises (look_cases/): every
+known one is found, no right picture is refused. The readings by the model need Neon's key (some cents); the rest runs without it."""
+import json
+import os
+import sys
+
+os.environ["LBREEZE_LIVE_TEST"] = "1"      # this test pays some cents, on purpose (app/env.py)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from app.pieces import DRAWN, timing            # noqa: E402
+from app.render import look            # noqa: E402
+
+CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "look_cases")
+
+
+def main():
+    problems = []
+    # every piece says how its steps are held to the voice: a new one cannot be forgotten
+    declared = set(timing.STEP_WORDS) | timing.JUDGED | {"BIT_VALUES", "SUMMARY_FLOW"}
+    if set(DRAWN) != declared:
+        problems.append(f"pieces with no declared timing (STEP_WORDS or JUDGED in timing.py): {sorted(set(DRAWN) ^ declared)}")
+    cases = json.load(open(os.path.join(CASES, "cases.json"), encoding="utf-8"))["cases"]
+    shots = [{"id": c["image"], "image": os.path.join(CASES, c["image"] + ".jpg"), "says": c["says"], "before": c.get("before")} for c in cases]
+    for name, wanted in (("chip_alone", True), ("chip_missing", True), ("small_curve", True), ("grid", False), ("lamp_lit", False), ("processor", False)):
+        share = look.empty(os.path.join(CASES, name + ".jpg"))
+        if (share < look.EMPTY_BELOW) != wanted:
+            problems.append(f"{name}: {share:.2f} of the stage, empty expected: {wanted}")
+    # two readings, a third where they disagree; the same picture with the same words is not read again
+    asked = []
+
+    def fake(content, model):
+        ids = [c["text"].split("\n")[0].split()[1] for c in content[1:] if c["type"] == "text"]
+        asked.append(len(ids))
+        said = [c["text"] for c in content[1:] if c["type"] == "text"]
+        return json.dumps({"pictures": [{"id": i, "sees": "x", "fault": "wrong_look" if "carré noir" in s else "missing", "severe": "carré noir" in s, "text": "t"} for i, s in zip(ids, said)]})
+    look.VERDICTS.clear()
+    if [f["id"] for f in look.judged(shots, fake)] != ["black_square"] or sum(asked) != 2 * len(shots):
+        problems.append("two readings: the fault is not kept, or a mere « incomplete » is")
+    before = len(asked)
+    look.judged(shots, fake)
+    if len(asked) != before:
+        problems.append("an unchanged picture is read again")
+    look.VERDICTS.clear()
+    try:
+        look.judged(shots[:1], lambda content, model: "no")
+        problems.append("an answer that cannot be read passes for « all right »")
+    except RuntimeError:
+        pass
+    lines = look.said_lines("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", look.estimated_words("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", 8), 8)
+    if len(lines) < 2 or lines[0][1] != lines[1][0] or lines[-1][1] != 8:
+        problems.append(f"the voice cut in lines: {lines}")
+    live = os.environ.get("NEON_AI_GATEWAY_TOKEN") or look_key()
+    if live:
+        look.VERDICTS.clear()
+        found = {f["id"] for f in look.judged(shots)}
+        problems += [f"a known fault is not seen: {c['image']}" for c in cases if c["fault"] is True and c["image"] not in found]
+        problems += [f"a right picture is refused: {c['image']}" for c in cases if c["fault"] is False and c["image"] in found]
+    print(("FAIL  " if problems else "PASS  ") + "the pictures looked at before the voice" + ("" if live else "  (no Neon key: the model's own readings SKIPPED)"))
+    for p in problems:
+        print("      problem:", p)
+    return 1 if problems else 0
+
+
+def look_key():
+    from app import agent            # noqa: F401 - reads .env
+    return os.environ.get("NEON_AI_GATEWAY_TOKEN")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -103,7 +103,7 @@ def case_pages():
             problems.append(f"{channel}: background {g['layers']} layers, glow {first_glow} -> {g['glow']} (not moving)")
     if got["physics"][0]["stars"] < 100:
         problems.append(f"physics: {got['physics'][0]['stars']} stars")
-    if not got["electronics"][0]["subtitle"].startswith("// étape 03 : "):
+    if got["electronics"][0]["subtitle"] != "Tension et courant":       # « // étape 03 : » said nothing to a viewer (2026-12-23)
         problems.append(f"electronics subtitle {got['electronics'][0]['subtitle']!r}")
     if got["math"][0]["words"] != 2:
         problems.append(f"math title: {got['math'][0]['words']} words, 2 expected")

@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
-                       parse_llm_json, run_standalone, save_json)
+                       ask_json, run_standalone, save_json)
 from app import channel_profiles, compute_catalog, provenance, series, story_contract
 from app.pieces.show import drawn_channel, show_names
 
@@ -121,7 +121,7 @@ def story_outline(prompt, timeline):
     does. Its beats get their ids; learning_outline, story_beats and scene_count_target are worked out from them."""
     note = ""
     for _ in range(2):
-        outline = parse_llm_json(llm_call(prompt + note))
+        outline = ask_json(llm_call, prompt + note)
         beats = story_contract.prepared_beats(outline.get("beats"))
         problems = story_contract.outline_problems(beats, timeline)
         if not problems:
@@ -235,7 +235,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
             + "\nAnswer with JSON only", 1)
         outline = (story_outline(prompt, research.get("timeline") or []) if kind == "story"
-                   else parse_llm_json(llm_call(prompt)))
+                   else ask_json(llm_call, prompt))
         # the worked examples, calculated now: the script is written with their results (app/compute_catalog.py)
         computed, dropped = compute_catalog.resolve(outline.pop("computed", None), len(outline.get("learning_outline") or []))
         if computed:

@@ -19,6 +19,8 @@ Prices are the user's to keep up to date: nothing here fetches them.
 import json
 import os
 
+from app import env
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTANCE_DIR = os.path.join(BASE_DIR, "app", "instance")
 SETTINGS_PATH = os.path.join(BASE_DIR, "app", "schemas", "settings.json")
@@ -148,6 +150,7 @@ def settle(channel_id, agent):
     folder = os.path.join(INSTANCE_DIR, channel_id)
     if os.path.isdir(folder):
         run_id, path = channel_run_id(channel_id), ledger_path(channel_id)
+        env.guard(path)
         try:
             with open(path, encoding="utf-8") as f:
                 ledger = json.load(f)
@@ -176,6 +179,7 @@ def run_summary(channel_id):
 
 def remember(entry):
     """Append one finished run's costs to app/instance/costs_history.json (what agent011 will read)."""
+    env.guard(HISTORY_PATH)
     try:
         with open(HISTORY_PATH, encoding="utf-8") as f:
             history = json.load(f)

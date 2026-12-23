@@ -821,37 +821,50 @@ def zoom_problem(state):
 
 
 def zoom_draw(state, width, height):
-    """1 the chip, 2 the zoom on its switches, at work. No lamp here: open then closed is TRANSISTOR_SWITCH's, shown once (the user,
-    2026-12-23: « on a répété interrupteur tellement de fois avec le même schéma »)."""
+    """1 the chip, large and closed, 2 the zoom on its switches, at work. No lamp here: open then closed is TRANSISTOR_SWITCH's, shown once (the
+    user, 2026-12-23: « on a répété interrupteur tellement de fois avec le même schéma »)."""
     n, up = state.get("switches", 96), tall(width, height)
     D = Drawing(width, height)
     rows = {24: 4, 54: 6, 96: 8}[n]
     columns = n // rows
-    cx, cy, size = (100, 150, 150) if up else (190, 250, 250)
-    gx, gy, gw, gh = (240, 0, 400, 300) if up else (520, 20, 1140, 420)
-    chip = D.layer()
-    for k in range(6):
-        at = (k - 2.5) * size / 7
-        chip.line(cx - size * 0.68, cy + at, cx + size * 0.68, cy + at, c="muted", w=7)
-        chip.line(cx + at, cy - size * 0.68, cx + at, cy + size * 0.68, c="muted", w=7)
-    chip.rect(cx - size / 2, cy - size / 2, size, size, fill="card", c=BLUE, sw=6, rx=16)
-    chip.rect(cx - size * 0.2, cy - size * 0.2, size * 0.4, size * 0.4, fill=BLUE, c=None, sw=0, rx=8, op=0.55)
+
+    def chip(layer, cx, cy, size, closed):
+        for k in range(6):
+            at = (k - 2.5) * size / 7
+            layer.line(cx - size * 0.66, cy + at, cx + size * 0.66, cy + at, c="muted", w=max(6, size / 34))
+            layer.line(cx + at, cy - size * 0.66, cx + at, cy + size * 0.66, c="muted", w=max(6, size / 34))
+        layer.rect(cx - size / 2, cy - size / 2, size, size, fill="card", c=BLUE, sw=6, rx=size * 0.08)
+        inner = size * (0.68 if closed else 0.4)
+        layer.rect(cx - inner / 2, cy - inner / 2, inner, inner, fill="muted" if closed else BLUE, c="ink" if closed else None, sw=3 if closed else 0,
+                   rx=size * 0.05, op=0.4 if closed else 0.55)
+        if closed:                      # what is in it? The question beats: the closed chip stood still for 13 s (the real part 1, 2026-12-23)
+            layer.text(cx, cy + size * 0.15, "?", size=size * 0.42, c=ORANGE, bold=True).update(blink=[2.2, 0, 0.6])
+
+    big = min(width, height) * (0.72 if up else 0.74)
+    chip(D.layer(fade_after=1, hide=True), width / 2, height / 2, big, True)
+    cx, cy, size = (width / 2, 90, 125) if up else (170, height / 2, 230)
+    gx, gy, gw, gh = (10, 230, width - 20, height - 240) if up else (430, 20, width - 450, height - 40)
     inside = D.layer()
-    inside.line(cx + size * 0.2, cy - size * 0.2, gx, gy, c=BLUE, w=3, dash=True)
-    inside.line(cx + size * 0.2, cy + size * 0.2, gx, gy + gh, c=BLUE, w=3, dash=True)
+    chip(inside, cx, cy, size, False)
+    corner = size * 0.2
+    for a, b in ((((cx - corner, cy + corner), (gx, gy)), ((cx + corner, cy + corner), (gx + gw, gy))) if up else
+                 (((cx + corner, cy - corner), (gx, gy)), ((cx + corner, cy + corner), (gx, gy + gh)))):
+        inside.line(*a, *b, c=BLUE, w=3, dash=True)
     inside.rect(gx, gy, gw, gh, fill="card", c=BLUE, sw=4, rx=18)
+    if up:                              # fewer and larger on a phone
+        columns, rows = {24: (4, 6), 54: (6, 9), 96: (8, 12)}[n]
     sx, sy = gw / columns, gh / rows
     for k in range(n):
-        x, y, on = gx + (k % columns + 0.5) * sx, gy + (k // columns + 0.55) * sy, (k * 7 + k // columns * 3) % 5 < 2
-        half = sx * 0.33
+        x, y, on = gx + (k % columns + 0.5) * sx, gy + (k // columns + 0.6) * sy, (k * 7 + k // columns * 3) % 5 < 2
+        half = sx * 0.34
         # at work: two in five open and close without end, each in its own time (still for 7 s in part 1, 2026-12-22)
         period, phase = 1.6 + (k * 5 % 7) * 0.3, (k * 11 % 13) * 0.31
         works = (k * 3 + k // columns) % 5 < 2
         for closed in ((False, True) if works else (on,)):
             c, share = GREEN if closed else "muted", {"blink": [period, phase + (period / 2 if closed else 0), 0.55]} if works else {}
-            inside.line(x - half, y, x + half * (1 if closed else 0.75), y if closed else y - min(half * 0.9, sy * 0.4), c=c, w=4).update(share)
+            inside.line(x - half, y, x + half * (1 if closed else 0.75), y if closed else y - min(half * 0.9, sy * 0.45), c=c, w=4 if up else 7).update(share)
             for side in (-half, half):
-                inside.circle(x + side, y, 3.5, fill=c, c=None, w=0).update(share)
+                inside.circle(x + side, y, 4 if up else 6, fill=c, c=None, w=0).update(share)
     return D.out()
 
 
@@ -958,32 +971,48 @@ def switch_problem(state):
 
 
 def switch_draw(state, width, height):
-    """1 the circuit and its command, 2 0 V on the command: blocked, lamp off, 3 5 V: the current goes through, lamp lit."""
+    """1 the circuit, its switch open, and its command, 2 0 V on the command: blocked, lamp off, 3 5 V: the current goes through, lamp lit."""
     up, hand = tall(width, height), state.get("by") == "hand"
     D = Drawing(width, height)
     y, x0, x1, half, foot, size = (190, 70, 510, 80, 480, 34) if up else (190, 330, 1290, 130, 520, 46)
+    radius = 46 if up else 64
     lamp, middle = x1 + (50 if up else 70), (x0 + x1) / 2
-    base = D.layer()
-    base.text(x0 - 14, y + 14, "5 V", size=size, anchor="end", bold=True)
-    base.line(x0, y, middle - half, y, c=GREEN, w=9)
-    base.rect(middle - half - 34, y - 130, 2 * half + 68, 190, fill="none", c=BLUE, sw=4, rx=20)
-    base.line(middle + half, y, x1, y, c="muted", w=9)
-    glow(base, lamp, y, 0, radius=46 if up else 64)          # the lamp, off, there as soon as it is named
-    base.text(middle, y - 150, "l'interrupteur" if hand else "le transistor", size=size, c=BLUE, bold=True)
-    base.line(middle, y + 64, middle, foot - 54, c="muted", w=6, dash=True)
-    base.text(middle - (106 if up else 120), foot + 14, "la main" if hand else "commande", size=size, c="muted", anchor="end", bold=True)
-    for on in (False, True):
-        layer = D.layer(fade_after=None if on else 2, hide=not on)
+
+    def circuit(layer, on):
+        """The whole of it, from its supply back to the ground, drawn open (steps 1 and 2) then closed: the transistor's box was empty for 4 s, the
+        lamp a circle without a name, and nothing brought the current back (2026-12-23)."""
         c = GREEN if on else "muted"
-        layer.rect(middle - 90, foot - 48, 180, 96, fill="card", c=c, sw=6, rx=18)
-        layer.text(middle, foot + (14 if hand else 20), ("fermé" if on else "ouvert") if hand else "5 V" if on else "0 V", size=42 if hand else 56, c=c, bold=True)
+        layer.text(x0 - 14, y + 14, "5 V", size=size, anchor="end", bold=True)
+        layer.line(x0, y, middle - half, y, c=GREEN, w=9)
+        layer.rect(middle - half - 34, y - 130, 2 * half + 68, 190, fill="none", c=BLUE, sw=4, rx=20)
         layer.line(middle + half, y, x1, y, c=c, w=9)
         layer.line(middle - half, y, middle + half * (1 if on else 0.75), y if on else y - 100, c=c, w=14)
         for side in (-half, half):
             layer.circle(middle + side, y, 13, fill=GREEN if on or side < 0 else "muted", c=None, w=0)
+        layer.text(middle, y - 150, "l'interrupteur" if hand else "le transistor", size=size, c=BLUE, bold=True)
+        layer.line(middle, y + 64, middle, foot - 54, c="muted", w=6, dash=True)
+        layer.text(middle - (106 if up else 120), foot + 14, "la main" if hand else "commande", size=size, c="muted", anchor="end", bold=True)
+        low = y + radius + (90 if up else 110)
+        layer.line(lamp, y + radius, lamp, low, c=c, w=9)
+        for k in range(3):                    # the ground
+            layer.line(lamp - 36 + 12 * k, low + 15 * k, lamp + 36 - 12 * k, low + 15 * k, c=c, w=7)
         if on:
             layer.path([(x0, y), (x1, y)], c=ORANGE, w=5, flow=1, draw=False)
-        glow(layer, lamp, y, 1 if on else 0, radius=46 if up else 64)
+            layer.path([(lamp, y + radius), (lamp, low)], c=ORANGE, w=5, flow=1, draw=False)
+        glow(layer, lamp, y, 1 if on else 0, radius=radius)
+        d = radius * 0.7
+        layer.line(lamp - d, y - d, lamp + d, y + d, c="ink", w=4)
+        layer.line(lamp - d, y + d, lamp + d, y - d, c="ink", w=4)
+        layer.text(lamp, y - (150 if up else 180), "la lampe", size=size - (6 if up else 0), c=ORANGE if on else "muted", bold=True)
+
+    circuit(D.layer(fade_after=2, hide=True), False)
+    for on in (False, True):
+        layer = D.layer(fade_after=None if on else 2, hide=not on)
+        if on:
+            circuit(layer, True)
+        c = GREEN if on else "muted"
+        layer.rect(middle - 90, foot - 48, 180, 96, fill="card", c=c, sw=6, rx=18)
+        layer.text(middle, foot + (14 if hand else 20), ("fermé" if on else "ouvert") if hand else "5 V" if on else "0 V", size=42 if hand else 56, c=c, bold=True)
         layer.text(width / 2, foot + (130 if up else 150), "le courant passe" if on else "le courant est bloqué", size=size + 8, c=c, bold=True)
     return D.out()
 
@@ -997,20 +1026,25 @@ def hair_problem(state):
 
 
 def hair_draw(state, width, height):
-    """1 a hair, seen very large, 2 its width enlarged: transistors side by side, 3 how many fit: more than 1 000."""
+    """1 a hair, seen very large, 2 its width enlarged: transistors, 3 how many fit side by side: more than 1 000."""
     up = tall(width, height)
     D = Drawing(width, height)
     hx, hw, size = (110, 90, 34) if up else (230, 150, 46)
     top, bottom = (40, height - 60) if up else (20, height - 70)
-    hair = D.layer()
-    hair.rect(hx - hw / 2, top, hw, bottom - top, fill=ORANGE, c=ORANGE, sw=5, rx=hw * 0.3, op=0.55)
-    for k in range(7):          # the scales of a hair
-        y = top + (k + 0.7) * (bottom - top) / 7.4
-        hair.path([(hx - hw / 2, y), (hx, y + 26), (hx + hw / 2, y)], c="muted", w=4)
-    hair.text(hx, bottom + 50, "un cheveu", size=size, c=ORANGE, bold=True)
+
+    def one_hair(layer, x, w, high, low, name):
+        layer.rect(x - w / 2, high, w, low - high, fill=ORANGE, c=ORANGE, sw=5, rx=min(w * 0.3, 45), op=0.55)
+        for k in range(7):          # the scales of a hair
+            y = high + (k + 0.6) * (low - high) / 7.6
+            layer.path([(x - w / 2, y), (x, y + min(w * 0.17, 44)), (x + w / 2, y)], c="muted", w=4)
+        layer.text(x, low + 50, "un cheveu", size=name, c=ORANGE, bold=True)
+
+    # alone, it fills the middle: a thin bar at the left and nothing else for 8 s (2026-12-23)
+    one_hair(D.layer(fade_after=1, hide=True), width / 2, 250 if up else 420, top, bottom, size)
     gx, gw = (230, width - 250) if up else (520, width - 580)
     gy, gh, cy = (170, 150, 245) if up else (210, 190, 305)
     zoom = D.layer()
+    one_hair(zoom, hx, hw, top, bottom, size)
     zoom.line(hx - hw / 2, cy, hx + hw / 2, cy, c=BLUE, w=8)
     zoom.line(hx + hw / 2, cy - 6, gx, gy, c=BLUE, w=3, dash=True)
     zoom.line(hx + hw / 2, cy + 6, gx, gy + gh, c=BLUE, w=3, dash=True)
@@ -1022,22 +1056,22 @@ def hair_draw(state, width, height):
         zoom.rect(x, gy + gh * 0.55, step * 0.72, gh * 0.16, fill=BLUE, c=None, sw=0, rx=3, op=0.7)
         zoom.rect(x + step * 0.24, gy + gh * 0.25, step * 0.24, gh * 0.28, fill=GREEN, c=None, sw=0, rx=3)
     zoom.text(gx + gw - step * 0.95, gy + gh * 0.62, "…", size=size, c="muted", bold=True)
-    zoom.text(gx + gw / 2, gy + gh + size * 1.5, "des transistors côte à côte", size=28 if up else size, c=BLUE, bold=True)
+    zoom.text(gx + gw / 2, gy + gh + size * 1.5, "des transistors", size=28 if up else size, c=BLUE, bold=True)
     many = D.layer()
-    many.text(gx + gw / 2, gy - (50 if up else 60), "plus de 1 000 dans sa largeur", size=27 if up else 66, c=GREEN, bold=True)
+    many.text(gx + gw / 2, gy - (50 if up else 60), "plus de 1 000 côte à côte", size=29 if up else 66, c=GREEN, bold=True)
     return D.out()
 
 
 PIECES = {
     "HAIR_SCALE": Piece(SIZE, hair_problem, hair_draw,
-                        '{"step": n}: 1 a hair, seen very large, 2 its width enlarged: transistors side by side, 3 « plus de 1 000 dans sa largeur »: '
+                        '{"step": n}: 1 a hair, seen very large, 2 its width enlarged: transistors, 3 « plus de 1 000 côte à côte »: '
                         'how small a transistor is (recent chips); initial_state {}', TALL),
     "TRANSISTOR_SWITCH": Piece(SIZE, switch_problem, switch_draw,
-                               '{"step": n}: 1 one transistor between a 5 V supply and a lamp, its command below, 2 the command at 0 V: the current is '
+                               '{"step": n}: 1 one transistor, open, between a 5 V supply and a lamp, its command below, 2 the command at 0 V: the current is '
                                'blocked, the lamp off, 3 the command at 5 V: the current goes through, the lamp lights; with {"by": "hand"}, the same picture with an ordinary switch « ouvert » then « fermé » by '
                                '« la main », INSTEAD of the transistor when the video is not about it, never both; initial_state {} or {"by": "hand"}', TALL),
     "CHIP_ZOOM": Piece(SIZE, zoom_problem, zoom_draw,
-                       '{"step": n}: 1 the chip, 2 the zoom: what is inside, rows of tiny switches that open and close; initial_state {"switches": 96} (24, 54 or 96 drawn; '
+                       '{"step": n}: 1 the chip, large and closed, a « ? » on it, 2 the zoom: what is inside, rows of tiny switches that open and close; initial_state {"switches": 96} (24, 54 or 96 drawn; '
                        'a real chip has millions or billions of them)', TALL),
     "BIT_VALUES": Piece(SIZE, values_problem, values_draw,
                         '{"step": n}: 1 the cases, all at 0, each with what it is worth (8, 4, 2, 1), then each case needed goes to 1 in turn, '

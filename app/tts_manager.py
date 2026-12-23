@@ -38,14 +38,10 @@ import time
 
 import requests
 
-from app import costs, pocket_voice, voice_mend
+from app import costs, env, pocket_voice, voice_mend
 from app.language_examples import WORD, foreign_quotes, is_foreign_word
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
-except ImportError:
-    pass  # python-dotenv not installed: rely on variables already in the environment
+env.load()                         # .env, but never for a test (app/env.py)
 
 # ElevenLabs. A channel's voice is in app/schemas/settings.json ("voice_by_channel"); else ELEVENLABS_VOICE_ID,
 # else this default. The voice id is in the ElevenLabs app (Voices -> the voice -> "Copy voice ID"); a

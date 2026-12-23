@@ -14,7 +14,7 @@ import sqlite3
 import sys
 from datetime import datetime, timezone
 
-from app import costs
+from app import costs, env
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCHEMAS_DIR = os.path.join(BASE_DIR, "app", "schemas")
@@ -28,11 +28,7 @@ RUN_ID = "standalone"
 
 CHANNEL_ID_PATTERN = re.compile(r"^breeze_\([a-z_]+\)$")
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv(os.path.join(BASE_DIR, ".env"))
-except ImportError:
-    pass  # python-dotenv not installed: rely on variables already in the environment
+env.load()                         # .env, but never for a test (app/env.py)
 
 
 def utc_now():
@@ -49,6 +45,7 @@ def load_json(path):
 
 def save_json(path, data):
     """Write JSON atomically (temp file + rename) so a crash never leaves half a file."""
+    env.guard(path)
     tmp_path = path + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
@@ -122,7 +119,7 @@ def current_env(name):
     and Google refused it. Credentials that can be renewed are read with this."""
     try:
         from dotenv import dotenv_values
-        value = dotenv_values(os.path.join(BASE_DIR, ".env")).get(name)
+        value = dotenv_values(os.path.join(BASE_DIR, ".env")).get(name) if env.may_read(os.path.join(BASE_DIR, ".env")) else None
     except (ImportError, OSError):
         value = None
     value = value or os.environ.get(name)
@@ -212,7 +209,10 @@ def chosen_model(agent, settings, difficult=False):
 
 def calling_agent():
     """"agent003" when llm_call is called from app/agent/agent003_*.py, else None (app/series.py: the usual model)."""
-    found = re.match(r"(agent\d{3})_", os.path.basename(sys._getframe(2).f_globals.get("__file__") or ""))
+    frame = sys._getframe(2)
+    while frame.f_back and frame.f_globals.get("__file__") == __file__:      # through ask_json: the agent is behind it (it all went to the usual model, 2026-12-23)
+        frame = frame.f_back
+    found = re.match(r"(agent\d{3})_", os.path.basename(frame.f_globals.get("__file__") or ""))
     return found.group(1) if found else None
 
 
@@ -337,6 +337,16 @@ def parse_llm_json(text):
     if not match:
         raise ValueError("no JSON object in LLM answer")
     return json.loads(match.group(0))
+
+
+def ask_json(call, prompt, **how):
+    """call(prompt)'s JSON, asked once more when it is badly formed: one missing comma stopped a whole run (2026-12-23)."""
+    text = call(prompt, **how)
+    try:
+        return parse_llm_json(text)
+    except ValueError as exc:
+        print(f"--- badly formed answer ({str(exc)[:120]}): asked once more", file=sys.stderr, flush=True)
+        return parse_llm_json(call(f"{prompt}\n\nYour previous answer was not valid JSON ({str(exc)[:120]}). Answer again, whole, with valid JSON only.", **how))
 
 
 def find_route(routes, channel_id):

@@ -262,8 +262,13 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             progress.end("agent005")
         if not drawn_channel(channel_id):              # a story tells more than it draws: only what is false sends it back
             found = [f for f in found if f["kind"] in look.ALWAYS]
+        for f in found:                               # drawn again and still wrong: the drawing cannot do it, the words or the piece change
+            if f["scene_id"] in redrawn:
+                f["to"] = "agent003"
+        redrawn.update(f["scene_id"] for f in found)
         return found
 
+    redrawn = set()                                   # the scenes already sent back for their picture
     revisions, missing_rounds = 0, 0
     if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
         wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))

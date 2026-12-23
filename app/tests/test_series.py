@@ -8,6 +8,7 @@ Run it: .venv/bin/python app/tests/test_series.py
   5. one idea a part, every word written on screen is said, the drawings' steps are told to the script
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -65,6 +66,11 @@ def case_file():
                 past.append(part["concept"])
             if series.pending("c", past) is not None:
                 problems.append("a finished series still gives a part")
+            from app.pieces import story                   # a switch never open beside the lamp it lights (2026-12-23)
+            for w, h in ((1500, 620), (900, 1200)):
+                drawn = json.dumps(story.summary_draw({"parts": [{"picture": "switch", "label": "a"}, {"picture": "lamp", "label": "b"}, {"picture": "chip", "label": "c"}]}, w, h))
+                if drawn.count('"until": 1') != 2 or "blink" in drawn:
+                    problems.append(f"the switch stays open or blinks beside its lit lamp ({w}x{h})")
             question = made["parts"][0]["question"]        # a part made again: its question, or its whole title, given as the topic
             for topic, wanted in ((question.upper().rstrip(" ?"), 0), (series.label(made, 1), 1), ("Les diodes", None), ("", None), ("processeur", None)):
                 again = series.asked("c", topic)

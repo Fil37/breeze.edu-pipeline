@@ -535,6 +535,12 @@ def _picture(layer, part, x, y, size):
         zeros = catalog.zeros_on_line(5)
         for t in zeros:
             layer.circle(x, low - (low - high) * t / 36, 9, fill=ORANGE, c="card", w=2)
+    elif kind == "switch" and part.get("closes"):  # it lights the lamp after it: open, then closed when the lamp comes (its step), never open beside a lit lamp
+        layer.line(x - half, y, x - half * 0.45, y, c=GREEN, w=7)
+        layer.line(x + half * 0.45, y, x + half, y, c="muted", w=7)["until"] = part["closes"]
+        layer.line(x - half * 0.45, y, x + half * 0.3, y - half * 0.62, c="muted", w=9)["until"] = part["closes"]
+        for side in (-1, 1):
+            layer.circle(x + side * half * 0.45, y, size * 0.05, fill=GREEN, c=None, w=0)
     elif kind == "switch":                        # it opens and closes
         layer.line(x - half, y, x - half * 0.45, y, c=GREEN, w=7)
         layer.line(x + half * 0.45, y, x + half, y, c="muted", w=7)
@@ -573,6 +579,8 @@ def _picture(layer, part, x, y, size):
 
 def summary_draw(state, width, height):
     parts, sentence = state["parts"], state.get("sentence")
+    parts = [{**p, "closes": k + 1 if p["picture"] == "switch" and n is not None and n["picture"] == "lamp" and not n.get("apart") else None}
+             for k, (p, n) in enumerate(zip(parts, parts[1:] + [None]))]
     D = Drawing(width, height)
     if _tall(width, height):                      # one under the other, each name beside its picture
         lines = textwrap.wrap(sentence, 30) if sentence else []
@@ -582,6 +590,8 @@ def summary_draw(state, width, height):
             layer, y = D.layer(), row * i + size / 2 + 6
             if i and not part.get("apart"):
                 layer.line(150, y - row + size / 2 + 6, 150, y - size / 2 - 8, c="muted", w=5, arrow=True, draw=True)
+            if i and parts[i - 1]["closes"]:
+                layer.line(150 - size * 0.225, y - row, 150 + size / 2, y - row, c=GREEN, w=9)
             _picture(layer, part, 150, y, size)
             layer.text(280, y + 14, part["label"], size=min(40, (width - 300) / (0.56 * len(part["label"]))), bold=True, anchor="start")
         if sentence:
@@ -597,6 +607,8 @@ def summary_draw(state, width, height):
         x = slot * (i + 0.5)
         if i and not part.get("apart"):
             layer.line(x - slot + size / 2 + 22, y, x - size / 2 - 26, y, c="muted", w=5, arrow=True, draw=True)
+        if i and parts[i - 1]["closes"]:
+            layer.line(x - slot - size * 0.225, y, x - slot + size / 2, y, c=GREEN, w=9)
         _picture(layer, part, x, y, size)
         layer.text(x, y + size / 2 + 56, part["label"], size=min(36, (slot - 20) / (0.56 * len(part["label"]))), bold=True)
     if sentence:

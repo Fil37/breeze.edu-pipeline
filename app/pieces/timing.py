@@ -93,7 +93,7 @@ def bit_problem(state, narration):
 # thing each. Only the command's voltage for the transistor: « le courant ne passe pas » is not a step.
 STEP_WORDS = {
     "CHIP_ZOOM": {2: r"agrandi\w*|zoom\w*|microscope|loupe|révèl\w*|quadrillage|à l intérieur"},
-    "HAIR_SCALE": {2: r"transistors?", 3: r"(?:plus de )?(?:1 ?000|mille|milliers?)"},
+    "HAIR_SCALE": {2: r"agrandi\w*|zoom\w*|transistors?", 3: r"(?:plus de )?(?:1 ?000|mille|milliers?)"},
     "TEXT_BITS": {2: r"numéro|nombre", 3: r"bits?|cases?|binaire"},
     "TRANSISTOR_SWITCH": {2: r"(?:0|zéro) v(?:olts?)?", 3: r"(?:5|cinq) v(?:olts?)?"},
 }

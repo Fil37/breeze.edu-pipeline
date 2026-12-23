@@ -45,6 +45,12 @@ def main():
         problems.append("an answer that cannot be read passes for « all right »")
     except RuntimeError:
         pass
+    for at, moments, wanted in ((5.0, [1.0], 5.0), (5.0, [4.9], 5.9), (5.0, [4.9, 5.4], 5.35), (5.0, [], 5.0)):
+        if abs(look.settled(at, moments) - wanted) > 0.01:
+            problems.append(f"the picture at {look.settled(at, moments)}, expected {wanted}")
+    from app.agent.agent004_visualbriefgenerator import footage_problems
+    if footage_problems(["1"], {}, {"1": {"footage": {"clip": "snapgen:x", "over_words": 9}}}):
+        problems.append("a film already made is refused at each revision")
     lines = look.said_lines("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", look.estimated_words("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", 8), 8)
     if len(lines) < 2 or lines[0][1] != lines[1][0] or lines[-1][1] != 8:
         problems.append(f"the voice cut in lines: {lines}")

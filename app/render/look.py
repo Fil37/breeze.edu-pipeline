@@ -89,6 +89,7 @@ def empty(path, top=0.13, bottom=0.12):
 VERDICTS = {}                                          # (picture, words) -> fault: a scene unchanged since the last revision is not judged again
 MODEL = "gpt-6-1-terra"                                # measured on app/tests/look_cases (2026-12-23): 3 readings, no right picture refused; gemini misses « 01 -> 5 »
 BATCH = 6
+APPEARS = 1.0                                          # seconds a layer takes to be fully there
 
 
 def judged(shots, ask=None):
@@ -165,7 +166,7 @@ def pictures(channel_id, folder):
             page_of.open_scene(page, html)
             lines = said_lines(said, spoken, seconds)
             for k, (start, end, words) in enumerate(lines):
-                image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), max(start, end - 0.2)
+                image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), settled(max(start, end - 0.2), [e["at"] for e in data.get("events") or [] if isinstance(e.get("at"), (int, float))])
                 if clip and at < clear:
                     whole = clip.get("duration") or footage.FILM_SECONDS
                     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-ss", f"{whole * at / clear:.2f}", "-i", clip["file"], "-frames:v", "1", "-vf", "scale=960:-1", image],
@@ -177,6 +178,15 @@ def pictures(channel_id, folder):
                               "before": lines[k - 1][2] if k else "", "after": lines[k + 1][2] if k + 1 < len(lines) else ""})
         browser.close()
     return shots
+
+
+def settled(at, moments):
+    """The moment of the picture: what has just begun to appear is let come (a lamp still fading in was refused as « dark », 2026-12-23), never the next change."""
+    begun = [m for m in moments if at - APPEARS < m <= at]
+    if not begun:
+        return at
+    following = [m for m in moments if m > at]
+    return max(at, min([max(begun) + APPEARS] + [m - 0.05 for m in following]))
 
 
 def said_lines(said, spoken, seconds):

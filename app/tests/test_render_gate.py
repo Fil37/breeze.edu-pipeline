@@ -211,6 +211,9 @@ def case_look():
     calls, _, _, _ = run_orchestrator([good], seen=[[{**fault, "to": "agent003", "kind": "wrong_look"}], []])
     if calls.get("agent003") != 2 or calls.get("agent004") != 2 or calls.get("agent010") != 1:
         problems.append(f"a fault in the words: {calls}")
+    calls, _, _, _ = run_orchestrator([good], max_revisions=3, seen=[[dict(fault)], [dict(fault)], []])
+    if calls.get("agent003") != 2 or calls.get("agent004") != 3:
+        problems.append(f"the same scene wrong again: its words are not changed: {calls}")
     calls, statuses, _, out = run_orchestrator([good], seen=[[fault]])
     if calls.get("agent010") or calls.get("agent007") or statuses.get("agent005") != "critical" or "no voice paid" not in out:
         problems.append(f"never right: {calls}, {statuses}")

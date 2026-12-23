@@ -3218,8 +3218,8 @@ def footage_problems(order, briefs, layouts, expected=False):
                       f"of the real sight the question starts from>\"}}, and keep at most {MAX_OVER_FOOTAGE} things drawn over it")
     for scene_id in order:
         wanted = (layouts.get(scene_id) or {}).get("footage")
-        if wanted is None:
-            continue
+        if wanted is None or (scene_id == order[0] and isinstance(wanted, dict) and wanted.get("clip")):
+            continue                                   # a film already made (the hook kept by a revision): nothing to ask again
         if scene_id != order[0]:
             errors.append(f"scene {scene_id}: \"footage\" is for the first scene (the hook) only: drop it here")
         elif query_problem(wanted):

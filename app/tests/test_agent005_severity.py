@@ -54,18 +54,20 @@ CASES = [   # label, issues, severities, strict, verdict, reject_to
 ]
 
 
-def run_case(issues, strict=True):
-    """agent005's run() with the LLM answering scores 8 and `issues`; returns the qa.json it wrote."""
+def run_case(issues, strict=True, before=None, words=None):
+    """agent005's run() with the LLM answering scores 8 and `issues`; returns the qa.json it wrote. `before`: a first review of the same run
+    with these issues; `words`: the narration rewritten between the two."""
     with tempfile.TemporaryDirectory() as root:
         folder = os.path.join(root, "test_channel")
         os.makedirs(folder)
         for name, content in (("script.json", SCRIPT), ("storyboard.json", STORYBOARD), ("research.json", RESEARCH)):
             with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
                 json.dump(content, f, ensure_ascii=False)
-        answer = json.dumps({"scores": {"accuracy": 8, "simplicity": 8, "clarity": 8}, "issues": issues,
-                             "patches": PATCHES, "unsupported": []})
+        said = [issues if before is None else before]
+        def answered(prompt):
+            return json.dumps({"scores": {"accuracy": 8, "simplicity": 8, "clarity": 8}, "issues": said[0], "patches": PATCHES if before is None else [], "unsupported": []})
         patched = {"channel_dir": lambda channel_id: folder,
-                   "llm_call": lambda prompt: answer,
+                   "llm_call": answered,
                    "finish": lambda channel_id, agent, stage, status, output_path, data=None, error=None:
                              {"status": status, "output_path": output_path, "error": error}}
         originals = {name: getattr(qa_agent, name) for name in patched}
@@ -75,6 +77,12 @@ def run_case(issues, strict=True):
                 setattr(qa_agent, name, stub)
             provenance.INSTANCE_DIR = root          # its manifest.json goes to the temporary folder too
             qa_agent.run("test_channel", {"qa_strict_mode": strict}, [])
+            if before is not None:
+                said[0] = issues
+                if words:
+                    with open(os.path.join(folder, "script.json"), "w", encoding="utf-8") as f:
+                        json.dump({"scenes": [{**SCRIPT["scenes"][0], "narration_text": words}]}, f, ensure_ascii=False)
+                qa_agent.run("test_channel", {"qa_strict_mode": strict}, [])
         finally:
             for name, original in originals.items():
                 setattr(qa_agent, name, original)
@@ -84,6 +92,12 @@ def run_case(issues, strict=True):
 
 
 failures = 0
+for label, words, wanted in (("accepted, unchanged, then refused: said in the report, not sent back", None, "pass"),
+                             ("accepted, rewritten, then refused: sent back", "La tension U se mesure en ampères.", "reject")):
+    qa = run_case([SAID], before=[], words=words)
+    wrong = qa["verdict"] != wanted or (wanted == "pass" and not qa["issues"][0].get("late"))
+    failures += wrong
+    print(f'{"FAIL" if wrong else "PASS"}  {label}: verdict={qa["verdict"]!r}')
 for label, issues, expected, strict, verdict, reject_to in CASES:
     qa = run_case(issues, strict)
     got = [issue.get("severity") for issue in qa.get("issues", [])]

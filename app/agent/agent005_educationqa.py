@@ -45,6 +45,7 @@ HEALTH: not_healthy if any score is exactly 7 (or below 7 when strict mode is of
 """
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -827,6 +828,13 @@ def score_status(scores):
     return "healthy"
 
 
+def scene_mark(narration, brief):
+    """What a scene says and draws, as one short mark: the same mark, the same scene."""
+    def full(x):
+        return {k: full(v) for k, v in x.items() if v is not None} if isinstance(x, dict) else [full(v) for v in x] if isinstance(x, list) else x
+    return hashlib.sha256(json.dumps([narration, full(SceneVisualBrief.model_validate(brief).model_dump(mode="json"))], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def run(channel_id: str, settings: dict, routes: list) -> dict:
     folder = channel_dir(channel_id)
     output_path = os.path.join(folder, "qa.json")
@@ -864,6 +872,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     except (RuntimeError, ValueError, KeyError, TypeError) as exc:
         return finish(channel_id, AGENT, "qa", "critical", output_path, error=f"QA failed: {exc}")
 
+    read = {str(s.get("scene_id")): scene_mark(s.get("narration_text"), briefs[str(s.get("scene_id"))]) for s in script["scenes"] if str(s.get("scene_id")) in briefs}
     # 1. The LLM's corrections, each validated; 2. the circuit rules, enforced by code.
     corrections, layout_conflicts, applied = [], [], {}
     apply_patches(briefs, answer.get("patches"), corrections, applied)
@@ -897,6 +906,16 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         save_json(storyboard_path, storyboard)
         provenance.register_artifact(run_id, channel_id, "storyboard.json", AGENT)   # corrected in place
 
+    # A scene accepted earlier in this run and unchanged since is not sent back: the reviewer took scene 4 three times, then refused it at the
+    # last revision, with not a word changed (2026-12-23). What it says of it stays in the report ("late").
+    said = {str(s.get("scene_id")): s.get("narration_text") for s in script["scenes"]}
+    earlier = load_json(output_path) or {}
+    accepted = earlier.get("accepted", {}) if earlier.get("accepted_run") == run_id else {}
+    for issue in issues:
+        if issue["severity"] == "blocking" and issue["kind"] == "factual" and issue["scene_id"] in read and accepted.get(issue["scene_id"]) == read[issue["scene_id"]]:
+            issue["severity"], issue["late"] = "informative", True
+    refused = {i["scene_id"] for i in issues if i["severity"] == "blocking"}
+
     # The verdict is decided by code, not by the LLM.
     all_pass = all(score >= PASS_SCORE for score in scores.values())
     blocking = [i for i in issues if i["severity"] == "blocking"]
@@ -922,6 +941,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         "corrections": corrections,
         "unsupported": unsupported,
         "layout_conflicts": layout_conflicts,
+        "accepted_run": run_id,
+        "accepted": {i: scene_mark(said.get(i), b) for i, b in briefs.items() if i not in refused},
     }
     save_json(output_path, qa)
     provenance.register_artifact(run_id, channel_id, "qa.json", AGENT)

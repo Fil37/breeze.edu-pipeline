@@ -109,6 +109,17 @@ def case_measured():
         result = agent004.ask_for_storyboard(scenes, "", lambda *a: measured.append(a) or ["scene 1: measured on the page: a overlaps b"])
     finally:
         agent004.llm_call = original
+    first = len(calls)
+    agent004.llm_call = lambda prompt: calls.append(prompt) or json.dumps({"scenes": [{**OVERLAP, "scene_id": "2", "layout_template": "circuit"}]})
+    try:                                               # the same problem on a scene the revision keeps: nothing an answer can do, asked once
+        kept = {"1": (SceneVisualBrief.model_validate(OVERLAP), {"layout_template": "circuit"})}
+        agent004.ask_for_storyboard(scenes + [{**scenes[0], "scene_id": "2"}], "", lambda *a: ["scene 1: measured on the page: a overlaps b"], kept=kept, drawn=True)
+    finally:
+        agent004.llm_call = original
+    again = [c for c in calls[first:] if "scene 1: measured" in c]
+    del calls[first:]
+    if again:
+        problems.append("a kept scene's problem is asked again and again")
     if len(calls) != agent004.MAX_ATTEMPTS or "a overlaps b" not in calls[-1]:
         problems.append(f"the measured overlap not sent back: {len(calls)} calls")
     if not any("a overlaps b" in m for m in result[3]):

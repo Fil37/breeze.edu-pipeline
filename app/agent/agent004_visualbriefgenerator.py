@@ -4236,6 +4236,12 @@ def scenes_named(problems, order):
     return named
 
 
+def redrawable(problems, order, kept):
+    """The problems an answer can solve: not those of scenes a revision keeps as they are. On 2026-12-23 each revision was asked three times, the
+    last by the dearest model, for a scene nobody redrew (1.00 $ of a run's 1.54 $)."""
+    return [p for p in problems if (named := scenes_named([p], order)) is None or named - set(kept)]
+
+
 def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_expected=False, channel_domain=None, pair=None,
                        banned=frozenset(), kept=None, drawn=False):
     # the real parts (Fritzing, CC BY-SA) only on the electronics channel: hidden elsewhere, sent back if used
@@ -4319,6 +4325,8 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
             templates = force_layouts(order, proposed, fitting(eligible, briefs), needs_circuit(briefs), briefs)[0]
             titles = {i: panel_titles(layouts.get(i), templates[i]).get("panel_titles") for i in order}
             coherence += measure(order, briefs, templates, titles, durations)
+        coherence = redrawable(coherence, order, kept)
+        layout = [] if drawn else redrawable(layout, order, kept)      # a drawn channel's templates: force_layouts() sets them, no answer can do better
         if best is None or len(coherence) + len(layout) < len(best[3]) + len(best[4]):
             best = (briefs, layouts, attempt, coherence, layout)
         if not coherence and not layout:

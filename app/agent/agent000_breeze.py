@@ -269,7 +269,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         return found
 
     redrawn = set()                                   # the scenes already sent back for their picture
-    revisions, missing_rounds = 0, 0
+    revisions, redraws, missing_rounds = 0, 0, 0      # redraws: the revisions asked for by the pictures
     if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
         wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))
         if wished:                                 # the pictures the writer did not find in the list: the next ones to build
@@ -283,7 +283,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                         break
                 else:
                     break
-                if revisions >= settings.get("max_revisions", 3):
+                if revisions - redraws >= settings.get("max_revisions", 3):
                     error = f"still rejected after {revisions} revisions"
                     statuses["agent005"] = "critical"
                     timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
@@ -328,14 +328,14 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             seen = looked()
             if seen:
                 told = "; ".join(f"scene {f['scene_id']}: {f['text']}" for f in seen)[:600]
-                if revisions >= settings.get("max_revisions", 3):
-                    error = f"the pictures are still wrong after {revisions} revisions, no voice paid: {told}"
+                if redraws >= settings.get("max_revisions", 3):      # their own count: the words had used the only one (2026-12-23)
+                    error = f"the pictures are still wrong after {redraws} revisions, no voice paid: {told}"
                     statuses["agent005"] = "critical"
                     timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": error})
                     log_status(run_id, "agent005", "critical", error, channel_id)
                     print(f"  {channel_id}: not delivered, {error}")
                     break
-                revisions += 1
+                revisions, redraws = revisions + 1, redraws + 1
                 writer = any(f["to"] == "agent003" for f in seen)
                 feedback = {"rejection_notes": "Each scene was drawn and looked at with the words said over it: this is what the viewer sees wrong. Change only these scenes.",
                             "blocking_issues": [{"scene_id": f["scene_id"], "text": f"vu à l'image : {f['text']}", "kind": "factual", "severity": "blocking"} for f in seen],

@@ -206,5 +206,11 @@ def named_on_the_words(brief, words, narration, duration):
             if duration:
                 a["at"] = round(float(duration) * words[found[step]][0] / length, 2)
             moved.append(f"{entity['id']}: step {step} on « {a['cue']} »")
+    alone = [e for e in brief["entities"] if e["type"] in STEP_WORDS or e["type"] in JUDGED or e["type"] == "SUMMARY_FLOW"]
+    if len(alone) == 1 == len(brief["entities"]) and words:        # the scene's only picture is there from its first word, never an empty stage
+        first = min((a for a in brief["actions"] if a.get("action") == "set_state" and (a.get("state") or {}).get("step")), key=lambda a: a.get("at") or 0, default=None)
+        if first and first["state"]["step"] == 1 and (first.get("at") or 0) > 0:
+            first["at"], first["cue"] = 0.0, cue_at(words, 0, narration)
+            moved.append(f"{alone[0]['id']}: step 1 on the first word")
     brief["actions"].sort(key=lambda a: a.get("at") or 0)
     return moved

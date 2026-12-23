@@ -25,6 +25,9 @@ if child != "True":
 clean = {k: v for k, v in os.environ.items() if k != "LBREEZE_UNDER_TEST"}
 if subprocess.run([sys.executable, "-c", "from app import env; print(env.under_test())"], cwd=ROOT, capture_output=True, text=True, env=clean).stdout.strip() != "False":
     problems.append("the app itself is taken for a test")
+voices = agent.load_json(os.path.join(env.BASE_DIR, "app", "schemas", "settings.json"))["voice_by_channel"]
+problems += [f"{channel}: its chosen voice {v.get('name')} is replaced by a free trial voice (\"edge\")" for channel, v in voices.items()      # a trial's
+             if v.get("voice_id") and "edge" in v and "pocket" not in v]      # setting went to the real app: two videos without Nicolas (2026-12-23)
 print(("FAIL  " if problems else "PASS  ") + "a test has no key and writes no real channel")
 for p in problems:
     print("      problem:", p)

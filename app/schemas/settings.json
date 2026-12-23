@@ -43,8 +43,7 @@
   },
   "voice_stand_in": {"fr": "estelle"},
   "voice_by_channel": {
-    "breeze_(electronics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator",
-   "edge": {"voice": "fr-FR-RemyMultilingualNeural", "rate": "+3%"}},
+    "breeze_(electronics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator"},
     "breeze_(physics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator"},
     "breeze_(math)": {"voice_id": "5OnMHwgTFgvPVwE8jP6B", "name": "Anaïs - Instructor"},
     "breeze_(economics)": {"voice_id": "5OnMHwgTFgvPVwE8jP6B", "name": "Anaïs - Instructor"},

@@ -43,6 +43,13 @@ Answer with JSON only:
   "chapter_titles": ["..."], "target_keywords": ["..."]}}"""
 
 
+def part_line(script):
+    """What the title of a part of a series is about: its own question, not the whole subject."""
+    part = script.get("series")
+    return (f"This video is part {part['part']} of {part['of']} of « {part['subject']} »: its title is about its own question, « {part['question']} », "
+            "never the whole subject.") if part else ""
+
+
 def timestamp(seconds):
     seconds = int(seconds)
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -156,8 +163,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     prompt = PROMPT.format(name=route["name"], persona=route["persona"], concept=research.get("concept"),
                            sources=research.get("sources"), max_title=MAX_TITLE, banned=banned,
                            scenes=[s.get("narration_text") for s in script["scenes"]],
-                           part=(f"This video is part {series['part']} of {series['of']} of « {series['subject']} »: its title is about its own question, « {series['question']} », never the whole subject."
-                                 if (series := script.get("series")) else ""))
+                           part=part_line(script))
     try:
         answer = parse_llm_json(llm_call(prompt))
     except (RuntimeError, ValueError) as exc:

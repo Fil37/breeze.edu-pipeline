@@ -62,6 +62,35 @@ def main():
     say = lambda text: " ".join(show.series_problems([{"scene_id": 1, "narration_text": text}, {"scene_id": 2, "narration_text": "Dans la vidéo suivante : comment lire un programme ?"}], part))      # noqa: E731
     check("a date is history" not in say("Une prime de 2000 euros et 1920 points.") and "a date is history" in say("Riemann l'écrit en 1859."), "an amount taken for a date, or a date let through")
     check("announces the next video" not in say("Voici."), "« la vidéo suivante » is not taken for the announcement")
+    # agent007 on a part of a series: the module « series » is still there when the title is written (it crashed, 2026-12-23)
+    import json
+    import tempfile
+    from app.agent import agent007_metadatagenerator as a7
+    with tempfile.TemporaryDirectory() as folder:
+        whole = {"subject": "Les processeurs", "part": 2, "of": 6, "question": "Comment écrire un nombre ?"}
+        files = {"script.json": {"scenes": [{"scene_id": 1, "narration_text": "Une case."}], "series": whole}, "research.json": {"concept": "c", "sources": []},
+                 "render_manifest.json": {"status": "healthy", "scenes": []}, "storyboard.json": {"scenes": []}}
+        for name, data in files.items():
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+        open(os.path.join(folder, "video.mp4"), "wb").close()
+        asked, ended = [], []
+        stubs = {"channel_dir": lambda c: folder, "find_route": lambda r, c: {"name": "n", "persona": "p", "domain": "electronics"},
+                 "llm_call": lambda p, model=None, difficult=False: asked.append(p) or json.dumps({"title": "Écrire un nombre ?", "description": "d", "tags": [], "chapter_titles": ["a"]}),
+                 "finish": lambda *a, **k: ended.append((a[3], k))}
+        old, old_p = {k: getattr(a7, k) for k in stubs}, (a7.provenance.check_inputs, a7.provenance.register_artifact)
+        from app import library
+        old_keep, library.keep = library.keep, lambda c: None
+        try:
+            for k, v in stubs.items():
+                setattr(a7, k, v)
+            a7.provenance.check_inputs = a7.provenance.register_artifact = lambda *a: "run"
+            a7.run("c", {}, [])
+        finally:
+            for k, v in old.items():
+                setattr(a7, k, v)
+            (a7.provenance.check_inputs, a7.provenance.register_artifact), library.keep = old_p, old_keep
+    check(asked and "part 2 of 6" in asked[0] and ended and "(2/6)" in str(ended), f"agent007 on a part of a series: {ended}")
     # the instructions themselves
     said = a4.PROMPT + a4.CARD_RULE + a4.DRAWN_NOTE + a5.PROMPT + a5.DEMO_CHECK + "".join(a5.DOMAIN_RULES.values()) + "".join(p.doc for p in DRAWN.values()) + a3.PROMPT + a3.FORMULA_RULES + a3.DRAWABLE + show.SHOW_RULES + show.OTHER[show.BUILT]
     for wrong in ("they match the motion", "bar chart or liquid", "Tension =\n    poussée", "Tous les zéros non triviaux sont", "« 0 1 » for bits", "11294", "formula or\n  badge",

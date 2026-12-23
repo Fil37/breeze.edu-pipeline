@@ -146,7 +146,7 @@ def _equilibrium(layer, plot, q, p, unit, qunit, colour, name):
 
 
 MARKET_DOC = ('{"step": n} the first n layers: 1 the axes, 2 the demand, 3 the supply, 4 the equilibrium (P*, Q* worked out), '
-              'then the surplus areas if "surplus", then the shifted curve and the new equilibrium (an arrow from the old one) '
+              'then the surplus areas if "surplus", then the shifted curve, then (its own step) the new equilibrium (an arrow from the old one) '
               'if "shift" or "tax", then the price ceiling / floor and the shortage / surplus it makes, then the summary; '
               'initial_state {"demand": [a, b] (P = a - b·Q), "supply": [c, d] (P = c + d·Q), "unit": "€", '
               '"quantity_unit": "t", "product": "Le café", optional "surplus": true, "shift": +2 (the price of the '
@@ -170,7 +170,7 @@ def tax_numbers(brackets, income):
 def tax_problem(state):
     b = state.get("brackets")
     if not (isinstance(b, list) and 2 <= len(b) <= 7 and all(isinstance(x, list) and len(x) == 2 and all(number(v) for v in x) for x in b)):
-        return 'TAX_BRACKETS "brackets": 2 to 7 [threshold, rate %] from the lowest ([[0, 0], [11294, 11], [28797, 30]...])'
+        return 'TAX_BRACKETS "brackets": 2 to 7 [threshold, rate %] from the lowest ([[0, 0], [10000, 10], [30000, 30]...])'
     if b[0][0] != 0 or any(b2[0] <= b1[0] for b1, b2 in zip(b, b[1:])) or any(not 0 <= x[1] <= 100 for x in b):
         return 'TAX_BRACKETS "brackets": the first threshold 0, thresholds rising, rates from 0 to 100'
     problem = check_numbers(state, {"income": (1, 1e9, True)})
@@ -220,7 +220,7 @@ def tax_draw(state, width, height):
 
 TAX_DOC = ('{"step": n} the first n layers: 1 the axes and the rates\' staircase, then each bracket the income reaches '
            '(its part taxed at its rate, the sum), then the income line and the total, marginal and average rates; '
-           'initial_state {"brackets": [[0, 0], [11294, 11], [28797, 30], [82341, 41], [177106, 45]] (thresholds and rates '
+           'initial_state {"brackets": [[0, 0], [10000, 10], [30000, 30]] (invented here: thresholds and rates '
            '% FROM THE RESEARCH, with their year in the narration), "income": 40000, "unit": "€"} (a progressive tax: '
            'the marginal rate is not the average rate)')
 

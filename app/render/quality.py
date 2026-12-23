@@ -49,7 +49,7 @@ def scene_metrics(brief, entry):
     start, end = (0.0, 0.0) if entry.get("footage") else longest_still(times, duration)   # a film moves on its own
     still = end - start
     return {"scene_id": str(entry.get("scene_id") or brief.get("scene_id")), "template": entry.get("layout_template"),
-            "entities": len(brief.get("entities") or []), "actions": len(times),
+            "entities": len(brief.get("entities") or []), "actions": len(times) if entry.get("changes") is None else int(entry["changes"]),   # what changes, not what appears
             "conflicts": len(entry.get("layout_conflicts") or []), "duration_sec": round(duration, 2),
             "still_sec": round(still, 2), "still_from": round(start, 2), "still_to": round(end, 2)}
 

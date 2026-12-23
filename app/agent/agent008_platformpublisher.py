@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app.agent as helpers  # helpers.RUN_ID is read at call time (set by the orchestrator)
 from app.agent import (ROWS_PATH, append_row, channel_dir, find_route, load_json,
                        current_env, require_env, run_standalone, utc_now)
-from app import provenance
+from app import library, provenance
 
 AGENT = "agent008"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -83,9 +83,10 @@ def youtube_text(text):
     return str(text or "").translate(YOUTUBE_FORBIDDEN)
 
 
-def upload_to_youtube(channel_id, video_path, metadata, privacy="private"):
+def upload_to_youtube(channel_id, video_path, metadata, privacy="private", publish_at=None):
     """Resumable upload: 1) send metadata, get an upload URL, 2) PUT the video bytes. -> (video id, url, the privacy
-    YouTube applied: a public upload may come back private, by its rules or the account's settings)."""
+    YouTube applied: a public upload may come back private, by its rules or the account's settings). publish_at (UTC,
+    ISO): uploaded private, YouTube makes it public at that date; the privacy is then "scheduled", when it kept the date."""
     import requests
     headers = {"Authorization": "Bearer " + youtube_access_token(channel_id)}
     body = {
@@ -94,6 +95,8 @@ def upload_to_youtube(channel_id, video_path, metadata, privacy="private"):
         # TODO: review "made for kids" (COPPA) for channels whose age band starts under 13.
         "status": {"privacyStatus": "public" if privacy == "public" else "private", "selfDeclaredMadeForKids": False},
     }
+    if publish_at:
+        body["status"].update(privacyStatus="private", publishAt=publish_at.replace("+00:00", "Z"))
     start = requests.post(
         "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
         headers={**headers, "X-Upload-Content-Type": "video/mp4"}, json=body, timeout=30)
@@ -104,6 +107,8 @@ def upload_to_youtube(channel_id, video_path, metadata, privacy="private"):
     upload.raise_for_status()
     answer = upload.json()
     video_id = answer["id"]
+    if publish_at:
+        return video_id, f"https://www.youtube.com/watch?v={video_id}", "scheduled" if (answer.get("status") or {}).get("publishAt") else "private"
     return video_id, f"https://www.youtube.com/watch?v={video_id}", (answer.get("status") or {}).get("privacyStatus") or privacy
 
 
@@ -189,13 +194,18 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
             return "not_healthy", f"TikTok {a.get('label') or channel_id}: {state['text']} ({state['file']})"
 
     if not publication.get("approved"):             # the run asks; the user's approval uploads (publish_approved)
-        approval = request_publication(channel_id, platform, video_path, metadata)
+        try:
+            approval = request_publication(channel_id, platform, video_path, metadata)
+        except (RuntimeError, OSError) as exc:
+            return "not_healthy", f"not asked: {exc}"
         publication["approval_id"] = approval
         return "not_healthy", (f"waiting for the user's approval #{approval} on the standup: nothing uploaded" if approval
                                else "already waiting for the user's approval on the standup: nothing uploaded")
 
     if platform == "tiktok":
         from app import tiktok
+        if publication.get("publish_at"):
+            return "not_healthy", "TikTok takes no date from here: send it on the day"
         chosen = {**settings, "tiktok": {**tiktok.conf(settings), "visibility": publication.get("privacy") or "private"}}
         status, error, details = tiktok.publish(channel_id, chosen, video_path, metadata)
         publication.update(details)
@@ -206,14 +216,20 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
     if uploads >= settings.get("youtube_upload_limit", UPLOAD_LIMIT):
         return "critical", f"YouTube quota exhausted ({uploads} uploads today); it restarts at midnight, Pacific time"
     try:
+        if uses_uploadpost and publication.get("publish_at"):
+            return "not_healthy", "a date needs the direct YouTube upload (settings publisher: direct)"
         if uses_uploadpost:
             video_id, url = upload_via_uploadpost(channel_id, platform, video_path, metadata)
         else:
             video_id, url, publication["privacy"] = upload_to_youtube(channel_id, video_path, metadata,
-                                                                      publication.get("privacy") or "private")
+                                                                      publication.get("privacy") or "private",
+                                                                      **({"publish_at": publication["publish_at"]} if publication.get("publish_at") else {}))
     except Exception as exc:
         return "critical", f"{platform} upload failed: {exc}"
     publication.update(video_id=video_id, url=url, publish_timestamp=utc_now())
+    if publication.get("publish_at") and publication["privacy"] != "scheduled":
+        publication["publish_at"] = None
+        return "not_healthy", "YouTube took the video but not its date: it is private, give it a date in YouTube Studio"
     srt_path = os.path.join(os.path.dirname(video_path), "subtitles.srt")
     if uses_uploadpost or not os.path.isfile(srt_path):
         return "healthy", None
@@ -237,23 +253,37 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def asked(channel_id, platform, folder):
+    """An approval's parameters: exactly what would go up, from the kept copy `folder` (app/library.py)."""
+    video_path, metadata = os.path.join(folder, VIDEO_FILE[platform]), load_json(os.path.join(folder, "metadata.json"))
+    return {"run_id": os.path.basename(folder),
+            "video": os.path.relpath(video_path, os.path.dirname(channel_dir(channel_id))),
+            "video_sha256": sha256(video_path), "metadata_sha256": sha256(os.path.join(folder, "metadata.json")),
+            "title": metadata.get("title"), "privacy": "private"} | ({"format": "vertical 1080x1920"} if platform == "tiktok" else {})
+
+
 def request_publication(channel_id, platform, video_path, metadata):
     """The approval this publication waits for (the socle's request_approval), or None when the same one is already
-    pending. Its parameters say exactly what would go up."""
+    pending. The video is kept first (app/library.py): the next run writes over the channel's folder, and each video has
+    its own approval."""
     from app import run_supervision
-    folder = os.path.dirname(video_path)
-    return run_supervision.store().request_approval("publish_video", f"{channel_id}:{platform}", {
-        "run_id": helpers.RUN_ID, "video": os.path.relpath(video_path, os.path.dirname(os.path.dirname(folder))),
-        "video_sha256": sha256(video_path), "metadata_sha256": sha256(os.path.join(folder, "metadata.json")),
-        "title": metadata.get("title"), "privacy": "private"} | ({"format": "vertical 1080x1920"} if platform == "tiktok" else {}))
+    store = run_supervision.store()
+    key = library.keep(channel_id)
+    if key is None:
+        raise RuntimeError("the video could not be kept: nothing asked")
+    library.prune(channel_id, store)
+    return store.request_approval("publish_video", library.target(channel_id, platform, key),
+                                  asked(channel_id, platform, library.folder(channel_id, key)))
 
 
 def publish_approved(target, parameters, settings=None, upload=None):
     """The handler of "publish_video" for the socle's decide(): uploads the approved video, if it and its metadata
     are still the ones approved (sha256), with the settings of the moment (dry_run, enabled platforms, quota).
     `upload` replaces publish_one in tests. Returns the outcome stored with the approval."""
-    channel_id, _, platform = target.rpartition(":")
-    folder = channel_dir(channel_id)
+    channel_id, platform, key = library.split(target)
+    folder = library.folder(channel_id, key) if key else channel_dir(channel_id)     # no key: asked before 2026-12-22
+    if folder is None:
+        return {"applied": False, "reason": "the kept video is no longer there: nothing uploaded"}
     video_path = os.path.join(folder, VIDEO_FILE.get(platform, "video.mp4"))
     metadata_path = os.path.join(folder, "metadata.json")
     if not os.path.isfile(video_path) or sha256(video_path) != parameters.get("video_sha256"):
@@ -264,11 +294,16 @@ def publish_approved(target, parameters, settings=None, upload=None):
     helpers.RUN_ID = parameters.get("run_id") or helpers.RUN_ID
     publication = {"platform": platform, "video_id": None, "url": None, "publish_timestamp": None, "quota_used": 0,
                    "approved": True, "privacy": "public" if parameters.get("privacy") == "public" else "private"}
+    if parameters.get("publish_at"):
+        why = library.date_problem(datetime.fromisoformat(parameters["publish_at"]))
+        if why:
+            return {"applied": False, "reason": "the date is too near or already past" if why == "past" else "the date is more than a year away"}
+        publication["publish_at"] = parameters["publish_at"]
     status, error = (upload or publish_one)(channel_id, platform, settings, video_path, load_json(metadata_path), publication)
     append_row({"run_id": helpers.RUN_ID, "channel": channel_id, "agent": AGENT, "stage": "publish",
                 "data": {**publication, **({"error": error} if error else {})}, "timestamp": utc_now(), "status": status})
     return {"applied": status == "healthy", "status": status, "url": publication.get("url"), "error": error,
-            "privacy": publication["privacy"]}
+            "privacy": publication["privacy"], **({"publish_at": publication["publish_at"]} if publication.get("publish_at") else {})}
 
 
 def run(channel_id: str, settings: dict, routes: list) -> dict:

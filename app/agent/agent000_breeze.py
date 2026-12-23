@@ -53,6 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app.agent as helpers
 from app import costs
 from app import run_supervision
+from app.pieces import choice
 from app.agent import skill_active
 from app.render.quality import render_problems
 from app.agent import (INSTANCE_DIR, REPORTS_PATH, ROWS_PATH, SCHEMAS_DIR, db_connect,
@@ -95,6 +96,7 @@ RENDERER_LIMIT = re.compile(
 def call_agent(name, channel_id, settings, routes, run_id, timings):
     """Run one agent, never letting its exception crash the cycle, and record its status."""
     start = time.perf_counter()
+    costs.working_on(channel_id)
     try:
         result = AGENTS[name](channel_id, settings, routes)
     except Exception as exc:
@@ -236,6 +238,9 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
 
     revisions, missing_rounds = 0, 0
     if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
+        wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))
+        if wished:                                 # the pictures the writer did not find in the list: the next ones to build
+            remember_missing(run_id, channel_id, 0, wished)
         while True:                                  # the render gate's loop: QA, render, check what the page shows
             qa_passed = False
             while True:

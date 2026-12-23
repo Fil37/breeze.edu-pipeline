@@ -34,9 +34,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
-from app import channel_profiles, compute_catalog, provenance, story_contract
+from app import channel_profiles, compute_catalog, provenance, series, story_contract
 from app.qa_feedback import feedback_section, targeted_scenes
-from app.pieces.show import drawn_channel, show_problems, show_rules
+from app.pieces.show import drawn_channel, show_problems, show_rules, undrawable
 
 AGENT = "agent003"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -64,8 +64,8 @@ def channel_pace(settings, channel_id):
 # What the animation can show, for a rewrite after the QA found the narration asked for the impossible.
 DRAWABLE = ("Write narration whose key visual moments the animation can show: electric circuits, graphs and "
             "curves (orbits and circles too), force and velocity arrows, formulas, counters, icons of everyday "
-            "objects, people, buildings, vehicles and planets, and bodies moving along a curve. Not: realistic "
-            "scenes, one object inside another, light beams, maps or tables.")
+            "objects, people, buildings, vehicles and planets, bodies moving along a curve, and whatever the list of pictures below "
+            "offers, when there is one (a photo, a 3D part, a landscape, a table...).")
 
 PROMPT = """You write narration for a short animated educational video (90 to 180 seconds total).
 Learning outline: {outline}
@@ -89,7 +89,7 @@ Rules:
 - The narration is SPOKEN aloud: write every formula and symbol in words, as a teacher says it
   ("t indice n", "dix puissance moins n", "y est inférieur à 1", "zéro virgule neuf neuf neuf, à l'infini").
   No LaTeX, no _ ^ {{ }} < > ≤ ≥ in narration_text.
-- Electronics: ONE circuit per scene (two amplifiers in one drawing tangle into an unreadable picture);
+- A circuit with resistors or an amplifier: ONE per scene (two amplifiers in one drawing tangle into an unreadable picture);
   each resistor named with its value ("R1 de 10 kΩ"), the gain worked out with those values ("moins
   R2 sur R1 : moins 2"), and the input and output voltages said, so the drawing can show them.
 - Electrical values with their prefix, written with the unit's symbol: "10 kΩ", "4,7 kΩ", "10 mA",
@@ -201,7 +201,7 @@ This video TELLS THE STORY that leads to the subject, then explains it (the view
 - "hook": a human moment of the history (a person, a year, a question they could not answer), told as a story,
   ending on the question the video answers. Never its answer.
 - "origin" and "turning_point": say the year and the person, what they were trying to do, what they found, shown
-  on a small example the viewer can follow, and what it left open for the next: a question at 3 or 4 turns of the story, a plain link elsewhere. Only
+  on a small example the viewer can follow, and what it left open for the next: a question at 2 turns of the story, a plain link elsewhere. Only
   the dates, names and events of the timeline: never one from memory. Make the people alive (what they wanted,
   what blocked them) without inventing quotes or anecdotes, and never give an ancient author a modern method.
 - "turning_point" brings the hook's question back, then arrives at the subject itself: "et c'est là que naît ...".
@@ -315,23 +315,22 @@ FORMULA_RULES = """
 - Physics and maths: say the KEY RELATION of the topic at least once, in words as a teacher says it,
   with the values of the example ("la longueur d'onde vaut deux fois la longueur de la corde divisée par
   n : pour une corde de 60 centimètres et n égal 2, 60 centimètres"); it is written on screen as a
-  formula in that scene. One or two relations in the video, explained, not a list of formulas.
+  formula in that scene. One relation in the video, two at most, explained, not a list of formulas.
 - Never read a whole system, matrix or table aloud number after number: the screen shows it; say the
   operation and what it changes ("j'ajoute la première ligne à la troisième : les x disparaissent"),
   at most one or two numbers per sentence, and one idea per scene.
 - Never a measure out of nowhere ("l'arc mesure 1 200 kilomètres"): a number said comes with where it
   comes from (a given of the example, or worked out aloud from one). Prefer how many times more
-  ("deux fois plus près, donc deux fois plus vite") to invented distances.
+  ("deux fois plus loin, une force de gravité quatre fois plus faible"), only when the law gives exactly that, to invented distances.
 """
 RETRY_NOTE = """
 
 Your previous answer has these problems; rewrite it without them (same JSON shape):
 {problems}"""
-LONG_NOTE = ("the scenes have {words} words in all: the channel's videos last about two minutes; write at most "
-             "{most} words (one example per scene, no French meaning said for a single word: it is on screen)")
-SHORT_NOTE = ("the scenes have {words} words in all: at about {pace} words per second the video lasts under "
-              "90 seconds; write at least {least} words (more explanation and the example worked through in "
-              "each scene, not more scenes)")
+LONG_NOTE = ("the scenes have {words} words in all: too long for this video; write at most "
+             "{most} words: cut what does not serve the question, keep the example")
+SHORT_NOTE = ("the scenes have {words} words in all: at about {pace} words per second the video is too short; "
+              "write at least {least} words (the example worked through more slowly, within the limits of words and scenes given above)")
 
 
 def said_in_full(acronym, text):
@@ -464,7 +463,7 @@ def script_problems(answer, domain=None, acts=None, outline=None, drawn=False):
     scenes = answer.get("scenes") or []
     return (undefined_acronyms(scenes, answer.get("plan")) + bare_digits(scenes, answer.get("plan"))
             + (repeated_examples(scenes) if domain == "language" else [])
-            + (show_problems(scenes, domain) if drawn else [])
+            + (show_problems(scenes, domain, in_series=(outline or {}).get("series") or False) if drawn else [])
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {})
             + story_problems(scenes, outline)
             + (style_problems(scenes) if story_contract.is_contract(outline) else [])
@@ -482,9 +481,10 @@ by scene, and the plan announced after the hook (JSON): {texts}
 Rewrite each text in natural, idiomatic spoken French, as a good teacher says it to a class, and fix:
 - a sentence that is clumsy, too dense, or means nothing on its own ("L'ajout ne change pas le mécanisme, il
   l'entraîne"): say plainly what it means;
-- an image, a metaphor or a phrase repeated: at most twice in the whole video (then say it plainly);
-- the viewer addressed one way all along: "vous" (never "tu", never an imperative in the "tu" form: "imaginez",
-  "retenez");
+- an image, a metaphor or a phrase repeated: at most twice in the whole video (then say it plainly); but the NAME of a thing stays the same word all along,
+  never a synonym for variety;
+- the viewer addressed one way all along: "vous" (never "tu", never an imperative in the "tu" form: "imagine", "retiens" become
+  "imaginez", "retenez");
 - an awkward opening ("Au Goethe ou au telc, l'erreur est fréquente" -> "À l'examen du Goethe ou du telc, c'est
   une erreur fréquente");
 - a word or a calque that is not French, a wrong preposition or agreement;
@@ -534,7 +534,7 @@ def edit_problems(before, after, plan_cues=()):
     return problems
 
 
-def copy_edit(answer, domain, acts, outline):
+def copy_edit(answer, domain, acts, outline, drawn=False):
     """The script's French, read again by an editor (EDIT_PROMPT): the edited answer if it passes edit_problems
     and script_problems finds nothing new, else the original. Returns (answer, a note for the log)."""
     plan = answer.get("plan") if isinstance(answer.get("plan"), dict) else None
@@ -552,7 +552,7 @@ def copy_edit(answer, domain, acts, outline):
             scene["narration_text"] = text["narration_text"].strip()
         if plan:
             edited["plan"]["narration"] = after["plan"].strip()
-        old, new = script_problems(answer, domain, acts, outline)[0], script_problems(edited, domain, acts, outline)[0]
+        old, new = script_problems(answer, domain, acts, outline, drawn)[0], script_problems(edited, domain, acts, outline, drawn)[0]
         if len(new) > len(old):
             problems = [f"new problems: {new}"]
     if problems:
@@ -571,10 +571,11 @@ The QA asked for corrections on scene(s) {ids} only. Rewrite ONLY those scenes:
 - never change, return or renumber the other scenes.
 {rules}
 Answer with JSON only:
-{{"scenes": [{{"scene_id": ..., "narration_text": "...", "duration_sec": 15, "key_visual_moment": "..."}}]}}"""
+{{"scenes": [{{"scene_id": ..., "narration_text": "...", "duration_sec": 15, "key_visual_moment": "..."{show}}}]}}"""
+TARGETED_SHOW = ', "show": {"piece": "...", "state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}'
 
 
-def targeted_script(previous, targets, rules, pace):
+def targeted_script(previous, targets, rules, pace, drawn=False):
     """A revision the QA aimed at some scenes asks the model for those scenes only (user request 2026-12-07: the
     Riemann revision for one word of scene 9 rewrote all 14 scenes, renumbered them, and agent004 redrew all 14).
     Returns the previous script with the rewritten scenes, or None (the full rewrite is then asked) when there is
@@ -586,7 +587,7 @@ def targeted_script(previous, targets, rules, pace):
     wanted = [i for i in ids if i in targets]
     script = {"scenes": old, "plan": (previous.get("plan") or {}).get("narration") if isinstance(previous.get("plan"), dict) else None}
     answer = parse_llm_json(llm_call(TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
-                                                            pace=pace, rules=rules)))
+                                                            pace=pace, rules=rules, show=TARGETED_SHOW if drawn else "")))
     new = {str(s.get("scene_id")): s for s in (answer or {}).get("scenes") or []
            if isinstance(s, dict) and isinstance(s.get("narration_text"), str) and s["narration_text"].strip()}
     if not set(wanted) <= set(new):
@@ -602,6 +603,8 @@ def targeted_script(previous, targets, rules, pace):
                 done["duration_sec"] = len(done["narration_text"].split()) / pace
             if isinstance(new[sid].get("key_visual_moment"), str) and new[sid]["key_visual_moment"].strip():
                 done["key_visual_moment"] = new[sid]["key_visual_moment"].strip()
+            if isinstance(new[sid].get("film"), dict):
+                done["film"] = new[sid]["film"]
             if isinstance(new[sid].get("show"), dict):          # a drawn channel's picture, chosen again
                 done["show"] = new[sid]["show"]
             scene = done
@@ -641,9 +644,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
         drawn = domain != "language" and drawn_channel(channel_id)      # the picture is chosen with the words
-        drawing = show_rules(domain) if drawn else ""
+        drawing = show_rules(domain, about=json.dumps(outline, ensure_ascii=False)) + series.script_rules(outline) if drawn else ""
+        if outline.get("series"):          # one idea, about two minutes, for a beginner (app/series.py)
+            least, most = (round(n * pace / WORDS_PER_SEC) for n in series.WORDS)
         rules = drawing + qa_section + style_rules(outline, domain) + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
-        answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace) if qa_feedback else None
+        answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace, drawn) if qa_feedback else None
         if answer:
             print(f"--- {AGENT}: targeted revision: only scene(s) {', '.join(sorted(targeted_scenes()))} asked again",
                   file=sys.stderr, flush=True)
@@ -659,25 +664,42 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             + drawing + "\nAnswer with JSON only", 1)
         if drawn:
             prompt = prompt.replace('"key_visual_moment": "..."}]', '"key_visual_moment": "...", "show": {"piece": "...", '
-                                    '"state": {...}, "sees": "..."}}]')
+                                    '"state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}}]')
         targeted = bool(answer)
         answer = answer or parse_llm_json(llm_call(prompt))
         acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
-        capped = capped or story               # a story stays under about 5 minutes
+        capped = capped or story or bool(outline.get("series"))               # a story stays under about 5 minutes
         too_long = capped and words > most
-        if not targeted and (acronyms or words < least or too_long):   # once more, told what: a viewer never lost on a word, nor rushed
+        # once more, told what: a viewer never lost on a word, nor rushed. A part of a series: up to three times, correcting its own
+        # script (2026-12-22: written again from nothing, the same picture came back twice)
+        for _ in range(3 if outline.get("series") else 1):
+            too_long = capped and words > most
+            if targeted or not (acronyms or words < least or too_long):
+                break
             notes = acronyms + ([SHORT_NOTE.format(words=words, pace=pace, least=least)] if words < least else []) \
                 + ([LONG_NOTE.format(words=words, most=most)] if too_long else [])
             print(f"--- {AGENT}: asked again: {notes}", file=sys.stderr, flush=True)
-            again = parse_llm_json(llm_call(prompt + RETRY_NOTE.format(problems="\n".join(notes))))
+            before = f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n" if outline.get("series") else ""
+            again = parse_llm_json(llm_call(prompt + before + RETRY_NOTE.format(problems="\n".join(notes))))
             left, more = script_problems(again, domain, outline.get("acts"), outline, drawn)
             shortfall = lambda n: max(0, least - n) + (max(0, n - most) if capped else 0)
             if again.get("scenes") and len(left) <= len(acronyms) and (len(left), shortfall(more)) < (len(acronyms), shortfall(words)):
                 answer, acronyms, words = again, left, more
+        stuck = undrawable(answer.get("scenes") or [], domain) if drawn else []
+        if stuck:                              # the same impossible picture after every attempt: the stronger model, once
+            print(f"--- {AGENT}: pictures that cannot be drawn, asked to the stronger model: {stuck}", file=sys.stderr, flush=True)
+            again = parse_llm_json(llm_call(prompt + f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n"
+                                            + RETRY_NOTE.format(problems="\n".join(stuck + [a for a in acronyms if a not in stuck])), difficult=True))
+            if again.get("scenes") and len(undrawable(again["scenes"], domain)) < len(stuck):
+                answer = again
+                acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
+                stuck = undrawable(answer["scenes"], domain)
+            if stuck:
+                raise ValueError("pictures that cannot be drawn: " + "; ".join(stuck)[:500])
         if answer.get("scenes"):
-            answer, note = copy_edit(answer, domain, outline.get("acts"), outline)
+            answer, note = copy_edit(answer, domain, outline.get("acts"), outline, drawn)
             print(f"--- {AGENT}: {note}", file=sys.stderr, flush=True)
             acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
     except (RuntimeError, ValueError) as exc:
@@ -707,7 +729,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         "total_duration_sec": sum(float(s.get("duration_sec", 0)) for s in scenes),
         "word_count": word_count(scenes),
     }
-    for key in ("episode", "next_episode", "level_change"):    # the storyboard and the ending read them (agent004, agent010)
+    for key in ("episode", "next_episode", "level_change", "series"):    # the storyboard and the ending read them (agent004, agent010)
         if outline.get(key) is not None:
             script[key] = outline[key]
     if outline.get("computed"):            # the storyboard draws these values, the QA checks against them
@@ -724,7 +746,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     provenance.register_artifact(run_id, channel_id, "script.json", AGENT)
 
     longest = STORY_MAX_SEC if outline.get("format") == "story" else 200
-    status = "healthy" if 60 <= script["total_duration_sec"] <= longest and not acronyms and words >= least else "not_healthy"
+    shortest = 40 if outline.get("series") else 60        # a part of a series: one idea, 110 words at least
+    status = "healthy" if shortest <= script["total_duration_sec"] <= longest and not acronyms and words >= least else "not_healthy"
     short = [s.get("scene_id") for s in scenes if len(str(s.get("narration_text", "")).split()) < MIN_SCENE_WORDS]
     return finish(channel_id, AGENT, "script", status, output_path,
                   data={"scenes": len(scenes), "total_duration_sec": script["total_duration_sec"],

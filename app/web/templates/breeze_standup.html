@@ -16,7 +16,7 @@
 <div class="tiles">
   <div class="tile"><div class="label">{{ _('Cost of the last run') }}</div>
     <div class="value">{% if costs %}${{ '%.3f' | format(costs.last.cost) }}{% else %}—{% endif %}</div>
-    <div class="sub">{% if costs %}{{ _('AI') }} ${{ '%.3f' | format(costs.last.llm_cost) }} · {{ _('voice') }} ${{ '%.3f' | format(costs.last.tts_cost) }}{% else %}{{ _('No cost recorded yet.') }}{% endif %}</div></div>
+    <div class="sub">{% if costs %}DeepSeek ${{ '%.3f' | format(costs.last.other_llm_cost) }} · Neon ${{ '%.3f' | format(costs.last.neon_cost) }} · ElevenLabs ${{ '%.3f' | format(costs.last.tts_cost) }} · snapgen ${{ '%.3f' | format(costs.last.media_cost) }}{% else %}{{ _('No cost recorded yet.') }}{% endif %}</div></div>
   <div class="tile {{ 'good' if well == health | length else ('bad' if health | selectattr('state', 'equalto', 'critical') | list else 'warn') }}">
     <div class="label">{{ _('Agents') }}</div><div class="value">{{ well }}/{{ health | length }}</div><div class="sub">{{ _('healthy') }}</div></div>
   <div class="tile {{ 'bad' if supervision.incidents else 'good' }}"><div class="label">{{ _('Incidents') }}</div>
@@ -62,14 +62,16 @@
     {% if costs %}
     <div class="scroll-box"><table>
       <thead><tr><th>{{ _('Day') }}</th><th>{{ _('Runs') }}</th><th>{{ _('Calls') }}</th><th>{{ _('Tokens') }}</th>
-        <th>{{ _('AI') }} $</th><th>{{ _('voice') }} $</th><th>{{ _('Total') }}</th></tr></thead>
+        <th>DeepSeek $<br><span class="small faint">{{ _('writing') }}</span></th><th>Neon $<br><span class="small faint">Gemini, GPT, Claude</span></th>
+        <th>ElevenLabs $<br><span class="small faint">{{ _('voice') }}</span></th><th>snapgen $<br><span class="small faint">{{ _('films') }}</span></th><th>{{ _('Total') }}</th></tr></thead>
       <tbody>
       {% for d in costs.days %}
       <tr><td>{{ d.day }}</td><td>{{ d.runs }}</td><td>{{ d.llm_calls }}</td><td>{{ '{:,}'.format(d.tokens) }}</td>
-        <td>{{ '%.4f' | format(d.llm_cost) }}</td><td>{{ '%.4f' | format(d.tts_cost) }}</td><td><b>{{ '%.4f' | format(d.cost) }}</b></td></tr>
+        <td>{{ '%.4f' | format(d.other_llm_cost) }}</td><td>{{ '%.4f' | format(d.neon_cost) }}</td><td>{{ '%.4f' | format(d.tts_cost) }}</td><td>{{ '%.4f' | format(d.media_cost) }}</td><td><b>{{ '%.4f' | format(d.cost) }}</b></td></tr>
       {% endfor %}
       </tbody>
     </table></div>
+    {% if costs.neon %}<p class="hint">{{ _('Neon credits left, from the runs recorded here:') }} <b>${{ '%.2f' | format(costs.neon.left) }}</b> / ${{ '%.0f' | format(costs.neon.credit) }}. {{ _('The exact balance is on the Billing page of Neon.') }}</p>{% endif %}
     {% else %}<p class="empty small">{{ _('No cost recorded yet.') }}</p>{% endif %}
   </section>
 
@@ -135,6 +137,8 @@
         <td class="small prose">{% for k, v in a.parameters.items() if not (a.action == 'publish_video' and k == 'privacy') %}<b>{{ k }}</b> {{ v if v is not string or v | length < 24 else v[:12] ~ '…' }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
         <td><form method="post" action="{{ url_for('approval_decide', approval_id=a.approval_id) }}" class="inline" data-once>
           <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% if a.action == 'publish_video' and '#' not in a.target and doubtful.get(a.target.rsplit(':', 1)[0]) %}{% set ch = a.target.rsplit(':', 1)[0] %}
+          <p class="small warn"><a href="{{ url_for('channel', channel_id=ch) }}#pronunciation">{{ _('Words to listen to before publishing:') }}</a> <span lang="fr">{{ doubtful[ch] | join(', ') }}</span></p>{% endif %}
           {% if a.action == 'publish_video' %}<button name="decision" value="approve_private" class="good small">{{ _('Send as private') }}</button>
           <button name="decision" value="approve_public" class="small">{{ _('Publish as public') }}</button>
           {% else %}<button name="decision" value="approve" class="good small">{{ _('Approve') }}</button>{% endif %}

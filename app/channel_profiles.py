@@ -10,7 +10,7 @@ HEALTH: pure functions, no file and no network.
 COMMON = {
     "plan": ["each beat answers the question the one before left open, and leaves one for the next",
              "every idea is shown on ONE small example with true values, never stated alone",
-             "when people commonly confuse it, one beat says what the subject does NOT say"],
+             "when people commonly confuse it, one beat says what the subject does NOT say (never in a part of a series)"],
     "script": ["each scene hands over to the next, by a question or by a link said plainly: not a question every time, it turns "
                "into a tic",
                "an example is followed from its data to its result, the result said aloud",

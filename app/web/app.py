@@ -40,6 +40,8 @@ sys.path = [BASE_DIR] + [p for p in sys.path if os.path.abspath(p or ".") != os.
 from app.web import page
 from app import run_supervision
 from app import run_progress
+from app import library
+from app import voice_mend
 
 FONTS_DIR = os.path.join(BASE_DIR, "app", "assets", "fonts")
 FONT_FILES = {"inter-latin-400-normal.woff2", "inter-latin-600-normal.woff2", "inter-latin-800-normal.woff2",
@@ -159,6 +161,25 @@ FRENCH = {
     "Propose skill activations": "Proposer les activations", "Action": "Action", "Target": "Cible", "Parameters": "Paramètres",
     "A publication is first asked here, then approved on the standup, public or private: only then is the video uploaded.":
         "Une publication se demande ici, puis se valide sur le point du jour, en public ou en privé : la vidéo ne part qu'à ce moment-là.",
+    "It is right": "C'est bon", "say it like...": "à dire comme...", "Say it like this": "Dis-le comme ça",
+    "How to write it for the voice": "Comment l'écrire pour la voix", "Said again and corrected:": "Redits et corrigés :",
+    "Words to listen to before publishing:": "Mots à écouter avant de publier :",
+    "Noted: this word is said right.": "Noté : ce mot est bien dit.",
+    "Noted: the next voice-over says it this way.": "Noté : la prochaine voix le dira ainsi.",
+    "Write it with letters only, as it sounds.": "Écris-le seulement avec des lettres, comme il se prononce.",
+    "Kept videos and series": "Vidéos gardées et séries", "Part": "Partie", "Watch": "Regarder", "vertical": "verticale",
+    "Each finished part is kept here until you publish it: the next video no longer erases it. With a date, YouTube makes the video public by itself, even when this computer is off.":
+        "Chaque partie terminée reste ici jusqu'à ce que tu la publies : la vidéo suivante ne l'efface plus. Avec une date, YouTube rend la vidéo publique tout seul, même si ce PC est éteint.",
+    "No video kept yet: the parts of a series arrive here once finished.": "Aucune vidéo gardée pour l'instant : les parties d'une série arrivent ici une fois finies.",
+    "Schedule the whole series": "Programmer toute la série", "First part on": "Première partie le", "then one every (days)": "puis une tous les (jours)",
+    "parts without a date yet": "partie(s) sans date", "Schedule": "Programmer", "Other videos": "Autres vidéos",
+    "kept": "gardée", "waiting": "à valider", "scheduled": "programmée", "sending": "envoi en cours", "failed": "échec",
+    "replaced by a newer take": "remplacée par une version plus récente", "words to listen to:": "mots à écouter :",
+    "TikTok takes no date from here: send it on the day.": "TikTok n'accepte pas de date depuis ici : à envoyer le jour même.",
+    "On its way: reload the page in a minute to see the result.": "C'est parti : recharge la page dans une minute pour voir le résultat.",
+    "The date is too near or already past: at least 15 minutes from now.": "La date est trop proche ou déjà passée : au moins 15 minutes à partir de maintenant.",
+    "The date is more than a year away.": "La date est à plus d'un an.", "Choose a date and an hour.": "Choisis une date et une heure.",
+    "No part of this series is waiting for a date.": "Aucune partie de cette série n'attend de date.",
     "Publish as public": "Publier en public", "Send as private": "Envoyer en privé",
     "The video is online, visibility:": "La vidéo est en ligne, visibilité :", "See it": "La voir",
     "The publication was not completed:": "La publication n'est pas complète :",
@@ -186,7 +207,9 @@ FRENCH = {
     "about $0.06 with the free voice, $0.60 with ElevenLabs": "environ 0,06 $ avec la voix gratuite, 0,60 $ avec ElevenLabs",
     "succeeded": "terminé", "failed": "échoué", "a run is in progress": "un run est en cours",
     "a run started from the site is in progress": "un run lancé depuis le site est en cours",
-    "Cost of the last run": "Coût du dernier run", "AI": "IA", "voice": "voix", "Costs by day": "Coûts par jour",
+    "Cost of the last run": "Coût du dernier run", "AI": "IA", "voice": "voix", "Costs by day": "Coûts par jour", "writing": "écriture", "Neon credits": "crédits Neon", "films": "films",
+    "Neon credits left, from the runs recorded here:": "Crédits Neon restants, d'après les runs enregistrés ici :",
+    "The exact balance is on the Billing page of Neon.": "Le solde exact est sur la page Billing de Neon.",
     "Day": "Jour", "Runs": "Passages", "Calls": "Appels", "Tokens": "Jetons", "Total": "Total",
     "Agent health": "Santé des agents", "Incidents": "Incidents", "Resolved": "Résolu", "Ignore": "Ignorer",
     "No open incident.": "Aucun incident ouvert.", "Recent errors": "Erreurs récentes", "No error.": "Aucune erreur.",
@@ -361,7 +384,78 @@ def channel(channel_id):
                            live=live, live_text=live and live_text(live),
                            run_why=translate(request.args.get("why")) if request.args.get("why") in CANCEL_REASONS else None,
                            run_message=request.args.get("run"), publish_message=request.args.get("publish"),
-                           tiktok_account=accounts.get(data["route"]["channel_id"]), **data)
+                           word_message={"text": translate(WORD_MESSAGES[request.args["word"]]), "error": request.args["word"] == "refused"}
+                           if request.args.get("word") in WORD_MESSAGES else None,
+                           tiktok_account=accounts.get(data["route"]["channel_id"]), kept=kept_videos(data["route"]["channel_id"]),
+                           parts_message=translate(PARTS_MESSAGES[request.args["parts"]]) if request.args.get("parts") in PARTS_MESSAGES else None, **data)
+
+
+PARTS_MESSAGES = {"sending": "On its way: reload the page in a minute to see the result.",
+                  "past": "The date is too near or already past: at least 15 minutes from now.",
+                  "far": "The date is more than a year away.", "date": "Choose a date and an hour.",
+                  "nothing": "No part of this series is waiting for a date."}
+
+
+def kept_videos(channel_id):
+    """The kept videos for the page: [{"subject", "items", "next", "ready"}], a series a group, the others in the last one."""
+    groups = {}
+    for item in library.items(channel_id, supervision()):
+        for platform in ("youtube", "tiktok"):
+            if item[platform].get("at"):
+                item[platform]["when"] = datetime.fromisoformat(item[platform]["at"]).astimezone().strftime("%d/%m/%Y %H:%M")
+        groups.setdefault(item["subject"] if item["part"] else None, []).append(item)
+    return [{"subject": subject, "items": found, "next": library.next_date(found if subject else []),
+             "ready": len(library.ready(found)) if subject else 0} for subject, found in groups.items()]
+
+
+@app.route("/channel/<path:channel_id>/parts", methods=["POST"])
+def parts_publish(channel_id):
+    """PARTS (2026-12-22): a kept video sent private, public or at a date; or a whole series, a part every N days. The user's
+    click is the approval, one a video, decided by the socle as on the standup. The uploads run behind the page. CSRF-checked."""
+    check_csrf()
+    channel_id = unquote(channel_id)
+    route = page.find_route(page.routes(), channel_id)
+    if route is None:
+        abort(404)
+    back = lambda why: redirect(url_for("channel", channel_id=channel_id, parts=why) + "#parts")
+    how, platform = request.form.get("how"), request.form.get("platform", "youtube")
+    if how not in ("private", "public", "date", "series") or platform not in (route.get("publish_platforms") or []) \
+            or (platform != "youtube" and how in ("date", "series")):
+        abort(400)
+    at = None
+    if how in ("date", "series"):
+        at = library.local_date(request.form.get("at"))
+        why = library.date_problem(at) if at else "date"
+        if why:
+            return back(why)
+    store = supervision()
+    kept = library.items(channel_id, store)
+    if how == "series":
+        every = request.form.get("every", 2, type=int)
+        if not 1 <= (every or 0) <= 30:
+            abort(400)
+        chosen = library.ready([i for i in kept if i["part"] and i["subject"] == request.form.get("subject")])
+        jobs = [(i["key"], date) for i, date in zip(chosen, library.dates(at, len(chosen), every))]
+        if jobs and library.date_problem(jobs[-1][1]):
+            return back("far")
+    else:
+        jobs = [(i["key"], at) for i in kept if i["key"] == request.form.get("key") and i[platform]["state"] in ("kept", "waiting", "failed")]
+    if not jobs:
+        return back("nothing")
+    handler = dict(app.config.get("HANDLERS", APPROVAL_HANDLERS))["publish_video"]
+
+    def send():
+        for key, date in jobs:                # one after the other: part 1 first; one that fails does not stop the next
+            try:
+                library.publish(channel_id, key, platform, how, store, handler, date)
+            except Exception as exc:          # noqa: BLE001 - back to pending, or already decided: said in the log
+                print(f"--- parts: {channel_id} {key}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr, flush=True)
+    if app.config.get("PARTS_NOW"):           # the tests
+        send()
+    else:
+        threading.Thread(target=send, daemon=True).start()
+        time.sleep(0.3)                       # the first one is claimed when the page comes back
+    return back("sending")
 
 
 @app.route("/publish/<path:channel_id>/<platform>", methods=["POST"])
@@ -581,7 +675,7 @@ def standup():
     youtube_tokens = youtube_auth.last_states()          # the last start's check (never a token, no network here)
     return render_template("breeze_standup.html", active="standup", supervision=data, costs=page.costs(),
                            tiktok_accounts=tiktok_accounts, youtube_tokens=youtube_tokens,
-                           decided=publication_outcome(request.args.get("decided", 0, type=int)), **page.standup())
+                           doubtful=doubtful_words(), decided=publication_outcome(request.args.get("decided", 0, type=int)), **page.standup())
 
 
 def publish_handler(target, parameters):
@@ -616,6 +710,40 @@ def approval_decide(approval_id):
         if row is None or row["status"] == "pending":
             abort(404)
     return redirect(url_for("standup", decided=approval_id) + "#approvals")
+
+
+@app.route("/channel/<path:channel_id>/word", methods=["POST"])
+def pronunciation_word(channel_id):
+    """The user's word on how a word is said (VOICE_CORRECTED, 2026-12-22, app/voice_mend.py): what was heard is right, or how
+    to write it for the voice; every later voice-over follows it."""
+    check_csrf()
+    if channel_id not in {r["channel_id"] for r in page.routes()}:
+        abort(404)
+    decision, word = request.form.get("decision"), request.form.get("word")
+    if decision == "right":
+        why = voice_mend.set_word(word, sounds=request.form.get("sounds"), path=app.config.get("PRONUNCIATIONS"))
+    elif decision == "say":
+        why = voice_mend.set_word(word, say=request.form.get("say"), path=app.config.get("PRONUNCIATIONS"))
+    else:
+        abort(400)
+    return redirect(url_for("channel", channel_id=channel_id, word="refused" if why else decision) + "#pronunciation")
+
+
+def doubtful_words():
+    """{channel: the words its last video perhaps says wrong}, those the user already settled left out."""
+    known = voice_mend.load(app.config.get("PRONUNCIATIONS"))
+    settled = set(known.get("names") or {}) | set(known.get("say") or {})
+    out = {}
+    for route in page.routes():
+        manifest = page.load_json(os.path.join(page.INSTANCE_DIR, route["channel_id"], "render_manifest.json")) or {}
+        words = [w["word"] for w in (manifest.get("pronunciation") or {}).get("to_listen") or [] if w["word"].lower() not in settled]
+        if words:
+            out[route["channel_id"]] = sorted(set(words))[:8]
+    return out
+
+
+WORD_MESSAGES = {"right": "Noted: this word is said right.", "say": "Noted: the next voice-over says it this way.",
+                 "refused": "Write it with letters only, as it sounds."}
 
 
 def publication_outcome(approval_id):
@@ -693,7 +821,13 @@ def incident_close(incident_id):
 
 @app.route("/video/<path:channel_id>")
 def video(channel_id):
-    path = page.video_path(unquote(channel_id), vertical=request.args.get("format") == "vertical")
+    channel_id, vertical = unquote(channel_id), request.args.get("format") == "vertical"
+    if request.args.get("kept"):
+        kept = library.folder(channel_id, request.args["kept"]) if page.find_route(page.routes(), channel_id) else None
+        path = kept and os.path.join(kept, "video_vertical.mp4" if vertical else "video.mp4")
+        path = path if path and os.path.isfile(path) else None
+    else:
+        path = page.video_path(channel_id, vertical=vertical)
     if path is None:
         abort(404)
     return send_file(path, mimetype="video/mp4", conditional=True)     # range requests: the player can seek

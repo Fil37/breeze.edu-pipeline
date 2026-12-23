@@ -11,7 +11,7 @@ clip's credits (snapgen.ai, 2026-12-07), priced with settings.json "prices", per
 
 app/instance/{channel}/costs.json = {run_id, currency, by_agent: {agent: totals}, total: totals,
 unpriced: [what has no price in settings]}, totals = {llm_calls, input_tokens, cached_input_tokens,
-output_tokens, tts_chars, llm_cost, tts_cost, media_credits, media_cost, cost}. A provider or a voice engine with no price is
+output_tokens, tts_chars, llm_cost, neon_cost (its part paid with Neon's credits: Claude), tts_cost, media_credits, media_cost, cost}. A provider or a voice engine with no price is
 counted (tokens, characters) but not priced, and named in "unpriced": the cost is then a floor.
 Prices are the user's to keep up to date: nothing here fetches them.
 """
@@ -23,7 +23,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTANCE_DIR = os.path.join(BASE_DIR, "app", "instance")
 SETTINGS_PATH = os.path.join(BASE_DIR, "app", "schemas", "settings.json")
 HISTORY_PATH = os.path.join(INSTANCE_DIR, "costs_history.json")
-FIELDS = ("llm_calls", "input_tokens", "cached_input_tokens", "output_tokens", "tts_chars", "llm_cost", "tts_cost",
+FIELDS = ("llm_calls", "input_tokens", "cached_input_tokens", "output_tokens", "tts_chars", "llm_cost", "neon_cost", "tts_cost",
           "media_credits", "media_cost", "cost")
 
 PENDING = []          # this process's records not yet settled (an agent's calls, until its finish())
@@ -89,6 +89,8 @@ def totals(records, table):
             for key in ("input_tokens", "cached_input_tokens", "output_tokens"):
                 out[key] += r[key]
             out["llm_cost"] += cost or 0
+            if r["provider"] == "neon":        # the part of llm_cost paid with Neon's prepaid credits (Claude)
+                out["neon_cost"] += cost or 0
         elif r["kind"] == "media":
             out["media_credits"] += r["credits"]
             out["media_cost"] += cost or 0
@@ -101,6 +103,22 @@ def totals(records, table):
 
 def add(a, b):
     return {k: round(a.get(k, 0) + b.get(k, 0), 6) for k in FIELDS}
+
+
+CHANNEL = None        # the channel being worked on, for neon_spent
+
+
+def working_on(channel_id):
+    global CHANNEL
+    CHANNEL = channel_id
+
+
+def neon_spent():
+    """Dollars of Neon credits used so far by the current run of the channel being worked on: its ledger, and the calls not
+    settled yet. A model with no price counts nothing: every model in "llm_by_agent" needs one (test_model_by_task)."""
+    ledger = (run_summary(CHANNEL) if CHANNEL else None) or {}
+    waiting, _ = totals([r for r in PENDING if r.get("provider") == "neon"], prices())
+    return ledger.get("total", {}).get("neon_cost", 0) + waiting["neon_cost"]
 
 
 def ledger_path(channel_id):

@@ -367,6 +367,8 @@ STATES = {
                                                'initial_state {"label": "Voltmètre"}',
 }
 from app.pieces import DRAWN                                            # noqa: E402
+PIECE_TYPES = frozenset(DRAWN)
+DRAWN_COMPONENTS = frozenset(ComponentType(kind) for kind in DRAWN)
 STATES.update({ComponentType(kind): piece.doc for kind, piece in DRAWN.items()})   # the drawn pieces (app/pieces)
 ACTIONS = ("spawn", "set_state", "start_flow", "stop_flow", "fade_out", "set_value", "measure", "move_along", "move", "zoom_in", "zoom_out", "connect",
            "emphasize")
@@ -381,9 +383,9 @@ CARD_RULE = """  * the Earth's water or a volcano (the water cycle, evaporation,
     cross-section, and each thing that goes from one place to another as a flow ("from": "sea", "to": "cloud",
     "kind": "vapour", "label": "Évaporation"), {"step": n} on the words that name each, {"erupt": true} on the
     eruption. Never OBJECT icons (drops, clouds, rocks) or cards put side by side for it: they show things, never
-    where they are nor what goes where. A formula or a value goes beside it.
-  * a thing NO other piece shows (an object, a place, a living thing, a process with no piece of its own: a
-    volcano, an orbit, the stomach, the water cycle): ONE CARD_SCENE, 1 to 4 cards, never another piece bent into
+    where they are nor what goes where.
+  * a thing NO other piece shows (an object, a place, a living thing, a process with no piece of its own:
+    the stomach, a beehive): ONE CARD_SCENE, 1 to 4 cards, never another piece bent into
     it. Each card: an icon (a name of the OBJECT icons above, drawn in relief; else a Lucide icon name), a short
     French title and text; links for a process ("donc", "attire"); {"step": n} on the words that name each card.
     Only when no other piece fits: a circuit, a graph, a formula, a table... stay theirs."""
@@ -438,29 +440,47 @@ def meta_labels(order, briefs):
 # three cards « Hardy, 1914 », « Infinité de zéros », « Pas encore tous » and a formula).
 DECK_TYPES = frozenset(ComponentType(t) for t in (
     "CARD_SCENE", "OBJECT", "ARROW_ANNOTATION", "TEX_FORMULA", "COINS", "BANK", "CART", "TRENDING_UP",
-    "TRENDING_DOWN", "SCALE", "WATER_TANK", "PIPE_VALVE"))
-DECK_MARKS = frozenset(ComponentType(t) for t in ("CARD_SCENE", "OBJECT"))
+    "TRENDING_DOWN", "SCALE", "WATER_TANK", "PIPE_VALVE", "CHAIN"))
+DECK_MARKS = frozenset(ComponentType(t) for t in ("CARD_SCENE", "OBJECT", "CHAIN"))     # a CHAIN: boxes of words (the processor video, 2026-12-22)
+LABELS_MAX = 1
 DRAWN_NOTE = """
 
-DRAWN STYLE (this channel: fine lines on black, the user wants the mathematics itself on screen, never slides):
-- Every scene shows the mathematical object: a worked-out piece, a graph with its curve, points at their true values,
-  a number grid. The program works out every value: prime numbers with PRIME_SIEVE, PRIME_STAIRS, PRIME_BLOCKS; the
-  zeta function with ZETA_LINE, a series reaching its value with CONVERGENCE; any function with AXES_GRAPH and
-  CURVE_PLOT. Never write a value yourself.
-- A date, a person, an event: a TIMELINE (the date on it) and ONE drawing of what was found (its curve, its formula,
-  its points), never cards about it.
+DEMONSTRATION FIRST (this channel: the viewer must see one real example happen, never read what the voice says).
+THESE RULES COME BEFORE EVERY RULE ABOVE. In a scene that has a worked-out piece or a "show", forget what is said above of rich
+scenes with several things, instruments, a badge, a set_value for each number, an action every second, a graph in each video, cards
+for a thing no piece shows, and the film behind the hook (it is chosen elsewhere: no "footage").
+- Every scene shows the thing itself with true values: a worked-out piece, a circuit that is switched on, a graph with its
+  curve, something that moves. The program works out every value of a piece: never write one yourself.
+{pieces}
+- A date, a person, an event: a TIMELINE (the date on it) and ONE drawing of what was found, never cards about it.
 - A worked-out piece FILLS ITS SCENE: alone, with at most one short formula above it (no TIMELINE, no second piece,
-  no annotation beside it); the piece already writes its values: never a formula repeating them (the critical line
-  Re(s) = 1/2 beside ZETA_LINE, π²/6 beside CONVERGENCE).
-- Choose the piece from what the sentence is about: the primes themselves PRIME_SIEVE, how many there are PRIME_STAIRS,
-  their thinning PRIME_BLOCKS, the zeros ZETA_LINE, a series adding up CONVERGENCE; a date or a person: a TIMELINE
-  with one formula. Never the same picture in more than 2 scenes (a piece with the same kind of drawing, whatever its numbers),
-  never the same one twice in a row unchanged.
+  no annotation beside it); the piece already writes its values: never a formula repeating them. It is played step by
+  step: {{"step": 1}} at 0, then one set_state {{"step": n}} for EACH next step, its "cue" the words that NAME what that step makes
+  appear or light, where they are said for the first time: never a word of a later sentence (the picture would be late), nor a word
+  before (it would give it away). All its layers seen before the scene ends, and no other action to fill the time.
+- Never the same picture in more than 2 scenes (a piece with the same kind of drawing, whatever its numbers), never the
+  same one twice in a row unchanged.
 - A scene that comes with "show" (the script chose its picture): draw EXACTLY that, its piece with that initial_state
-  (a TIMELINE: those events; a TEX_FORMULA: that relation), spawned as "sees" says; you may add one short formula
-  above a piece, nothing else. Never another piece, never other values.
-- CARD_SCENE and OBJECT icons only for what no piece can show, and never as the whole scene.
-- Minimal text: labels are numbers, symbols or a few words; never a sentence on screen (the voice says it)."""
+  (a TIMELINE: those events; a TEX_FORMULA: that relation), played as "sees" says; you may add one short formula
+  above a piece, nothing else. Never another piece, never other values. "BUILT" is not a type: build the scene from its
+  "parts" (real entities, wired if it is a circuit) and make its "change" HAPPEN with actions after the spawns, up to its "result", still
+  on screen when the scene ends (with the voice off, the picture alone must show the "idea").
+- CHAIN, CARD_SCENE and OBJECT icons only write words: never as the whole scene; at most {labels} ARROW_ANNOTATION in a scene.
+- Minimal text: labels are numbers, symbols, units or a few words; never a sentence on screen (the voice says it), no
+  "subtitle" (null)."""
+DRAWN_PIECES = {
+    "math": """- Prime numbers with PRIME_SIEVE, PRIME_STAIRS (how many there are), PRIME_BLOCKS (their thinning); the zeta function
+  with ZETA_LINE, a series reaching its value with CONVERGENCE; any function with AXES_GRAPH and CURVE_PLOT.""",
+    "electronics": """- A text or code as real bits with TEXT_BITS and CODE_RUN, transistors deciding with GATE_SWITCHES, a clock with
+  CLOCK_RACE, an LED and its resistor with LED_RESISTOR, series and parallel with LAMPS, a sensor with VOLTAGE_DIVIDER, a
+  capacitor with RC_CHARGE, dimming with PWM_LIGHT, an amplifier with AMPLIFIER,
+  what a disk, a memory and a processor keep with POWER_CUT, a number made of bits with BIT_VALUES, the inside of a chip with CHIP_ZOOM, how small a transistor is with HAIR_SCALE; any other circuit is wired and switched on.""",
+}
+
+
+def drawn_note(domain):
+    return DRAWN_NOTE.format(pieces=DRAWN_PIECES.get(domain, "- One experiment or one case with its amounts, moving on screen."),
+                             labels=LABELS_MAX)
 
 
 def slide_decks(order, briefs):
@@ -470,11 +490,22 @@ def slide_decks(order, briefs):
     for scene_id in order:
         brief = briefs.get(scene_id)
         kinds = {e.type for e in brief.entities} if brief is not None else set()
-        if kinds and kinds <= DECK_TYPES and kinds & DECK_MARKS:
+        photo = brief is not None and any((e.initial_state or {}).get("illustration") for e in brief.entities)      # a real thing, shown alone
+        if kinds and kinds <= DECK_TYPES and kinds & DECK_MARKS and not (photo and len(brief.entities) == 1):
             errors.append(f"scene {scene_id} is a slide (only {', '.join(sorted(k.value for k in kinds))}): show the "
-                          f"mathematical object itself: a worked-out piece (PRIME_SIEVE, PRIME_STAIRS, ZETA_LINE, "
-                          f"CONVERGENCE...) or a graph with its curve; for a date or a person, a TIMELINE and one drawing "
+                          f"thing itself: a worked-out piece of this subject, a circuit that works "
+                          f"or a graph with its curve; for a date or a person, a TIMELINE and one drawing "
                           f"of what was found; cards only beside them, for what no piece shows")
+    return errors
+
+
+def label_load(order, briefs):
+    """A demonstration channel's scene with more notes than LABELS_MAX: the screen says it instead of showing it."""
+    errors = []
+    for scene_id in order:
+        notes = [e.id for e in briefs[scene_id].entities if e.type == ComponentType.ARROW_ANNOTATION] if briefs.get(scene_id) else []
+        if len(notes) > LABELS_MAX:
+            errors.append(f"scene {scene_id}: {len(notes)} notes ({', '.join(notes)}): keep {LABELS_MAX} at most, the voice says the rest")
     return errors
 
 
@@ -523,16 +554,42 @@ def piece_problems(order, briefs):
         errors.append(f"scenes {', '.join(timelines)}: a TIMELINE in {len(timelines)} scenes (at most "
                       f"{TIMELINE_SCENES_MAX}): the dates are said; show what was found instead")
     for (kind, mode), scenes in used.items():
-        if len(scenes) > PIECE_SCENES_MAX:
+        if len(scenes) > PIECE_SCENES_MAX:       # the script's own rule (show_problems), in a series too: 3 scenes of the same cases bored (2026-12-23)
             errors.append(f"scenes {', '.join(scenes)}: {kind}{'' if mode == '{}' else ' ' + mode} in {len(scenes)} scenes "
                           f"(at most {PIECE_SCENES_MAX}, whatever its numbers): the "
-                          f"video says one thing over and over; pick each scene's piece from its sentence (the primes: "
-                          f"PRIME_SIEVE, PRIME_STAIRS, PRIME_BLOCKS; a series: CONVERGENCE; a date: a TIMELINE)")
+                          f"video says one thing over and over; pick each scene's piece from its sentence")
     return errors
 
 
-from app.pieces.show import PIECE_SCENES_MAX, drawn_channel, picture, shown   # noqa: E402  (the theme draws: chalk)
+from app.pieces import choice, timing   # noqa: E402
+from app.pieces.show import BUILT, PIECE_SCENES_MAX, drawn_channel, picture, shown   # noqa: E402  (the theme draws: chalk)
 TIMELINE_SCENES_MAX = 2     # dates are said; 6 timelines in 12 scenes (trial 3) is a history lesson
+
+
+SCREEN_WORDS_MAX = 24       # the labels and notes of a scene, together
+ECHO_WORDS = 5              # as many of the voice's words in a row on the screen: read and heard at once
+
+
+def screen_words(order, briefs, narrations):
+    """A demonstration channel's scene that writes too much, or writes what the voice says (the redundancy principle)."""
+    plain = lambda text: re.findall(r"\w+", str(text or "").casefold())
+    errors = []
+    for scene_id in order:
+        brief = briefs.get(scene_id)
+        if brief is None:
+            continue
+        texts = [whole for _, _, whole in label_texts(brief)]
+        texts += [str(e.initial_state.get(k)) for e in brief.entities for k in ("text", "label")
+                  if isinstance(e.initial_state.get(k), str) and e.type.value not in ("OBJECT", "ICON") and e.type.value not in PIECE_TYPES]
+        count = sum(len(plain(t)) for t in texts)
+        if count > SCREEN_WORDS_MAX:
+            errors.append(f"scene {scene_id}: {count} words on screen ({SCREEN_WORDS_MAX} at most): keep names, values and units")
+        said = " " + " ".join(plain(narrations.get(scene_id))) + " "
+        for text in texts:
+            words = plain(text)
+            if any(" " + " ".join(words[i:i + ECHO_WORDS]) + " " in said for i in range(len(words) - ECHO_WORDS + 1)):
+                errors.append(f"scene {scene_id}: « {text[:60]} » writes the voice's sentence: show it happening, or leave it to the voice")
+    return errors
 
 
 def show_kept(order, briefs, shows):
@@ -543,6 +600,14 @@ def show_kept(order, briefs, shows):
         if not chosen or brief is None:
             continue
         name, state = chosen
+        if name == BUILT:
+            types = {e.type.value for e in brief.entities}
+            absent = sorted(set(state.get("parts") or []) - types)
+            if absent:
+                errors.append(f"scene {scene_id}: the script builds it with {', '.join(absent)}: put them in")
+            if not any(a.get("action") not in ("spawn", "despawn") for a in brief.actions):
+                errors.append(f"scene {scene_id}: nothing changes once it is drawn: make this happen on screen: {state.get('change')}")
+            continue
         found = [e for e in brief.entities if e.type.value == name]
         if not found:
             errors.append(f"scene {scene_id}: the script shows {name} {json.dumps(state, ensure_ascii=False)} here: draw "
@@ -552,6 +617,62 @@ def show_kept(order, briefs, shows):
             errors.append(f"scene {scene_id}: {found[0].id} must have the script's values "
                           f"{json.dumps(state, ensure_ascii=False)}")
     return errors
+
+
+# a beginner's picture says it all: « V_commande = 0 V ⇒ I_lampe = 0 » came above the lamp that goes off (part 1, 2026-12-23)
+NO_FORMULA = {"TRANSISTOR_SWITCH", "CHIP_ZOOM", "HAIR_SCALE", "GATE_SWITCHES", "POWER_CUT",
+              "BIT_VALUES", "BINARY_ADD"}      # they write their own sum: « 2 + 1 = 3 » beside it pushed the cases aside (part 2, 2026-12-23)
+
+
+def alone_as_written(briefs, shows, where=None):
+    """A worked-out piece the script chose stands alone, with the script's values: the storyboard put a badge repeating the title,
+    then a photo, beside the chip, and both drawings were halved (part 1 of the series, 2026-12-22); three attempts were spent
+    asking for it. Only one short formula may stay above it."""
+    from app.pieces import DRAWN
+    alone, out = set(DRAWN) | {"PART_3D", "REAL_PART", "LANDSCAPE"}, {}
+    for scene_id, brief in briefs.items():
+        name, state = shows.get(scene_id) or (None, None)
+        pieces = [e for e in brief.entities if e.type.value == name] if name in alone or (state or {}).get("illustration") else []
+        if len(pieces) > 1 and name not in DRAWN:
+            pieces = pieces[:1]
+        if len(pieces) != 1:
+            out[scene_id] = brief
+            continue
+        formulas = [e.id for e in brief.entities if e.type == ComponentType.TEX_FORMULA][:0 if name in NO_FORMULA or name not in DRAWN else 1]
+        kept = {pieces[0].id, *formulas}
+        data = brief.model_dump(mode="json")
+        gone = {e["id"] for e in data["entities"]} - kept
+        if name == "PART_3D":
+            state = {**state, "large": True}
+        data["entities"] = [e if e["id"] != pieces[0].id else {**e, "initial_state": {**(e.get("initial_state") or {}), **state}}
+                            for e in data["entities"] if e["id"] in kept]
+        data["connections"] = [c for c in data["connections"] if not {c.get("source_id"), c.get("target_id")} & gone]
+        data["actions"] = [a for a in data["actions"] if a.get("target") not in gone and not set(a.get("path") or []) & gone]
+        if name == "PART_3D" and not any((a.get("state") or {}).get("turn") for a in data["actions"]):
+            data["actions"].append({"at": 0.6, "action": "set_state", "target": pieces[0].id, "state": {"turn": True}})     # its shape is why it is there
+        try:
+            out[scene_id] = type(brief).model_validate(data)
+        except ValueError:                     # the script's own values refused: told as before
+            out[scene_id] = brief
+            continue
+        if gone:
+            print(f"--- agent004: scene {scene_id}: {name} alone: {', '.join(sorted(gone))} left out", file=sys.stderr, flush=True)
+    return out
+
+
+def steps_on_words(brief, narration, duration):
+    """The drawn piece's steps on the words that say them (app/pieces/timing.py)."""
+    data = brief.model_dump(mode="json", exclude_none=True)
+    moved = timing.on_the_words(data, narration, duration)
+    if not moved:
+        return brief
+    try:
+        out = type(brief).model_validate(data)
+    except ValueError as exc:                  # never worse than the model's own words
+        print(f"--- {AGENT}: scene {brief.scene_id}: steps left on the model's words: {str(exc)[:200]}", file=sys.stderr, flush=True)
+        return brief
+    print(f"--- {AGENT}: scene {brief.scene_id}: {'; '.join(moved)}", file=sys.stderr, flush=True)
+    return out
 
 
 def card_problems(order, briefs):
@@ -750,14 +871,14 @@ STRICT RULES:
   cardinal as usual ("DOWN" for a weight). A satellite on an orbit "3*np.cos(t)", "3*np.sin(t)" at
   t = 0.785 (45°): velocity {{"anchor": {{"curve": "orbit", "t": 0.785}}, "direction": "TANGENT"}}, gravity
   {{"anchor": {{"curve": "orbit", "t": 0.785}}, "direction": "CENTER"}}.
-- MOVING BODIES: a body that moves along a curve (a satellite on its orbit, a planet round the Sun, a
+- MOVING BODIES (only what the mechanics pieces below, KINEMATICS, ORBIT..., do not draw by themselves): a body that moves along a curve (a satellite on its orbit, a planet round the Sun, a
   ball on its trajectory) is a BODY anchored on that curve ("anchor": {{"curve": ..., "t": <where it
   starts>}}, "label": "Satellite"). The action {{"action": "move_along", "target": <its id>, "to": <the t
   (or x) it goes to>, "duration": <seconds>}} makes it travel along the curve at an even pace, from
   where it is ("to" may go past t_max: t from 0 to 6.2832 is one lap of an orbit, to 12.5664 two).
   Show what the narration says is moving: when it speaks of falling round the Earth, make the
   satellite go round. A move must END before the scene does (at + duration <= the scene's
-  duration_sec): cue it on early words, not on the last ones. Things that travel together (the ISS and
+  duration_sec): cue it on the words that say it moves, with a duration short enough to end in time. Things that travel together (the ISS and
   its astronaut, an elevator and what is in it) are never two bodies at one point (they would hide each
   other): move ONE, and give the others "anchor": {{"body": "<its id>"}}: they ride in it, drawn beside
   it, and go with it. Or make them one body ("Station et astronaute"). A VECTOR_ARROW with "anchor": {{"body": <its id>}} rides on the body and follows
@@ -816,8 +937,8 @@ STRICT RULES:
   planet, the orbital one goes all the way round), not three arcs piled at the top of the tower.
 - NUMBERS AND CHANGES ARE DRAWN, NOT ONLY NAMED: when the narration gives values or a change (a price
   that rises, an inflation rate in %, a target of 2 %, a speed, a share), draw them: an AXES_GRAPH with
-  a CURVE_PLOT of the quantity over time (years on x, the price or the rate on y), a GAUGE showing the
-  value, a TEX_FORMULA. Icons (CART, TRENDING_UP, COINS...) illustrate, they explain nothing alone: a
+  a CURVE_PLOT of the quantity over time (years on x, the price or the rate on y), a BAR_CHART, a GAUGE only for
+  what a dial reads (a speed, a pressure, a voltage: never a %), a TEX_FORMULA. Icons (CART, TRENDING_UP, COINS...) illustrate, they explain nothing alone: a
   scene of icons and labels only is a list, not an explanation. Each video has at least one graph
   of its main quantity when there is one (economics: always).
 - A BODY IS A DISC FOR SOMETHING THAT MOVES OR SITS ON A GRAPH: a ball, a satellite, a point on a
@@ -851,8 +972,8 @@ STRICT RULES:
     OPAMP (a comparator), MOSFET (the power switch), DIODE, LED, HEATER. Each scene takes the circuit as
     the previous one left it and adds ONE stage, each part spawned on the words that add it. As on a
     real schematic, a part fed by the supply gets its own SUPPLY_RAIL ("+12 V") beside it and a part
-    going to 0 V its own CHASSIS_MASS under it, never long wires back to the BATTERY (which only shows
-    the supply stage); the parts left to right in the order the signal goes (sensor, setpoint,
+    going to 0 V its own CHASSIS_MASS under it, never long wires back to the BATTERY: its "positive" is wired to a
+    SUPPLY_RAIL and its "negative" to a CHASSIS_MASS (rails of one voltage, and all the masses, are one same net); the parts left to right in the order the signal goes (sensor, setpoint,
     comparator, power, heater). Its
     wires draw themselves once both ends are there, or on their own words with {{"action": "connect",
     "source_id": "...", "target_id": "...", "cue": "on relie"}} (the connection must be in the scene).
@@ -908,7 +1029,7 @@ STRICT RULES:
     equation solved step by step ONE EQUATION_STEPS (not one TEX_FORMULA per line); a lab supply
     ("je règle l'alimentation") a POWER_SUPPLY wired like a battery; a part shown as the object in the hand
     ("voici une résistance", "ses anneaux de couleur", "la patte la plus longue de la LED", "reconnaître un
-    condensateur chimique") ONE REAL_PART, its real drawing, beside the circuit, never inside one (a circuit
+    condensateur chimique") ONE REAL_PART, its real drawing, in a scene of its own, never inside a circuit (a circuit
     is drawn with its symbols): a resistor's "value" in ohms, its bands and their reading are drawn by the
     program, {{"show": true}} on the words that read them, never a label repeating the colours. Every figure they show (shares,
     sums, results, probabilities, equilibria) is worked out by the program: give the data, never the
@@ -997,8 +1118,8 @@ STRICT RULES:
   * German: articles by case and gender: DECLENSION; a verb's forms: CONJUGATION; new nouns with their gender and
     plural: VOCAB_CARD (der blue, die red, das green, the same colours in every scene).
   Each shows its parts one after the other: set_state {{"step": n}} on the words that name each part. Each one
-  is wide and writes its own results beside it: give it a scene of its own, with at most one short formula or
-  badge, put above or below it (not beside it); never two of them in one scene.
+  is wide and writes its own results beside it: give it a scene of its own, with at most one short formula,
+  put above or below it (not beside it); never two of them in one scene.
 - SHOW MEASUREMENTS WITH INSTRUMENTS, NEVER AS FLOATING TEXT:
   * Electronics: a current is read on an AMMETER in series (in the loop); a voltage is read with
     VOLTMETER_PROBES and a "measure" action: the red probe touches target_pin_a, the black probe
@@ -1022,7 +1143,7 @@ STRICT RULES:
     BANK for money, SCALE for a balance (state active when it tips), TRENDING_UP / TRENDING_DOWN for
     rises and falls; every amount is a set_value counter on its object, "tone": "positive" for a
     gain or rise (green), "negative" for a loss or fall (red).
-  * Use only the components listed above: there is no light cone, bar chart or liquid-level type, and
+  * Use only the components listed above: no other type exists, and
     no OBJECT icon outside the list. If the narration needs one, show the idea with the closest listed
     components.
 - A RELATION SAID IS WRITTEN: when the narration states a relation ("vaut deux fois ... divisée par n",
@@ -1044,8 +1165,8 @@ STRICT RULES:
     "target_pin_b": "lamp_1.right_terminal", "value": 4.5, "unit": "V", "cue": "la tension"}}
   {{"at": 7.0, "action": "move_along", "target": "satellite_1", "to": 6.2832, "duration": 4, "cue": "il tombe sans cesse"}}
   {{"at": 3.0, "action": "move", "target": "elevator_1", "to": [0, -2.5], "duration": 2.5, "easing": "fall", "cue": "le câble casse"}}
-  {{"at": 11.0, "action": "zoom_in", "target": "chip_1", "cue": "à l'intérieur"}}
-  {{"at": 0.0, "action": "zoom_out", "target": "chip_1", "cue": "revenons"}}
+  {{"at": 11.0, "action": "zoom_in", "target": "chip_1", "cue": "<the scene's last words>"}}
+  {{"at": 0.0, "action": "zoom_out", "target": "chip_1", "cue": "<the scene's first word>"}}
   set_value shows an animated counter for the target, rolling up to "value" (optional "unit",
   "decimals", "tone": "positive" or "negative"). Use it for every key number the narrator says.
   measure moves the voltmeter's probes onto the two pins and rolls its display up to "value".
@@ -1053,10 +1174,10 @@ STRICT RULES:
   the actions over the whole scene.
 - ZOOM, TO GO INSIDE A THING: when the narration goes into a thing to show what it is made of ("à
   l'intérieur de la puce", "regardons de plus près", "au cœur de la cellule", "dans le fil"), end that
-  scene with zoom_in on the thing, cued on those words (the camera dives into it, then the scene
+  scene with zoom_in on the thing, cued on its LAST words (the camera dives into it, then the scene
   fades), and draw its inside in the NEXT scene (it arrives from the zoom: the blocks of the chip,
   the atoms of the wire). Back to the whole later: that scene draws the thing again and starts with
-  zoom_out on it (at 0). Never a zoom_in with more than a few seconds of narration after it.
+  zoom_out on it, cued on its first word. Never a zoom_in with more than a few seconds of narration after it.
 - TARGET FIRST: an ARROW_ANNOTATION points at one entity (a component, a formula, a gauge...): name
   it in its initial_state "target" and put its tip next to it. It MUST NOT spawn before that
   target: if the formula spawns at 9.5 s, the arrow spawns at 9.5 s or later (together is fine).
@@ -1064,7 +1185,9 @@ STRICT RULES:
   start_flow may give "current": the amps shown by the ammeters on the path (default 1.5 A); give it
   when the narration states a value.
 - WORD-SYNCHRONIZED ACTIONS: every action has a "cue": the exact words of the narration_text (1 to
-  4 consecutive words, copied as written) on which it happens. The action is timed on those words:
+  4 consecutive words, copied as written) on which it happens: the action starts on the FIRST of them. Take the words that NAME
+  what appears or changes, where they are said (words said twice: add the ones after them), never those of the next sentence.
+  The action is timed on those words:
   its "at" is recomputed from them, and the renderer starts it when the voice says them. Follow the
   narration word by word, in its order:
   * the narrator says "tension", "volts", "différence de potentiel": a "measure" on the voltmeter,
@@ -1080,8 +1203,8 @@ STRICT RULES:
   the start need no spawn action: they appear automatically when the scene opens.
 - ONE THEME PER SCENE: a scene shows one thing, from its first word to its last.
   * A list of ideas (misconceptions, definitions, a comparison): 2 or 3 icon cards side by side in
-    the centre, each an icon type with a short French label that states the idea (GAUGE "Tension =
-    poussée", PIPE_VALVE "Courant = débit", SCALE for a comparison...), each spawned on its cue. No
+    the centre, each an icon type with a short French label that states the idea (PIPE_VALVE
+    "Courant = débit", SCALE for a comparison, an OBJECT...; never a GAUGE without a number), each spawned on its cue. No
     circuit, and never an incomplete one.
   * An analogy (water, château d'eau): only its objects (WATER_TANK, PIPE_VALVE), on screen for the
     whole scene (never faded out), and alive: set_state {{"level": ...}} on the tanks when the
@@ -1264,6 +1387,16 @@ THROUGH_PATHS = {ComponentType.MOSFET: (("drain", "source"),),
                  ComponentType.BJT: (("collector", "emitter"), ("base", "emitter"))}
 
 
+def one_net(entities):
+    """The symbols that are one same point of the circuit, by pairs: all the CHASSIS_MASS, the SUPPLY_RAILs of one voltage.
+    `entities`: {id: (type, label)}. A schematic drawn as the prompt asks was refused as open (audit of 2026-12-23)."""
+    groups = {}
+    for i, (kind, label) in entities.items():
+        if kind in ("CHASSIS_MASS", "SUPPLY_RAIL"):
+            groups.setdefault((kind, "" if kind == "CHASSIS_MASS" else label.replace(" ", "")), []).append(i)
+    return [pair for ids in groups.values() for pair in zip(ids, ids[1:])]
+
+
 def open_circuits(brief) -> list:
     """Batteries whose positive port does not lead back to their negative port. Current enters a
     component by one port and leaves by its other port, but never passes through a battery.
@@ -1285,6 +1418,9 @@ def open_circuits(brief) -> list:
         for a, b in THROUGH_PATHS.get(entity_type, ()):     # a transistor: the current goes through it too
             links.setdefault((entity_id, a), set()).add((entity_id, b))
             links.setdefault((entity_id, b), set()).add((entity_id, a))
+    for a, b in one_net({e.id: (e.type.value, str((e.initial_state or {}).get("label") or "")) for e in brief.entities}):
+        links.setdefault((a, "terminal"), set()).add((b, "terminal"))
+        links.setdefault((b, "terminal"), set()).add((a, "terminal"))
     open_ones = []
     for battery in [i for i, t in types.items() if t == ComponentType.BATTERY]:
         start, goal = (battery, "positive"), (battery, "negative")
@@ -2231,7 +2367,7 @@ def graph_span(graph):
     return max(spans) if spans else 10.0
 
 
-def coherence_problems(brief, narration, duration=None) -> list:
+def coherence_problems(brief, narration, duration=None, domain=None) -> list:
     """What does not follow the narration (word cues, voltage / current / opening words), mixes two
     themes, labels one thing with another's name, or moves a body past the scene's end (`duration`).
     Messages for the LLM's retry."""
@@ -2306,7 +2442,7 @@ def coherence_problems(brief, narration, duration=None) -> list:
     # a language scene (SENTENCE) is not maths: "B1", "B2" are no numbers, "éliminez la phrase fausse" no pivot
     # (the German run 7 of 2026-11-20 spent its retries on those)
     language = any(e.type == ComponentType.SENTENCE for e in brief.entities)
-    errors += [] if language else gauss_by_hand(brief, narration)
+    errors += [] if language else gauss_by_hand(brief, narration) if domain not in ("electronics", "economics") else []
     errors += battery_in_column(brief)
     errors += [] if language else icons_only(brief, narration)
     errors += [f"{where}: {a} and {b} meet on {curve} around {when:g} s (one catches the other up): set them off "
@@ -2329,6 +2465,8 @@ def coherence_problems(brief, narration, duration=None) -> list:
     for i, action in enumerate(actions):
         label = f"action #{i} ({action.get('action')} {action.get('target') or action.get('path') or ''})"
         if not str(action.get("cue") or "").strip():
+            if action.get("at", 1) <= OPENS_AT and types.get(action.get("target")) in DRAWN_COMPONENTS:
+                continue                   # there from the start (pieces_open): it waits for no word
             errors.append(f"{where}: {label} needs a \"cue\": the words of the narration it happens on")
         elif find_cue(words, action["cue"]) is None:
             errors.append(f"{where}: {label} has the cue {action['cue']!r}, which is not in the narration "
@@ -2658,6 +2796,101 @@ def fill_still(data, narration, duration, where, fixes):
         fixes.append(f"{where}: {entity['id']} pulses on « {cue} » ({end - start:.1f} s with nothing new)")
 
 
+OPENS_AT = 0.2     # s: a scene's piece is there from its first instant
+
+
+def pieces_open(data, where, fixes):
+    """A worked-out piece whose first step waited for its word: 3.9 s of empty screen in the trial of 2026-12-22."""
+    pieces = {e["id"] for e in data["entities"] if e["type"] in PIECE_TYPES}
+    seen = set()
+    for action in sorted((a for a in data["actions"] if a.get("target") in pieces), key=lambda a: a["at"]):
+        target = action["target"]
+        first = action["action"] == "set_state" and target not in seen
+        step = (action.get("state") or {}).get("step") if isinstance(action.get("state"), dict) else None
+        if first and isinstance(step, int) and step > 1 and action["at"] > OPENS_AT:      # its words come later: only step 1 opens the scene
+            data["actions"].append({"at": OPENS_AT, "action": "set_state", "target": target, "state": {"step": 1}})
+            seen.add(target)
+            fixes.append(f"{where}: {target} opens on its step 1")
+            continue
+        if (first or action["action"] == "spawn") and action["at"] > OPENS_AT:
+            action["at"] = OPENS_AT
+            action.pop("cue", None)
+            fixes.append(f"{where}: {target} is there from the start")
+        if action["action"] == "set_state":
+            seen.add(target)
+
+
+STEP_GAP = 0.6     # s: at least, between two steps of a piece
+
+
+def pieces_complete(data, narration, duration, where, fixes):
+    """A worked-out piece goes to its last step: the storyboard counted 4 steps where « 2+3 » has 6, so the 3 never got its bits
+    and the voltages the voice announced never came (the trial of 2026-12-22, passed 9/10 by the quality check). The last
+    step takes the last word it had; the missing ones are spread before it."""
+    from app.pieces import DRAWN
+    words, length = narration_words(narration), max(len(str(narration or "")), 1)
+    duration = float(duration or 0)
+    for entity in data["entities"]:
+        if entity["type"] not in PIECE_TYPES:
+            continue
+        piece = DRAWN[entity["type"]]
+        try:
+            total = len(piece.draw(entity.get("initial_state") or {}, *piece.size)["layers"])
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):      # refused elsewhere, with its reason
+            continue
+        steps = sorted((a for a in data["actions"] if a.get("target") == entity["id"] and a.get("action") == "set_state"
+                        and isinstance((a.get("state") or {}).get("step"), int)), key=lambda a: a["at"])
+        if not steps or max(a["state"]["step"] for a in steps) >= total:
+            continue
+        final, reached = steps[-1], max(a["state"]["step"] for a in steps)
+        before = [a for a in steps[:-1]]
+        if before:
+            low, start = max(a["state"]["step"] for a in before), before[-1]["at"]
+        else:                                       # one step only: it opens the scene, the others follow
+            low, start, final = reached, final["at"], None
+        missing = list(range(low + 1, total))
+        end = final["at"] if final else duration * 0.7
+        end = max(end, start + STEP_GAP * (len(missing) + 1))
+        if duration:
+            end = max(min(end, duration - 0.5), start + 0.1)
+        for n, step in enumerate(missing + ([] if final else [total])):
+            at = start + (end - start) * (n + 1) / (len(missing) + 1)
+            near = min(range(len(words)), key=lambda i: abs(duration * words[i][0] / length - at), default=None) if duration else None
+            data["actions"].append({"at": round(at, 2), "action": "set_state", "target": entity["id"], "state": {"step": step},
+                                    **({"cue": " ".join(w for _, w in words[near:near + 3])} if near is not None else {})})
+        if final:
+            moved = end - final["at"]
+            final["state"] = {**final["state"], "step": total}
+            if moved > 0.05:
+                final["at"] = round(end, 2)
+                near = min(range(len(words)), key=lambda i: abs(duration * words[i][0] / length - end), default=None) if duration else None
+                if near is not None:
+                    final["cue"] = " ".join(w for _, w in words[near:near + 3])
+        data["actions"].sort(key=lambda a: a.get("at", 0))
+        fixes.append(f"{where}: {entity['id']} stopped at step {reached} of {total}: played to its end")
+
+
+def transistors_follow_command(data, where, fixes):
+    """A transistor whose command is switched on conducts: the storyboard raised the gate's supply and never said the MOSFET was
+    on, so the ammeter stayed at 0,00 A while the voice read 22,7 mA (part 1 of the series, 2026-12-22)."""
+    types = {e["id"]: e["type"] for e in data["entities"]}
+    for c in data["connections"]:
+        for (a, ap), (b, bp) in (((c["source_id"], c["source_port"]), (c["target_id"], c["target_port"])),
+                                 ((c["target_id"], c["target_port"]), (c["source_id"], c["source_port"]))):
+            if types.get(a) != "BATTERY" or ap != "positive" or (types.get(b), bp) != ("MOSFET", "gate"):
+                continue
+            commands = [x for x in data["actions"] if x.get("target") == a and isinstance((x.get("state") or {}).get("active"), bool)]
+            told = [x for x in data["actions"] if x.get("target") == b and (x.get("state") or {}).get("on") is True]
+            if not any(x["state"]["active"] for x in commands) or told:
+                continue
+            data["actions"] = [x for x in data["actions"] if not (x.get("target") == b and "on" in (x.get("state") or {}))]
+            for x in commands:
+                data["actions"].append({**{k: v for k, v in x.items() if k in ("at", "cue")}, "action": "set_state", "target": b,
+                                        "state": {"on": x["state"]["active"]}})
+            data["actions"].sort(key=lambda x: x.get("at", 0))
+            fixes.append(f"{where}: {b} conducts when its command {a} is switched on")
+
+
 def finished_brief(brief, narration, duration, fixes):
     """The brief as JSON, travellers merged, timed on the narration's words, with the flow rules and
     target first applied."""
@@ -2665,6 +2898,7 @@ def finished_brief(brief, narration, duration, fixes):
     where = f"scene {data['scene_id']}"
     merge_travellers(brief, data, where, fixes)
     time_to_cues(data, narration, duration)
+    transistors_follow_command(data, where, fixes)
     flow_nets(data, where, fixes)
     flow_rules(data, where, fixes)
     lamps_follow_transistors(data, where, fixes)
@@ -2672,7 +2906,9 @@ def finished_brief(brief, narration, duration, fixes):
     sentence_verdicts(data, where, fixes)
     sentence_arrows(data, where, fixes)
     sentence_centered(data, where, fixes)
+    pieces_complete(data, narration, duration, where, fixes)
     fill_still(data, narration, duration, where, fixes)
+    pieces_open(data, where, fixes)
     return data
 
 
@@ -3074,6 +3310,30 @@ def film_generator(narration):
     return generate
 
 
+def opening_film(scene, make=None):
+    """The film the script opens on (app/pieces/show.py, "film"), made in one generation whatever its number of shots:
+    {"footage": {"clip", "over_words"}, "report"}, {} without one or when it cannot be made (the drawing is there anyway)."""
+    from app.pieces.show import film_fitted, film_problem
+    scene = film_fitted(scene)
+    wanted = scene.get("film")
+    if not wanted:
+        return {}
+    why = film_problem(scene, True)
+    if why:
+        print(f"--- {AGENT}: the script's film is not made: {why}", file=sys.stderr, flush=True)
+        return {}
+    if not skill_active(GENERATED_FILM_SKILL):
+        return {}
+    try:
+        name = film.film_of(wanted["shots"], os.environ.get("SNAPGEN_API_KEY", "").strip(), make=make,
+                            spent=lambda credits: costs.record_media("snapgen", film.SNAPGEN_MODEL, credits))
+    except Exception as exc:                          # noqa: BLE001 - a film never costs the video
+        print(f"--- {AGENT}: no opening film: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr, flush=True)
+        return {}
+    print(f"--- {AGENT}: opening film {name}: {len(wanted['shots'])} shot(s) in one generation", file=sys.stderr, flush=True)
+    return {"footage": {"clip": name, "over_words": len(str(wanted["over"]).split())}, "report": {"clip": name, "shots": len(wanted["shots"])}}
+
+
 def checked_footage(order, layouts, narrations, find=None, generate=None):
     """The hook's film, found now and chosen for its narration (cached in app/assets/footage/index.json,
     where agent010 finds it). No real clip closely tied to the subject: one generated for the narration
@@ -3148,12 +3408,13 @@ RELATION_WORDS = re.compile(r"\bvaut\b|\bégale?s?\b|divisée? par|multipliée? 
 def formulas_said(order, briefs, narrations, domain):
     """Physics and maths: a scene whose narration states a relation shows its formula; a video with
     none at all is sent back (the standing waves of 2026-11-05: no formula on screen)."""
+    from app.pieces import DRAWN
     if domain not in ("math", "physics_math"):
         return []
     errors, any_formula = [], False
     for scene_id in order:
         brief = briefs.get(scene_id)
-        has = brief is not None and any(e.type == ComponentType.TEX_FORMULA for e in brief.entities)
+        has = brief is not None and any(e.type == ComponentType.TEX_FORMULA or e.type.value in DRAWN for e in brief.entities)   # a piece writes its own
         any_formula = any_formula or has
         words = RELATION_WORDS.search(str(narrations.get(scene_id) or ""))
         if brief is not None and words and not has:
@@ -3361,7 +3622,7 @@ def zoom_problems(order, briefs, narrations, durations):
         if brief is None:
             continue
         zooms = [a for a in brief.actions if isinstance(a, dict) and a.get("action") in ("zoom_in", "zoom_out")]
-        own = any(e.type == ComponentType.TUNNEL for e in brief.entities) or any(
+        own = any(e.type in (ComponentType.TUNNEL, ComponentType.CHIP_ZOOM) for e in brief.entities) or any(
             isinstance(a, dict) and isinstance(a.get("state"), dict) and "zoom" in a["state"] for a in brief.actions)
         zoom_in = [a for a in zooms if a["action"] == "zoom_in"]
         text = str(narrations.get(scene_id) or "")
@@ -3791,7 +4052,7 @@ STORY MODE: this video first tells the history leading to the subject, then expl
 - In every scene of act 1 (the scenes that tell a step of this chronology), draw a TIMELINE with EXACTLY these
   events (same dates, same labels, same order) and set_state {{"step": n}} so that the steps told so far are in,
   and {{"focus": i}} on the step this scene tells. Next to it, ONE visual of what that step found (a formula,
-  a curve, a person icon, an object), never a second timeline.
+  a curve, an object, a real photo when one is ready), never a second timeline.
 - In act 2 (the explanation), no timeline: the usual pieces, as for any other video; the last scene may show
   the full TIMELINE again to tie the story to the explanation."""
 
@@ -3834,7 +4095,8 @@ PHOTO, 3D OR DRAWING, for a concrete thing:
 
 PHOTOS_NOTE = """- REAL PHOTOS ready, checked by a person: {photos}. In the scene that tells what one of them is or did, an
   OBJECT {{"icon": "user" (a person) or "cpu" (a device), "label": "<the name>", "illustration": {{"source": "commons", "query": "<the name as written here>"}}}}
-  while the voice says who or what it is, then "fade_out" on the words that begin the example, which then has the whole frame.
+  alone in a scene of its own while the voice says who or what it is (the example comes in the NEXT scene, never beside it). Only
+  when the script chose it, or when no "show" is given.
   Nothing else has a photo: never a portrait, nor a "user" icon in place of one, for another name."""
 NO_PHOTOS_NOTE = '- No photo of the people of this story is ready: no portrait, nor a "user" icon in place of one.'
 
@@ -3998,7 +4260,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
     shows = {s["scene_id"]: shown(s) for s in scenes_for_prompt if shown(s)}     # the script's pictures (drawn channels)
     eligible = layout_eligibility(narrations)
     if drawn:                      # a drawn channel (chalk): the mathematics on screen, never slides
-        qa_section = DRAWN_NOTE + qa_section
+        qa_section = drawn_note(channel_domain) + qa_section
     if banned:
         qa_section = (f"\n\nNOT WANTED on this channel (the user dislikes them, never use them): {', '.join(sorted(banned))}."
                       + qa_section)
@@ -4031,11 +4293,13 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         except ValueError as exc:  # bad JSON, schema errors, topology errors
             errors = str(exc)[:MAX_ERROR_CHARS]
             continue
+        briefs = alone_as_written(briefs, shows) if drawn else briefs
+        briefs = {i: steps_on_words(b, narrations.get(i, ""), asked_durations.get(i)) for i, b in briefs.items()} if drawn else briefs
         if frozen:                 # the redone scenes, then the kept ones: checked as one video
             briefs = {i: (frozen[i][0] if i in frozen else briefs[i]) for i in order}
             layouts = {i: (frozen[i][1] if i in frozen else layouts.get(i) or {}) for i in order}
         coherence = [e for brief in briefs.values()
-                     for e in coherence_problems(brief, narrations.get(brief.scene_id, ""), durations.get(brief.scene_id))]
+                     for e in coherence_problems(brief, narrations.get(brief.scene_id, ""), durations.get(brief.scene_id), channel_domain)]
         proposed = {i: (layouts.get(i) or {}).get("layout_template") for i in order}
         layout = layout_problems(order, proposed, fitting(eligible, briefs), needs_circuit(briefs)) + empty_panels(briefs, proposed)
         coherence += footage_problems(order, briefs, layouts, footage_expected) + still_scenes(order, briefs, layouts, durations)
@@ -4047,7 +4311,8 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
         coherence += banned_problems(order, briefs, hidden)
         coherence += card_problems(order, briefs) + meta_labels(order, briefs)
         coherence += (slide_decks(order, briefs) + piece_problems(order, briefs)
-                      + show_kept(order, briefs, shows)) if drawn else []
+                      + show_kept(order, briefs, shows) + label_load(order, briefs)
+                      + screen_words(order, briefs, narrations)) if drawn else []
         coherence += scattered_objects(order, briefs) + cards_beside_charts(order, briefs)
         coherence += gauges_off_dial(order, briefs) + reading_repeated(order, briefs)
         if measure:                     # laid out as the renderer will, with the templates it will get
@@ -4107,7 +4372,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                           "duration_sec": scene_field(s, "duration_sec", "duration_seconds"),
                           "narration_text": scene_field(s, "narration_text", "narration"),
                           "key_visual_moment": scene_field(s, "key_visual_moment", "visual_intent"),
-                          **({"show": s["show"]} if isinstance(s.get("show"), dict) else {})}
+                          **({"show": choice.component(s["show"])} if isinstance(s.get("show"), dict) else {})}
                          for s in script["scenes"]]
     announce(scenes_for_prompt, script.get("plan"))
     if script.get("question") and scenes_for_prompt:     # the hook's title, written as is (ask_the_question)
@@ -4136,7 +4401,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     try:
         briefs, layouts, attempts, coherence_left, layout_left = ask_for_storyboard(
             scenes_for_prompt, qa_section, None if renderer == "skip" else measure,
-            (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS,
+            (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS and not drawn_channel(channel_id),   # its hook is a piece
             (find_route(routes, channel_id) or {}).get("domain"),
             (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
             banned_visuals(settings, channel_id), kept_briefs, drawn_channel(channel_id))
@@ -4151,12 +4416,15 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     layout_report = {"allowed": {i: eligible[i] for i in order}, "proposed": proposed, "final": templates,
                      "forced": forced, "problems_left": layout_problems(order, templates, eligible, needs_circuit(briefs))}
     log_layouts(layout_report, layout_left)
-    footage_report = {"kept": True} if order and order[0] in kept else {} if renderer == "skip" else checked_footage(
+    footage_report = {"kept": True} if order and order[0] in kept else {} if renderer == "skip" or drawn_channel(channel_id) else checked_footage(
         order, layouts, {s["scene_id"]: s["narration_text"] or "" for s in scenes_for_prompt})
     for problem in coherence_left:
         print(f"--- {AGENT}: kept despite (narration coherence, after {MAX_ATTEMPTS} attempts): {problem}",
               file=sys.stderr, flush=True)
 
+    opening = opening_film(script["scenes"][0]) if drawn_channel(channel_id) and renderer != "skip" and order[0] not in kept else {}
+    if opening:
+        footage_report = opening.pop("report")
     transitions = choose_transitions(order, templates, briefs)
     # One storyboard scene per script scene, in script order.
     storyboard, sync_fixes = {"scenes": []}, []
@@ -4171,13 +4439,16 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                                            scene_field(scene, "duration_sec", "duration_seconds"), sync_fixes),
             "layout_template": templates[str(scene["scene_id"])],
             **panel_titles(layouts.get(str(scene["scene_id"])), templates[str(scene["scene_id"])]),
-            **scene_footage(str(scene["scene_id"]), order, layouts.get(str(scene["scene_id"]))),
+            **((opening if str(scene["scene_id"]) == order[0] else {}) if drawn_channel(channel_id) else scene_footage(str(scene["scene_id"]), order, layouts.get(str(scene["scene_id"])))),
             "aspect_ratio": "16:9",  # YouTube landscape; the only platform enabled at launch
             "transition_in": transitions[str(scene["scene_id"])],
             "transition_out": "cut",
             "narration_mark": narration_mark(scene_field(scene, "narration_text", "narration"),
                                              scene_field(scene, "duration_sec", "duration_seconds")),
         })
+    if drawn_channel(channel_id):      # the subtitle said the voice's sentence again (« Un cycle = un battement ; ... »)
+        for scene in storyboard["scenes"]:
+            (scene["visual_brief"].get("text_overlay") or {})["subtitle"] = None
     ask_the_question(storyboard, script.get("question"))
     if script.get("episode") and storyboard["scenes"]:     # the hook says the level (the programme, A1 to B2)
         storyboard["scenes"][0]["visual_brief"].setdefault("text_overlay", {})["subtitle"] = \

@@ -1,5 +1,7 @@
 """
-What each scene SHOWS, chosen when the script is written (drawn channels only, the chalk trial of 2026-12-07).
+What each scene SHOWS, chosen when the script is written (the chalk trial of 2026-12-07; DEMO_FIRST, 2026-12-22: on every
+channel but the language one, whatever its theme. Until then only the theme "chalk", which no channel had, turned it
+on, and electronics had no piece to choose from: its processor video was boxes repeating the voice).
 
 The Riemann trials drew the pictures last: agent002 made a chronology, agent003 wrote the words with a free idea of a
 picture (« deux silhouettes travaillent à deux tables »), and agent004 could only illustrate fixed words with what it
@@ -7,7 +9,7 @@ had: 9 scenes of zeros in trial 1, 6 timelines in trial 3, never a prime number 
 for every scene, one thing to show from a closed list (a worked-out piece with its values, a TIMELINE, or one
 formula), and the narration says what the viewer sees; agent004 then lays it out and invents nothing.
 
-  drawn_channel(channel_id)   the channel's theme draws (chalk)
+  drawn_channel(channel_id)   the channel shows before it says (settings.json "demo_first", or the theme chalk)
   show_menu(domain)           the list the script chooses from, with each piece's values
   show_problems(scenes, domain)   what is sent back to the script (a scene with nothing to show, an unknown piece,
                               values the piece refuses, the same picture over and over, too many timelines)
@@ -15,23 +17,50 @@ formula), and the narration says what the viewer sees; agent004 then lays it out
 """
 
 import json
+import os
+import re
+import unicodedata
 
-from app.pieces import economics, german, maths, numbers, physics, story
+from app.pieces import choice, economics, electronics, german, maths, numbers, physics, story, timing
 
 # the story's pieces (2026-12-15) carry the number theory; CONVERGENCE, MAGNITUDE_BARS and SUMMARY_FLOW serve every subject
 EVERY_SUBJECT = {k: story.PIECES[k] for k in ("CONVERGENCE", "MAGNITUDE_BARS", "SUMMARY_FLOW")}
 DOMAIN_PIECES = {"math": {**story.PIECES, **numbers.PIECES, **maths.PIECES},
                  "physics_math": {**physics.PIECES, **maths.PIECES, **EVERY_SUBJECT},
+                 "electronics": {**electronics.PIECES, "SUMMARY_FLOW": story.PIECES["SUMMARY_FLOW"]},
                  "economics": {**economics.PIECES, **EVERY_SUBJECT}, "language": german.PIECES}
+# the renderer's older worked-out drawings, chosen the same way (their values: agent004's STATES, checked by the schema)
+INSTRUMENTS = {
+    "electronics": {"LOGIC_CIRCUIT": "real logic gates wired together, 0 and 1 on the wires",
+                    "TIMING_DIAGRAM": "logic signals step by step: a clock, a flip-flop, a counter",
+                    "BODE_PLOT": "what a filter lets through, against the frequency",
+                    "SPECTRUM": "a signal rebuilt from its harmonics",
+                    "BREADBOARD": "a real assembly: the parts plugged in one by one with their wires, then switched on",
+                    "MICROCONTROLLER": "one unit doing its instructions one after the other",
+                    "FPGA_GRID": "a chip configured: its blocks filled, wired together, all at work at once"},
+    "physics_math": {"FREE_BODY": "a body and the forces on it, to scale", "KINEMATICS": "a body moving: its path, its speed",
+                     "COLLISION": "two bodies colliding", "OSCILLATOR": "a spring or a pendulum swinging",
+                     "ORBIT": "a body on its orbit", "WAVE": "a wave travelling in its medium", "TIDES": "the Moon and the ocean",
+                     "SPEED_RACE": "speeds compared on one track", "TUNNEL": "a particle through a wall it should not cross",
+                     "UNIT_CONVERTER": "a value going from one unit to another"},
+    "math": {"EQUATION_STEPS": "an equation solved line after line", "FRACTION_BAR": "fractions as parts of a bar",
+             "TREE": "choices or chances as branches", "SET_DIAGRAM": "two sets and what they share",
+             "POPULATION": "a share seen as people among a crowd"},
+    "economics": {"BAR_CHART": "amounts as bars to one scale", "PIE_CHART": "the shares of a whole",
+                  "POPULATION": "a share seen as people among a crowd", "GAME_MATRIX": "two players and what each one gains",
+                  "TABLE": "a small account, line by line, its total worked out"},
+}
 # what a piece is for, as the script writer chooses it (its doc says the values)
 WHAT = {
+    **electronics.WHAT,
     "PRIME_SIEVE": "which numbers are prime: the sieve of Eratosthenes crossing out the multiples, the primes left and counted",
     "PRIME_STAIRS": "how many primes up to x: the staircase π(x) against x / ln x and li(x)",
     "PRIME_BLOCKS": "the primes thin out: how many in each block of numbers, falling like 1 / ln x",
     "ZETA_LINE": "where the zeros of ζ lie: |ζ(1/2 + it)| touching zero, each zero landing on the critical line",
     "CONVERGENCE": "values going step by step towards one: the series 1 + 1/4 + 1/9 + ... reaching π²/6, a sum, a saving",
     "MAGNITUDE_BARS": "values thousands of times apart on a scale of powers of ten, or a count set against infinity",
-    "SUMMARY_FLOW": "the closing picture: two to four small drawings joined by arrows, what led to what",
+    "SUMMARY_FLOW": "the closing picture: two to four small drawings joined by arrows, what led to what, nothing beside the video's idea (symbols of the steps; "
+                    "values that are TRUE for the example: 0101 then 5, never « 0 1 » then 5: a viewer reads it as a sum that is wrong)",
     "COMPLEX_PLANE": ("a complex number as a point and an arrow; a product as a rotation, multiplying again and again "
                       "(the powers: 1, i, −1, −i), a sum, a conjugate, the n-th roots"),
     "POLYGON": "a polygon's sides, angles, area and perimeter (Pythagoras on a right triangle)",
@@ -41,15 +70,34 @@ WHAT = {
 }
 TIMELINE = "TIMELINE"
 FORMULA = "TEX_FORMULA"
-OTHER = {TIMELINE: 'dates on a line, to scale: {"events": [{"date": "1859", "label": "Riemann"}, ...]} (2 to 5 events)',
+BUILT = "BUILT"
+# the parts a BUILT scene is made of, named to the script writer (the first trial, 2026-12-22, invented PROCESSOR and STOPWATCH)
+GRAPHS = "AXES_GRAPH CURVE_PLOT BAR_CHART".split()       # no GAUGE: an icon beside a number, its needle never moves
+PARTS = {
+    "electronics": "BATTERY SWITCH LAMP LED RESISTOR POTENTIOMETER THERMISTOR LDR CAPACITOR INDUCTOR DIODE BJT MOSFET OPAMP NE555 MOTOR "
+                   "BUZZER HEATER FUSE AMMETER VOLTMETER_PROBES POWER_SUPPLY FUNCTION_GENERATOR OSCILLOSCOPE SUPPLY_RAIL CHASSIS_MASS "
+                   "SPEAKER PHOTODIODE ZENER_DIODE CRYSTAL D_FLIPFLOP OHMMETER".split() + GRAPHS,
+    "physics_math": "BODY VECTOR_ARROW SEESAW POPULATION".split() + GRAPHS,
+    "math": "BODY VECTOR_ARROW".split() + GRAPHS,
+    "economics": "SEESAW POPULATION LANES".split() + GRAPHS,
+}
+OTHER = {BUILT: ('what no piece above shows, built from the renderer\'s parts and MOVING: {"parts": ["<name>", "<name>"] (2 to 8, '
+                 'ONLY among: @PARTS@; nothing else exists), "change": "<what is done to it and '
+                 'what the viewer sees change, with its value when the idea is that value>"}'),
+         TIMELINE: 'dates on a line, to scale: {"events": [{"date": "1859", "label": "Riemann"}, ...]} (2 to 5 events)',
          FORMULA: 'one relation written large: {"latex": "\\\\zeta(s) = 0"}: only when the scene is about the relation itself'}
 # The same picture: a piece with the same kind of drawing (its "operation", "mode"...), whatever its numbers: trial 4
 # showed the zeros of zeta (now ZETA_LINE) with 10, 8 and 8 zeros, three times the same image; COMPLEX_PLANE "multiply" then "powers" then
 # "roots" are three pictures.
 PIECE_SCENES_MAX = 2        # the same picture in more scenes: the video says one thing (the zeros in 9 of 12, trial 1)
 TIMELINE_SCENES_MAX = 2     # dates are said; a timeline as the picture of more scenes is a history lesson (6 of 12, trial 3)
+BUILT_SCENES_MAX = 3        # a video of other things than the pieces: at most 3 scenes built by hand
+DEFINITIONS_MAX = 1         # « un bit, c’est ... »: 4 in one scene of the processor video (2026-12-07), nothing to look at
+TIC_MAX = 2                 # the second trial (2026-12-22): "regardez" in 8 scenes of 9, 7 ending on a question
+SCENE_WORDS_MAX = 60        # 95 words on one still graph in the processor video (2026-12-07); an external audit, 2026-12-22
 FORMULA_SCENES_MAX = 1      # a formula alone is a line of writing on black (3 of 10 in trial 4: empty scenes)
-MODE_KEYS = ("operation", "mode", "field", "surface", "series", "table", "regular")
+DREW_CURVE = {"RC_CHARGE", "AMPLIFIER", "BODE_PLOT", "SPECTRUM", BUILT}      # what a closing "curve" or "bars" recalls
+MODE_KEYS = ("operation", "gate", "mode", "field", "surface", "series", "table", "regular")
 
 
 def picture(name, state):
@@ -59,9 +107,48 @@ def picture(name, state):
 
 
 def drawn_channel(channel_id):
-    """True for a channel whose theme draws (chalk)."""
+    """True for a channel that shows before it says: every channel whose domain has pieces, but a language one (its five acts
+    are its contract), unless settings.json says "demo_first": false; and any channel of the theme chalk."""
+    from app.agent import SCHEMAS_DIR, find_route, load_json
     from app.agent.agent010_html_renderer import channel_style
-    return channel_style(channel_id).get("name") == "chalk"
+    if channel_style(channel_id).get("name") == "chalk":
+        return True
+    domain = (find_route(load_json(os.path.join(SCHEMAS_DIR, "routes.json")) or [], channel_id) or {}).get("domain")
+    return (domain != "language" and domain in DOMAIN_PIECES
+            and (load_json(os.path.join(SCHEMAS_DIR, "settings.json")) or {}).get("demo_first", True) is not False)
+
+
+def instrument_problem(name, state):
+    """Why an INSTRUMENTS drawing's values are refused by the storyboard's schema, or None."""
+    from pydantic import ValidationError
+    from app.models.visual_brief_schema import SceneVisualBrief
+    try:
+        SceneVisualBrief.model_validate({"scene_id": "1", "connections": [], "text_overlay": {"title": "t"},
+                                         "entities": [{"id": "x", "type": name, "position": "CENTER", "initial_state": state}],
+                                         "actions": [{"at": 0.5, "action": "spawn", "target": "x"}]})
+    except ValidationError as exc:
+        return exc.errors()[0]["msg"][:300]
+    return None
+
+
+def built_problem(state, domain=None):
+    known = PARTS.get(domain, GRAPHS)
+    parts, words = state.get("parts"), str(state.get("change") or "").split()
+    if not isinstance(parts, list) or not 2 <= len(parts) <= 8 or not all(isinstance(p, str) for p in parts):
+        return 'BUILT has "parts": 2 to 8 names of the renderer\'s types'
+    unknown = sorted({p for p in parts if p not in known and p not in WORD_BOXES})
+    if unknown:
+        return f"BUILT: no part is named {', '.join(unknown)} ; only {', '.join(known)}; or choose a piece of the list"
+    if set(parts) & WORD_BOXES:
+        return f"BUILT: {', '.join(sorted(set(parts) & WORD_BOXES))} only shows words or icons: real parts, a graph, something that moves"
+    if len(words) < 6:
+        return 'BUILT "change": say what is done and what the viewer sees change (6 words or more)'
+    return None
+
+
+# what only writes words on the screen
+WORD_BOXES = {"GAUGE", "CARD_SCENE", "CHAIN", "OBJECT", "ARROW_ANNOTATION", "TEX_FORMULA", "TIMELINE", "TABLE"}
+DEFINITION = re.compile(r"\bc[’']est\b|\bce sont\b|\bs[’']appelle|\bon appelle\b", re.IGNORECASE)
 
 
 def values_of(doc):
@@ -70,37 +157,92 @@ def values_of(doc):
     return doc[at:] if at >= 0 else doc
 
 
-def show_menu(domain):
+def steps_of(doc):
+    """The doc's steps, what the drawing really does and in what order: without them the script described drawings that do not
+    exist (« commandes à 0 V, 5 V, 0 V, 5 V » over the chip's zoom, 2026-12-22)."""
+    at = doc.find("initial_state")
+    steps = (doc[:at] if at >= 0 else doc).replace('{"step": n}', "").strip(" :;,")
+    return f"; it draws, in this order: {steps}" if steps else ""
+
+
+def show_menu(domain, about=""):
+    """Every tool of the subject, by what the viewer needs (choice.py)."""
     pieces = DOMAIN_PIECES.get(domain) or {}
-    lines = [f"  {name}: {WHAT.get(name, '')}{'; ' if name in WHAT else ''}{values_of(piece.doc)}"
-             for name, piece in pieces.items()]
-    lines += [f"  {name}: {text}" for name, text in OTHER.items()]
-    return "\n".join(lines)
+    lines = {name: f"  {name}: {WHAT.get(name, '')}{'; ' if name in WHAT else ''}{values_of(piece.doc)}{steps_of(piece.doc)}"
+             for name, piece in pieces.items()}
+    if domain in INSTRUMENTS:
+        from app.agent.agent004_visualbriefgenerator import STATES
+        from app.models.visual_brief_schema import ComponentType
+        lines.update({name: f"  {name}: {what}; {values_of(STATES[ComponentType(name)])}" for name, what in INSTRUMENTS[domain].items()})
+    lines.update({name: f"  {name}: {text}" for name, text in OTHER.items()})
+    parts = ", ".join(PARTS.get(domain, GRAPHS))
+    return choice.menu(domain, lines, about).replace("@PARTS@", parts)
 
 
 SHOW_RULES = """
-DRAWN STYLE: this channel draws the mathematics itself, worked out by the program, on a black board. You choose
-what each scene SHOWS, now, with its values; the narration then says what the viewer sees.
+DEMONSTRATION FIRST (these rules come before every rule above): the viewer must SEE one real example happen, never read what the voice says. You choose what each
+scene SHOWS, now, with its values; the narration is then written on that picture.
 - Every scene gets "show": {{"piece": <one name of the list below>, "state": <its values, as the list says>,
-  "sees": "<in French, 8 to 20 words: what the viewer sees appear, in order>"}}.
-- Pick the piece from what the scene is about: the primes themselves, how many there are, how they thin out, the
-  zeros, the series... A date or a person is SAID; the picture is what they found (Riemann: the zeros and the count
-  of primes; Hadamard and La Vallée-Poussin: the count of primes following x / ln x; Hardy: zeros on the line...).
-- The narration describes the drawing as it appears ("regardez : on barre les multiples de 2, puis de 3...",
-  "la marche monte d'un cran à chaque nombre premier"), with the values of "state"; a number the piece works out
-  (a count, a sum) is said only if you are certain of it: the screen shows it anyway.
+  "idea": "<in French: the ONE thing to understand here>", "sees": "<in French, 8 to 20 words: what is there at first, then what
+  changes, in order>", "result": "<in French: what the viewer can observe at the end, that proves the idea>"}}.
+- THE MUTED TEST: with the voice off, the picture alone still shows part of the idea. If it would not, the scene only
+  illustrates the words: choose a change, a comparison (before / after, two values) or a measure that shows it.
+{choose}- Pick the piece on ONE real case with its values, never a scheme of boxes with words in them:
+{examples}
+  A date or a person is SAID; the picture is what they found.
+- The narration follows the drawing as it appears ("on barre les multiples de 2", "la lampe s'allume"), with the values of "state": first what happens,
+  then the word for it ("... : ça s'appelle un registre"). At most {definitions_max} definitions ("X, c'est ...") in a scene; a word
+  the demonstration does not need is not said at all.
+- These rules REPLACE the ones above that ask for a definition of every technical word and refuse short sentences: here a word
+  is explained by the picture (it is pointed at, then named), an unneeded one is left out, and short sentences are right.
+- A number the piece works out (a count, a sum, a current) is said only if you are certain of it: the screen shows it anyway.
+- Scene 1 opens on the problem or the surprising result ALREADY happening (an LED burns out, a slower processor wins), and
+  asks the question in one line: no introduction (a story: its person and its year are said while the screen shows what he was looking for). The last scene shows that question answered.
+- One short sentence for each thing that appears; never a sentence that only repeats what is seen. {words_max} words at most in
+  a scene: more is another scene, with another picture. What moves on screen explains something, it never decorates.
+- No tic: "regardez" in {tic_max} scenes at most, a question as the last sentence in {tic_max} scenes at most; the other scenes end on
+  what has just been observed.
+- Never read a list of bits or digits aloud ("zéro zéro un un..."): the screen shows it, the voice says what to look at.
+- Say only what the piece really does, in its own order (its list line says it): never another step than the one on screen.
+- Keep one example from scene to scene when you can (the same word, the same circuit): the viewer follows it. But a scene never plays
+  again what another one showed (same piece, same values): its own idea would not be on screen. No picture for an idea: leave it out.
 - Variety is the rule: the same picture in {piece_max} scenes at most (a piece with the same kind of drawing, even with
   other numbers, is the same image; another "operation" of the piece is another picture), never twice in a row;
-  {timeline_max} TIMELINE scenes at most; {formula_max} scene of a formula alone at most (a line of writing on black).
+  {timeline_max} TIMELINE scenes at most; {formula_max} scene of a formula alone at most (a line of writing).
   Scene 1, the hook, shows a piece (the most striking picture of the subject), never a TIMELINE nor a formula.
-The list (piece: what it shows; its values):
+- THE FILM: when the video starts from a real thing people have seen or could open (a computer, a phone, a dam, a car), scene 1 also gets
+  "film": {{"shots": ["<in English: what the camera sees, one real object, calm>", ...], "over": "<the first one to three sentences of its
+  narration, copied: said while the film plays>"}}: 1 to 3 shots, in the order they are said, one short sentence said over each (about 9 words a shot, 28 words in all).
+  The film shows the real object, then the drawing takes over with what no camera can show. Real, physically right, no text in it. A subject
+  with nothing real to film (a number, a formula, a rule) has no film. Never in another scene. Nothing is lifted or taken off to reveal another thing.
+- ONE DEMONSTRATION, ONCE: what one scene has shown (a lamp off then on) is known; the next scenes add something new, they never show nor say it again.
+The list, by what the viewer needs (piece: what it shows; its values):
 {menu}
 """
+# what "one real case" means, by subject (the user, 2026-12-22, on the processor video: three boxes « Code source lisible,
+# Traduction, Code machine » while the voice said the same words)
+EXAMPLES = {
+    "math": ("  prime numbers: the grid with its multiples crossed out, never a sentence about them; a series: its bars reaching the\n"
+             "  value; a proof: the drawing it is read on."),
+    "electronics": ("  « le code est traduit en binaire »: the line c = 2 + 3; its real bits, the registers changing (CODE_RUN); a text:\n"
+                    "  the letters of « Salut », their bits, the voltages (TEXT_BITS); a resistor protects an LED: the same LED with 47, 220\n"
+                    "  and 1000 ohms, one burns out (LED_RESISTOR); a circuit: it is wired, switched on, and its values change (BUILT)."),
+    "physics_math": ("  a law: one experiment that moves, with its values read on it; never the name of a quantity in a box."),
+    "economics": ("  a mechanism: one household or one firm with amounts that change on screen; never « inflation → prix → salaires » in boxes."),
+}
 
 
-def show_rules(domain):
-    return SHOW_RULES.format(piece_max=PIECE_SCENES_MAX, timeline_max=TIMELINE_SCENES_MAX,
-                             formula_max=FORMULA_SCENES_MAX, menu=show_menu(domain))
+def show_names(domain):
+    """What the channel's pieces show, without their values (the outline chooses its beats from it)."""
+    names = {**{k: WHAT.get(k) for k in DOMAIN_PIECES.get(domain) or {}}, **INSTRUMENTS.get(domain, {})}
+    return "\n".join(f"- {what or k.lower().replace('_', ' ')}" for k, what in names.items()) + ("\n- the real thing itself, in 3D or in a photo, when seeing it helps" if domain in choice.TURNING else "")\
+        + "\n- any circuit, graph or moving thing built for it\n"
+
+
+def show_rules(domain, about=""):
+    return SHOW_RULES.format(choose=choice.rules(), piece_max=PIECE_SCENES_MAX, timeline_max=TIMELINE_SCENES_MAX,
+                             formula_max=FORMULA_SCENES_MAX, definitions_max=DEFINITIONS_MAX, words_max=SCENE_WORDS_MAX, tic_max=TIC_MAX,
+                             examples=EXAMPLES.get(domain, EXAMPLES["math"]), menu=show_menu(domain, about))
 
 
 def timeline_problem(state):
@@ -121,10 +263,188 @@ def formula_problem(state):
     return None
 
 
-def show_problems(scenes, domain):
-    """What the script is asked to fix about its pictures (empty when they are right)."""
+FILM_WORDS = (6, 32)       # said over the opening film: 10 seconds of picture at most
+
+
+def film_fitted(scene):
+    """The scene, its film said over whole sentences only, as many as fit: a passage 5 words too long lost its film without a word
+    (part 1 of the series, 2026-12-22: « on retire le ventilateur » over a still chip)."""
+    film, text = scene.get("film"), str(scene.get("narration_text") or "").strip()
+    if not isinstance(film, dict):
+        return scene
+    sentences = [s for s in re.split(r"(?<=[.!?…])\s+", text) if s]
+    # as many sentences as the script wanted, whatever the copy-edit made of their words (a hand on a keyboard came over « le
+    # microprocesseur », one sentence short, 2026-12-22)
+    wanted = len([s for s in re.split(r"(?<=[.!?…])\s+", str(film.get("over") or "").strip()) if s]) or 3
+    kept, count = [], 0
+    for sentence in sentences[:-1][:wanted]:   # the last one is for the drawing
+        size = len(sentence.split())
+        if kept and count + size > FILM_WORDS[1]:
+            break
+        kept.append(sentence)
+        count += size
+    if not kept:
+        return scene
+    shots = film.get("shots")
+    fitted = {**film, "over": " ".join(kept)}
+    if isinstance(shots, list) and len(shots) > len(kept):       # a shot whose sentence is not said over the film is not filmed
+        fitted["shots"] = shots[:len(kept)]
+    return {**scene, "film": fitted}
+
+
+def film_problem(scene, is_first):
+    film = scene.get("film")
+    if not is_first:
+        return "a film is for the first scene only: drop it here"
+    shots = film.get("shots") if isinstance(film, dict) else None
+    if not isinstance(shots, list) or not 1 <= len(shots) <= 3 or not all(isinstance(s, str) and 3 <= len(s.split()) <= 40 for s in shots):
+        return '"film" has "shots": 1 to 3 short descriptions in English, and "over"'
+    if any(re.search(r"[éèêàùçœ]|\b(?:un|une|des|sur|avec|dans|le|la|les|du)\b", s, re.I) for s in shots):
+        return 'the film\'s shots are written in English, precisely: which object, seen from where ("a desktop tower with its side panel off, its CPU fan spinning")'
+    if any(UNCOVERED.search(s) for s in shots):
+        return ("a film cannot be trusted to take one thing off another (the fan came off beside the processor, which was in plain sight): film the "
+                "object already in view, and say only that")
+    words = len(str(film.get("over") or "").split())
+    if not FILM_WORDS[0] <= words <= FILM_WORDS[1] or words >= len(str(scene.get("narration_text") or "").split()):
+        return f'the film\'s "over" is {words} words: the first sentences of the narration, {FILM_WORDS[0]} to {FILM_WORDS[1]} words, the drawing coming after them'
+    return None
+
+
+# the pieces whose drawing writes the supply itself: 0 V and 5 V. The voice said « 3,3 V » over a drawn « 5 V » (2026-12-22)
+FIVE_VOLTS = {"TRANSISTOR_SWITCH", "TEXT_BITS", "GATE_SWITCHES", "CHIP_ZOOM"}
+# SAME_DEMO (the user, 2026-12-23, part 1 v5: « on a répété interrupteur tellement de fois avec le même schéma pendant 2 minutes »): the lamp
+# went off then on in 4 scenes of 5, by two pieces in turn, so no count of a piece saw it. What is counted is what is DEMONSTRATED.
+WENT_OFF = re.compile(r"éteint|ne s[’']allume pas|(?:courant|passage)[^.;:]{0,25}(?:bloqué|coupé|ne (?:circule|passe) pas)", re.I)
+WENT_ON = re.compile(r"(?<!ne )s[’'](?:allume|éclaire)(?! pas)|brille|(?<!ne )(?:courant|il) (?:passe|circule)(?! pas)", re.I)
+# the film must show the hidden thing really hidden: a hand took a fan off somewhere else than over the processor (same video)
+UNCOVERED = re.compile(r"\b(?:lift(?:s|ing|ed)?|remov(?:es|ing|ed)|tak(?:es|ing|en) (?:off|out)|under the|beneath|unscrew\w*)\b", re.I)
+LAST_WORDS = 48             # the end said the same thing four times, 26 s (2026-12-22)
+WORD = re.compile(r"[^\W\d_]{5,}")
+CALCULATED = re.compile(r"\d\s*(?:mA|µA|k?Ω|ohms?|milliampères?|ampères?)\b|\d\s*k?Ω")
+OTHER_LEVEL = re.compile(r"\b(?:3(?:[.,]3)?|1[.,]8|2[.,]5|12)\s*(?:V\b|volts?\b)")
+
+
+def _plain(text):
+    return "".join(c for c in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(c))
+
+
+def unsaid_words(scenes, part):
+    """[(scene, text)]: what a drawing writes and no scene so far says (« mémoire », « processeur » beside a voice that said « le
+    carré », part 1, 2026-12-22). A text counts when none of its words of 5 letters or more was said, here or in the earlier parts."""
+    known = " ".join(f"{k.get('idea', '')} {' '.join(k.get('new_words') or [])}" for k in (part.get("known") if isinstance(part, dict) else None) or [])
+    spoken, found = _plain(known), []
+    for scene in scenes:
+        spoken += " " + _plain(str(scene.get("narration_text") or ""))
+        name, state = shown(scene) or ("", {})
+        piece = {**electronics.PIECES, "SUMMARY_FLOW": story.PIECES["SUMMARY_FLOW"]}.get(name)
+        if piece is None or piece.problem(state):
+            continue
+        texts = {str(item.get("s") or "") for layer in piece.draw(state, *piece.size)["layers"] for item in layer["items"] if item["k"] == "text"}
+        for text in sorted(texts):
+            words = WORD.findall(text)
+            if words and not any(_plain(w)[:6] in spoken for w in words):
+                found.append((scene.get("scene_id"), text))
+    return found
+
+
+A_DATE = re.compile(r"\b(?:en|depuis|dès|vers|avant|après|années?|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) "
+                    r"(?:1[89]\d\d|20[0-4]\d)\b(?! (?:points|euros|ohms?|volts?|mètres|fois))", re.I)       # « 2000 euros » is no date
+
+
+def series_problems(scenes, part):
+    """A part of a series (app/series.py), for a complete beginner: how it opens, its one question, the next part announced."""
+    problems = []
+    texts = [str(s.get("narration_text") or "").strip() for s in scenes]
+    if scenes and (shown(scenes[0]) or ("",))[0] in ("TIMING_DIAGRAM", "TEXT_BITS", "CODE_RUN"):
+        problems.append(f"scene {scenes[0].get('scene_id')}: a beginner's video does not open on a curve or a code: a thing of daily life, or the example's simplest picture")
+    for scene in scenes:
+        name, state = shown(scene) or ("", {})
+        text = str(scene.get("narration_text") or "")
+        if name == BUILT and {"MOSFET", "BJT"} & set(state.get("parts") or []):
+            problems.append(f"scene {scene.get('scene_id')}: a transistor's whole wiring loses a beginner: TRANSISTOR_SWITCH shows what it does")
+        if len(CALCULATED.findall(text)) > 2:
+            problems.append(f"scene {scene.get('scene_id')}: ohms and milliamps the idea does not need: say what is seen (the lamp lights), no calculation")
+    for scene in scenes:
+        name, state = shown(scene) or ("", {})
+        text = str(scene.get("narration_text") or "")
+        if name == "BIT_VALUES" and not electronics.PIECES[name].problem(state):
+            why = timing.bit_problem(state, text)
+            if why:
+                problems.append(f"scene {scene.get('scene_id')}: {why}")
+        if re.search(r"doubl[^.!?]{0,60}\b(?:8|huit)\W+(?:4|quatre)\b", text, re.I):
+            problems.append(f"scene {scene.get('scene_id')}: « en doublant : 8, 4, 2, 1 » goes down: say « 1, 2, 4, 8 », or that it doubles from right to left")
+        if name == "SUMMARY_FLOW" and scene is not scenes[-1]:
+            problems.append(f"scene {scene.get('scene_id')}: SUMMARY_FLOW is the closing picture, in the last scene only: join the two, or show what happens here")
+        if re.search(r"n[’']importe quel nombre", f"{text} {state.get('sentence') or ''}", re.I) and not re.search(r"assez d", text, re.I):
+            problems.append(f"scene {scene.get('scene_id')}: « n'importe quel nombre »: only « avec assez de cases »: say it (and leave it out of the picture's sentence), or say « un nombre »")
+    for sid in sorted({str(sid) for sid, _ in unsaid_words(scenes, part)}):
+        lost = ", ".join(f"« {text} »" for at, text in unsaid_words(scenes, part) if str(at) == sid)
+        problems.append(f"scene {sid}: its drawing writes {lost}, that the voice never says: the viewer is lost; say it, or choose another piece")
+    opening = str(scenes[0].get("narration_text") or "") if scenes else ""
+    if "?" in opening and scenes[0].get("film") and len(opening[:opening.find("?")].split()) > 0.6 * len(opening.split()):
+        problems.append(f"scene {scenes[0].get('scene_id')}: its question comes after the answer: ask it right after the film, then the first look at the drawing")
+    if len(scenes) > 1 and len(texts[-1].split()) > LAST_WORDS:
+        problems.append(f"scene {scenes[-1].get('scene_id')}: {len(texts[-1].split())} words to conclude ({LAST_WORDS} at most): the idea in one or two sentences, then the next video")
+    for scene in scenes:
+        name, state = shown(scene) or ("", {})
+        if name == BUILT and "SWITCH" in (state.get("parts") or []) and set(state["parts"]) <= {"BATTERY", "POWER_SUPPLY", "SWITCH", "LAMP"}:
+            problems.append(f"scene {scene.get('scene_id')}: a switch and a lamp: TRANSISTOR_SWITCH draws it large, once in the video")
+    demos = [str(s.get("scene_id")) for s, t in zip(scenes, texts) if (shown(s) or ("",))[0] == "TRANSISTOR_SWITCH"
+             or ((shown(s) or ("",))[0] != "GATE_SWITCHES" and WENT_OFF.search(t) and WENT_ON.search(t))]
+    if len(demos) > 1:
+        problems.append(f"scenes {', '.join(demos)} show or tell the same thing, off then on: once in the video, in one scene; the others show "
+                        f"something NEW (how many, how small, what they make together) without saying again that the current passes or the lamp lights")
+    named = sum(len(re.findall(r"interrupteur", t, re.I)) for t in texts)
+    if named > 4:
+        problems.append(f"« interrupteur » is said {named} times (4 at most): after the scene that explains it, use the new word or say what is new")
+    dated = [str(s.get("scene_id")) for s, t in zip(scenes, texts) if A_DATE.search(t)]
+    if dated and not A_DATE.search(f"{(part or {}).get('idea')} {(part or {}).get('example')} {(part or {}).get('question')}"):
+        problems.append(f"scenes {', '.join(dated)}: a date is history, another subject: leave it out")
+    still = [str(s.get("scene_id")) for s, t in zip(scenes, texts)
+             if re.search(r"rien n[’'](?:y )?bouge|(?:aucune|sans) (?:pièce|partie)[^.]{0,20}(?:bouge|mobile|déplace|mouvement)", t, re.I)]
+    if still and {(shown(s) or ("",))[0] for s in scenes} & {"TRANSISTOR_SWITCH", "CHIP_ZOOM", "GATE_SWITCHES"}:
+        problems.append(f"scenes {', '.join(still)}: the voice says that nothing moves while the drawing's switches open and close: leave that sentence out")
+    beside = [str(s.get("scene_id")) for s, t in zip(scenes, texts) if re.search(r"\bni\b", t, re.I)]
+    if beside:
+        problems.append(f"scenes {', '.join(beside)}: « ni ... ni »: say what the thing is and does; what it is not is a second subject for a beginner")
+    asks = [str(s.get("scene_id")) for s, t in zip(scenes[1:], texts[1:]) if t.endswith("?")]
+    if len(asks) > 1:
+        problems.append(f"scenes {', '.join(asks)} each end on a question: one question a video, scene 1's; end on what was just seen")
+    if isinstance(part, dict) and part.get("next_question") and texts and not re.search(r"prochaine|la suite|(?:partie|vidéo) suivante", texts[-1], re.I):
+        problems.append(f"scene {scenes[-1].get('scene_id')}: its last sentence announces the next video: « {part['next_question']} »")
+    return problems
+
+
+# Bits read out (« zéro un zéro un », part 2 written by Gemini, 2026-12-23): three digits or more in a row, unseen by every check.
+BITS_SPELLED = re.compile(r"\b(?:z[ée]ro|un)(?:[\s,-]+(?:z[ée]ro|un)\b){2,}", re.I)
+
+
+def undrawable(scenes, domain):
+    """The scenes whose picture cannot be drawn at all, with the reason: such a script always failed at the storyboard, after three more
+    calls (part 2, 2026-12-23: a LOGIC_CIRCUIT without a gate, let through once the script's attempts were spent)."""
+    found = []
+    for scene in scenes:
+        name, state = shown(scene) or ("", {})
+        if name in (DOMAIN_PIECES.get(domain) or {}):
+            why = DOMAIN_PIECES[domain][name].problem(state)
+        elif name == "PHOTO":
+            why = choice.photo_problem(state)
+        elif name in INSTRUMENTS.get(domain, {}) or name in choice.real_lines(domain):
+            why = instrument_problem(name, state)
+        else:
+            why = {BUILT: lambda s: built_problem(s, domain), TIMELINE: timeline_problem, FORMULA: formula_problem}.get(name, lambda s: f"{name or 'no picture'}: not in the list")(state)
+        if why:
+            found.append(f"scene {scene.get('scene_id')}: {name} cannot be drawn this way ({why}): correct its values, or take another piece of the list")
+    return found
+
+
+def show_problems(scenes, domain, in_series=False):
+    """in_series: one idea a video (app/series.py), the same piece may come twice in a row, its values changing.
+    What the script is asked to fix about its pictures (empty when they are right)."""
     pieces = DOMAIN_PIECES.get(domain) or {}
-    problems, used, previous = [], {}, None
+    problems, used, previous, played = [], {}, None, {}
+    first, last = (str(scenes[0].get("scene_id")), str(scenes[-1].get("scene_id"))) if scenes else (None, None)
+    drew_curve = any((shown(s) or ("",))[0] in DREW_CURVE for s in scenes)
     for scene in scenes:
         sid = str(scene.get("scene_id"))
         show = scene.get("show")
@@ -136,29 +456,79 @@ def show_problems(scenes, domain):
         state = state if isinstance(state, dict) else {}
         if name in pieces:
             why = pieces[name].problem(state)
+        elif name in INSTRUMENTS.get(domain, {}):
+            why = instrument_problem(name, state)
+        elif name == "PHOTO":
+            why = choice.photo_problem(state)
+        elif name in choice.real_lines(domain):
+            why = instrument_problem(name, state)
+        elif name == BUILT:
+            why = built_problem(state, domain)
         elif name == TIMELINE:
             why = timeline_problem(state)
         elif name == FORMULA:
             why = formula_problem(state)
         else:
-            problems.append(f"scene {sid}: {name} is not in the list: choose one of {', '.join(list(pieces) + list(OTHER))}")
+            problems.append(f"scene {sid}: {name} is not in the list: choose one of "
+                            f"{', '.join(list(pieces) + list(INSTRUMENTS.get(domain, {})) + list(OTHER))}")
             previous = None
             continue
         if why:
             problems.append(f"scene {sid}: {why}" if str(why).startswith(name) else f"scene {sid}: {name}: {why}")
         if not str(show.get("sees") or "").strip():
             problems.append(f"scene {sid}: say in \"sees\" what the viewer sees appear")
+        if not str(show.get("result") or "").strip() or not str(show.get("idea") or "").strip():
+            problems.append(f"scene {sid}: say in \"idea\" the one thing to understand, and in \"result\" what the viewer observes at "
+                            f"the end that proves it")
+        said = len(DEFINITION.findall(str(scene.get("narration_text") or "")))
+        if said > DEFINITIONS_MAX + 1:         # one is asked; a second one is left alone, "c'est" is also plain French
+            problems.append(f"scene {sid}: {said} definitions (« c'est », « s'appelle »): show the example, keep the one word it needs")
+        length = len(str(scene.get("narration_text") or "").split())
+        if length > SCENE_WORDS_MAX * 1.25:
+            problems.append(f"scene {sid}: {length} words on one picture ({SCENE_WORDS_MAX} at most): cut what repeats the picture, or "
+                            f"make two scenes with two pictures")
         if sid == str(scenes[0].get("scene_id")) and name in (TIMELINE, FORMULA):
             problems.append(f"scene {sid}, the hook: a {name} opens on nothing to see: show the most striking piece of "
                             f"the subject, the one that makes its question visible")
-        used.setdefault(name if name in (TIMELINE, FORMULA) else picture(name, state), []).append(sid)
+        used.setdefault(name if name in (TIMELINE, FORMULA, BUILT) else picture(name, state), []).append(sid)
         mark = (name, json.dumps(state, sort_keys=True))
         if mark == previous:
             problems.append(f"scene {sid}: the same {name} with the same values as the scene before: a step further "
                             f"(other values) or another piece")
+        elif mark in played and name in pieces and not (played[mark] == first and sid == last):
+            problems.append(f"scene {sid}: {name} plays again exactly what scene {played[mark]} showed: this scene's own idea is not on "
+                            f"screen; show IT (another piece, other values), or leave the scene out")
+        played.setdefault(mark, sid)
         previous = mark
+        for part in (state.get("parts") or []) if name == "SUMMARY_FLOW" and domain == "electronics" else []:
+            if isinstance(part, dict) and part.get("picture") in ("curve", "bars") and not drew_curve:
+                problems.append(f"scene {sid}: SUMMARY_FLOW draws a \"{part['picture']}\" the video never showed: \"switch\", \"clock\", "
+                                f"\"lamp\", \"chip\" or a \"symbol\" with the value")
+    for scene in scenes:
+        spelled = BITS_SPELLED.search(str(scene.get("narration_text") or ""))
+        if spelled:
+            problems.append(f"scene {scene.get('scene_id')}: « {spelled[0]} » is read aloud digit by digit: the screen shows the bits; say which "
+                            f"cases are on, or the number they make")
+    problems += choice.problems(scenes, domain)
+    if in_series:
+        problems += series_problems(scenes, in_series)
+    drawn = sorted({(shown(s) or ("",))[0] for s in scenes} & FIVE_VOLTS) if domain == "electronics" else []
+    for scene in scenes if drawn else []:
+        level = OTHER_LEVEL.search(str(scene.get("narration_text") or ""))
+        if level:
+            problems.append(f"scene {scene.get('scene_id')}: the voice says « {level[0]} », {drawn[0]} writes « 5 V » on screen: the same levels in the whole "
+                            f"video, 0 V and 5 V, in the voice and in every state")
+    for scene in scenes:
+        why = film_problem(film_fitted(scene), str(scene.get("scene_id")) == first) if scene.get("film") else None
+        if why:
+            problems.append(f"scene {scene.get('scene_id')}: {why}")
+    texts = [str(s.get("narration_text") or "").strip() for s in scenes]
+    for what, count in (("« regardez »", sum("regardez" in t.casefold() for t in texts)),
+                        ("a question as the last sentence", sum(t.endswith("?") for t in texts))):
+        if count > TIC_MAX + 1:
+            problems.append(f"{what} in {count} scenes ({TIC_MAX} at most): a tic; say directly what happens")
     for key, sids in used.items():
-        most = {TIMELINE: TIMELINE_SCENES_MAX, FORMULA: FORMULA_SCENES_MAX}.get(key, PIECE_SCENES_MAX)
+        most = {TIMELINE: TIMELINE_SCENES_MAX, FORMULA: FORMULA_SCENES_MAX, BUILT: BUILT_SCENES_MAX}.get(key, PIECE_SCENES_MAX)
         if len(sids) > most:
             name = key if isinstance(key, str) else key[0] + (f" {key[1]}" if key[1] != "{}" else "")
             problems.append(f"scenes {', '.join(sids)}: {name} in {len(sids)} scenes (at most {most}, whatever its "

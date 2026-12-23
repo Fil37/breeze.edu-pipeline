@@ -223,6 +223,50 @@ once: `app/assets/pronunciation/README.md`; without it, "not_checked". Measured 
 (3,500 words): 17 words reported; simulated faults found: 127 of 150 wrong consonants, 75 of 80 clearly wrong vowels. Not judged: accent,
 tone, pace. Check: `python app/tests/test_pronunciation.py`.
 
+**Demonstration first (2026-12-22, the user: « moins de labels, plus de démo ... je dois voir un exemple »)**: on electronics,
+physics, maths and economics (`"demo_first": true` in `settings.json`; `false` turns it off), the script chooses what each
+scene SHOWS from a closed list before writing its words (`app/pieces/show.py`): a worked-out piece with its values, an
+instrument, or a scene built from named parts where something changes. Sent back: boxes of words (CHAIN, cards), a long scene
+(60 words asked, 75 at most), strings of definitions, a scene where nothing happens. No subtitle, no film behind the hook, no
+« Au programme » page. Electronics has its own pieces (`app/pieces/electronics.py`): TRANSISTOR_SWITCH, CHIP_ZOOM, BIT_VALUES, POWER_CUT, TEXT_BITS, CODE_RUN (real AVR machine code),
+GATE_SWITCHES, BINARY_ADD, CLOCK_RACE, LED_RESISTOR, LAMPS, VOLTAGE_DIVIDER, RC_CHARGE, PWM_LIGHT, AMPLIFIER. The language channel keeps its five acts.
+Check: `python app/tests/test_demo_first.py`.
+
+**A big subject becomes a series (2026-12-22, the user: « divisé en plusieurs parties [...] qu'un débutant ne se perde pas »)**
+(`app/series.py`): after the research, the subject is split into one idea a video (`"series": {"enabled": true, "max_parts": 6}`), kept in
+`app/instance/<channel>/series.json`; the channel's next runs take the next parts. An idea says what the thing is, in one fact, never what it
+is not. Each part has 4 to 6 scenes, each its own picture, and is sent back for: a second subject, « ni ... ni », a date, a word written on screen
+that the voice never says, a voice that contradicts the drawing, a calculation the idea does not need. Check: `python app/tests/test_series.py`.
+
+**Opening film (2026-12-22)**: a part that starts from a real object opens on a generated film (one Snapgen generation, up to 3 shots, one short
+sentence over each; skill `generated_hook_film` and `SNAPGEN_API_KEY`), then the drawing takes over. Without it the drawing opens the video.
+Check: `python app/tests/test_opening_film.py`.
+
+**Stand-in voice (2026-12-22)**: `"voice_stand_in": {"fr": "estelle"}`: when ElevenLabs fails on one scene, the whole video is said by that
+Pocket TTS voice, never two voices in one video.
+
+**Videos kept, published one by one or on a date (2026-12-22)** (`app/library.py`): every part of a series, and every video waiting for its
+publication, is copied to `app/instance/<channel>/kept/<run>/`, so that a new video never replaces it. The channel's page, « Vidéos gardées et
+séries », publishes one now (private or public) or on a date (YouTube only: it publishes by itself, computer off; TikTok takes no date here).
+A video of no series with nothing waiting is removed after 14 days. Check: `python app/tests/test_library.py`.
+
+**The right picture for the need (2026-12-23, the user: « savoir quoi mettre quand en ayant tout »)**: each scene says what the viewer
+needs there (`"need"`: look, inside, who, where, happens, amount, when, rule, recap) and takes the tool that answers it, real photos
+and 3D parts included (`app/pieces/choice.py`; at most 2 scenes of a real thing, 24 words each, the next one explains it).
+`app/pieces/timing.py` puts the steps of BIT_VALUES on the words that say them, again after the review.
+`app/tests/test_instructions_audit.py` keeps out the wrong instructions found by the audit of that day.
+
+**One model per task (2026-12-23)**: `llm_by_agent` in `settings.json` (Gemini 3.8 Flash plans, writes and draws; GPT-6.1 Terra reviews;
+Claude Opus 5.5 from the 2nd refusal, `llm_hard_cases`), paid from the Neon credit, 2 $ a video at most (`neon_ceiling_per_video`), then or
+when Neon fails DeepSeek. Needs `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN` in `.env`.
+
+**Series (`app/series.py`, `app/library.py`)**: a wide subject is cut into parts of one idea each; every part is kept and published on its own.
+
+**Words said wrong (2026-12-22)**: each voice-over is listened to before the render (`app/pronunciation.py`); a French word heard
+wrong is written as it sounds and said again (`app/voice_mend.py`: 2 more takes a scene, 6 a video at most, each billed by
+ElevenLabs), and the better take is kept. An English word is never rewritten alone. What is left is listed on the channel's page
+with « C'est bon » / « Dis-le comme ça » (kept in `app/schemas/pronunciations.json`), and named beside the publication to approve.
+
 **Drawn style, an option (2026-12-07, carried onto the story pieces 2026-12-22)**: a theme `chalk` (black, fine lines,
 one accent and a gold second colour, the titles one small line top left) and the number theory pieces worked out by the
 program (the story's PRIME_SIEVE, ZETA_LINE, PRIME_STAIRS, CONVERGENCE, and `app/pieces/numbers.py`: PRIME_BLOCKS). On a channel with this theme, agent004 is told to show

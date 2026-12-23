@@ -26,6 +26,11 @@ from app.pieces import DRAWN, german                                    # noqa: 
 OUT = os.path.join(ROOT, "app", "media", "test_drawn")
 
 EXAMPLES = {
+    "TRANSISTOR_SWITCH": {}, "HAIR_SCALE": {}, "POWER_CUT": {"text": "2+3"}, "CHIP_ZOOM": {"switches": 96}, "BIT_VALUES": {"number": 13, "bits": 4}, "TEXT_BITS": {"text": "Salut"}, "CODE_RUN": {"a": 200, "b": 55}, "GATE_SWITCHES": {"gate": "or"}, "BINARY_ADD": {"a": 200, "b": 55},
+    "CLOCK_RACE": {"chips": [{"mhz": 400, "per_tick": 4}, {"mhz": 1000, "per_tick": 1}]},
+    "LED_RESISTOR": {"voltage": 5, "led": 2, "resistors": [47, 220, 1000]}, "LAMPS": {"voltage": 12, "ohms": 24, "count": 3},
+    "VOLTAGE_DIVIDER": {"voltage": 5, "r1": 10000, "r2": [1000, 10000, 40000]}, "RC_CHARGE": {"r": 10000, "c": 0.0001, "voltage": 5},
+    "PWM_LIGHT": {"voltage": 5, "duty": [20, 50, 90]}, "AMPLIFIER": {"gain": 10, "input": 1.5, "supply": 12},
     "MARKET": {"demand": [20, 0.5], "supply": [2, 0.4], "unit": "€", "quantity_unit": "t", "product": "Le café",
                "tax": 3, "surplus": True},
     "TAX_BRACKETS": {"brackets": [[0, 0], [11294, 11], [28797, 30], [82341, 41], [177106, 45]], "income": 40000, "unit": "€"},
@@ -91,7 +96,8 @@ MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "objec
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
         "CONJUGATION_ARBEITEN": ("CONJUGATION", {"verb": "arbeiten"}),
         "CONJUGATION_PERFEKT": ("CONJUGATION", {"verb": "gehen", "tense": "perfekt", "auxiliary": "sein", "participle": "gegangen"})}
-WRONG = {"MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"brackets": [[100, 5]], "income": 5},
+WRONG = {"TRANSISTOR_SWITCH": {"voltage": 3}, "HAIR_SCALE": {"wide": 3}, "CHIP_ZOOM": {"switches": 7}, "BIT_VALUES": {"number": 16, "bits": 4}, "POWER_CUT": {"text": "a b"}, "TEXT_BITS": {"text": "été"}, "CODE_RUN": {"a": 300}, "LED_RESISTOR": {"voltage": 1}, "LAMPS": {"count": 9}, "RC_CHARGE": {"c": 5},
+         "MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"brackets": [[100, 5]], "income": 5},
          "BREAK_EVEN": {"fixed": 10, "variable": 9, "price": 5}, "COMPOUND": {"start": 0, "rate": 5, "years": 3},
          "EXCHANGE": {"amount": 1, "rate": 1}, "FIELD_LINES": {"charges": [{"q": 0, "x": 0, "y": 0}]},
          "OPTICS": {"kind": "converging", "focal": 1, "object": 50}, "GAS": {"n": 1, "temperature": -5, "volume": 2},

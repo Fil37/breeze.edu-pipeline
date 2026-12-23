@@ -62,17 +62,18 @@ def case_slides():
         problems.append("visual_gate blocks a slide on a channel that does not draw")
     if not any("slide" in t for t in agent005.visual_gate({"5": HARDY}, templates, drawn=True)):
         problems.append("visual_gate lets a slide through on a drawn channel")
-    if "PRIME_STAIRS" not in agent004.DRAWN_NOTE or "PRIME_BLOCKS" not in agent004.components_text():
+    if "PRIME_STAIRS" not in agent004.drawn_note("math") or "PRIME_BLOCKS" not in agent004.components_text():
         problems.append("the drawn note or the menu does not offer the number pieces")
     return report("1. a slide is sent back on a drawn channel, not elsewhere", problems)
 
 
 def case_no_channel_yet():
-    problems = [f"{c} draws already" for c in ("breeze_(math)", "breeze_(physics)", "breeze_(electronics)",
-                                                "breeze_(economics)") if agent004.drawn_channel(c)]
+    # DEMO_FIRST (the user, 2026-12-22): the logic is on for them all, the chalk look for none
+    problems = [f"{c} does not show before it says" for c in ("breeze_(math)", "breeze_(physics)", "breeze_(electronics)",
+                                                "breeze_(economics)") if not agent004.drawn_channel(c)]
     if agent010.channel_style("breeze_(math)").get("name") != "notebook":
         problems.append("the math channel's theme changed")
-    return report("2. no channel draws until the trial is approved", problems)
+    return report("2. every channel demonstrates, none has the chalk look", problems)
 
 
 def case_chalk_page():

@@ -11,6 +11,7 @@ The pieces of the user's Riemann simulation (2026-12-12, taken as the model on 2
 
 import functools
 import math
+import re
 import textwrap
 
 from app import compute_catalog as catalog
@@ -491,7 +492,7 @@ MAGNITUDE_DOC = ('{"step": n} the first n layers: 1 the scale (powers of ten: ea
 
 
 # ---- SUMMARY_FLOW
-PICTURES = ("primes", "critical_line", "curve", "bars", "symbol")
+PICTURES = ("primes", "critical_line", "curve", "bars", "switch", "clock", "lamp", "chip", "symbol")
 
 
 def summary_problem(state):
@@ -505,6 +506,11 @@ def summary_problem(state):
             return 'SUMMARY_FLOW "label": 1 to 24 characters'
         if p["picture"] == "symbol" and not (isinstance(p.get("symbol"), str) and 0 < len(p["symbol"].strip()) <= 8):
             return 'SUMMARY_FLOW picture "symbol" needs "symbol": 1 to 8 characters ("ζ", "Ω", "1,5×10⁹", "der")'
+    shown = [str(p.get("symbol") or "").strip() for p in parts]
+    for k, (bits, value) in enumerate(zip(shown, shown[1:])):          # « 0 1 » -> 5 (part 2, 2026-12-23: « je n'ai pas compris la logique »)
+        binary = bits[:1] == "0" or " " in bits or re.search(r"\bbits?\b|binaire", str(parts[k].get("label") or ""), re.IGNORECASE)      # « 10 » then « 100 »: decimal
+        if binary and re.fullmatch(r"[01](?: ?[01])+", bits) and re.fullmatch(r"\d+", value) and int(bits.replace(" ", ""), 2) != int(value):
+            return f'SUMMARY_FLOW "symbol": « {bits} » then « {value} »: read in binary it makes {int(bits.replace(" ", ""), 2)}; write the real bits, {int(value):b}'
     sentence = state.get("sentence")
     if sentence is not None and not (isinstance(sentence, str) and 0 < len(sentence) <= 90):
         return 'SUMMARY_FLOW "sentence": 90 characters at most'
@@ -529,6 +535,28 @@ def _picture(layer, part, x, y, size):
         zeros = catalog.zeros_on_line(5)
         for t in zeros:
             layer.circle(x, low - (low - high) * t / 36, 9, fill=ORANGE, c="card", w=2)
+    elif kind == "switch":                        # it opens and closes
+        layer.line(x - half, y, x - half * 0.45, y, c=GREEN, w=7)
+        layer.line(x + half * 0.45, y, x + half, y, c="muted", w=7)
+        layer.line(x - half * 0.45, y, x + half * 0.3, y - half * 0.62, c="muted", w=9)["blink"] = [3, 1.5, 0.54]
+        layer.line(x - half * 0.45, y, x + half, y, c=GREEN, w=9)["blink"] = [3, 0, 0.54]
+        for side in (-1, 1):
+            layer.circle(x + side * half * 0.45, y, size * 0.05, fill=GREEN, c=None, w=0)
+    elif kind == "clock":                         # its ticks
+        step, points = size / 4, []
+        for k in range(4):
+            left = x - half + k * step
+            points += [(left, y + half * 0.4), (left, y - half * 0.4), (left + step / 2, y - half * 0.4), (left + step / 2, y + half * 0.4), (left + step, y + half * 0.4)]
+        layer.path(points, c=BLUE, w=6)
+    elif kind == "lamp":                          # lit
+        for k in (0.95, 0.72):
+            layer.circle(x, y, half * k, fill=ORANGE, c=None, w=0, op=0.18)
+        layer.circle(x, y, half * 0.48, fill=ORANGE, c="ink", w=4)
+    elif kind == "chip":
+        for k in (-0.4, 0, 0.4):
+            layer.line(x - half * 0.9, y + half * k, x + half * 0.9, y + half * k, c="muted", w=6)
+            layer.line(x + half * k, y - half * 0.9, x + half * k, y + half * 0.9, c="muted", w=6)
+        layer.rect(x - half * 0.62, y - half * 0.62, size * 0.62, size * 0.62, fill="card", c=BLUE, sw=5, rx=14)
     elif kind == "curve":
         layer.line(x - half, y + half, x + half, y + half, w=3, arrow=True)
         layer.line(x - half, y + half, x - half, y - half, w=3, arrow=True)
@@ -552,7 +580,7 @@ def summary_draw(state, width, height):
         size = min(190, row - 40)
         for i, part in enumerate(parts):
             layer, y = D.layer(), row * i + size / 2 + 6
-            if i:
+            if i and not part.get("apart"):
                 layer.line(150, y - row + size / 2 + 6, 150, y - size / 2 - 8, c="muted", w=5, arrow=True, draw=True)
             _picture(layer, part, 150, y, size)
             layer.text(280, y + 14, part["label"], size=min(40, (width - 300) / (0.56 * len(part["label"]))), bold=True, anchor="start")
@@ -567,14 +595,14 @@ def summary_draw(state, width, height):
     for i, part in enumerate(parts):
         layer = D.layer()
         x = slot * (i + 0.5)
-        if i:
+        if i and not part.get("apart"):
             layer.line(x - slot + size / 2 + 22, y, x - size / 2 - 26, y, c="muted", w=5, arrow=True, draw=True)
         _picture(layer, part, x, y, size)
         layer.text(x, y + size / 2 + 56, part["label"], size=min(36, (slot - 20) / (0.56 * len(part["label"]))), bold=True)
     if sentence:
         layer = D.layer()
         # on two lines of about the same length: never a word alone on the second one
-        lines = [sentence] if len(sentence) <= 52 else textwrap.wrap(sentence, max(len(sentence) // 2 + 6, 30))
+        lines = [sentence] if len(sentence) <= 52 else min((textwrap.wrap(sentence, w) for w in range(len(sentence) // 2, len(sentence))), key=lambda w: len(w) > 2)
         for k, line in enumerate(lines[:2]):
             layer.text(width / 2, height - 110 + 62 * k + (30 if len(lines) == 1 else 0), line, size=48, c=PURPLE, bold=True)
     return D.out()
@@ -582,9 +610,9 @@ def summary_draw(state, width, height):
 
 SUMMARY_DOC = ('{"step": n} the first n layers: one for each part (its arrow comes with it), the last one the sentence; '
                'initial_state {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "symbol", "symbol": "ζ", '
-               '"label": "zéros de zêta"}, {"picture": "critical_line", "label": "droite critique"}], "sentence": "Tous les zéros '
-               'non triviaux sont sur la droite critique"} (2 to 4 parts; "picture": "primes" a grid of the primes, "critical_line", '
-               '"curve", "bars", or "symbol" with a symbol of 8 characters at most)')
+               '"label": "zéros de zêta"}, {"picture": "critical_line", "label": "droite critique"}], "sentence": "Riemann le pense, personne ne '
+               'l\'a prouvé"} (the sentence is TRUE as written: what is not proved is said so, « n\'importe quel » only when it is; 2 to 4 parts; "picture": "primes" a grid of the primes, "critical_line", '
+               '"curve" and "bars" (only when the video drew one), "switch" opening and closing, "clock" its ticks, "lamp" lit, "chip", or "symbol" (a value: "5") with a symbol of 8 characters at most; an arrow says « makes » or « leads to » (one switch -> the chip full of them, the small before the whole): a part that the one before does not make gets "apart": true, no arrow, or is left out)')
 
 
 PIECES = {

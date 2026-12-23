@@ -41,7 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
                        load_json, parse_llm_json, run_standalone, save_json, skill_active)
-from app import provenance, story_contract
+from app import provenance, series, story_contract
+from app.pieces.show import drawn_channel
 from app import web_research
 
 AGENT = "agent001"
@@ -487,6 +488,17 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
               f"next: {following['id'] if following else 'none'}", file=sys.stderr, flush=True)
         return finish(channel_id, AGENT, "research", "healthy", output_path,
                       data={"concept": research["concept"], "episode": episode["id"], **live})
+    # a series under way (app/series.py): its next part, on the research already done, before any new subject
+    in_parts = (series.enabled(settings) and route.get("domain") != "language" and drawn_channel(channel_id) and not story_mode())
+    waiting = series.pending(channel_id, past) if in_parts and not topic else None
+    if waiting:
+        research = series.part_research(*waiting)
+        save_json(output_path, research)
+        provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
+        part = research["series"]
+        print(f"--- {AGENT}: {research['concept']}", file=sys.stderr, flush=True)
+        return finish(channel_id, AGENT, "research", "healthy", output_path,
+                      data={"concept": research["concept"], "series_part": part["part"], "series_of": part["of"]})
     rejected = []
     check = {"checked_against": len(past), "attempts": 0, "rejected": rejected, "verdict": "new"}
     for attempt in range(1, (1 if topic else TOPIC_ATTEMPTS) + 1):
@@ -560,10 +572,18 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                                 "events_dropped": len(research.get("unsourced_events") or [])},
                           error=("the story's timeline breaks its contract: " + "; ".join(problems))[:600])
     kept, dropped = stamp_sources(research, dossier)
+    live = research["live_research"]
+    if in_parts and not research.get("format"):        # too much for one video: one idea each, this run makes the first
+        try:
+            planned = series.plan(research, route["target_age_band"], route["domain"], (settings.get("series") or {}).get("max_parts", series.MAX_PARTS))
+            if planned:
+                series.report(planned)
+                research = series.part_research(series.add(channel_id, planned, research), 0)
+        except (RuntimeError, ValueError) as exc:      # one video, as before, and said
+            print(f"--- {AGENT}: not split into parts: {str(exc)[:300]}", file=sys.stderr, flush=True)
     save_json(output_path, research)
     provenance.register_artifact(run_id, channel_id, "research.json", AGENT)
 
-    live = research["live_research"]
     status = ("healthy" if live["verified"] >= 2 and not live["error"] and check["verdict"] == "new"
               and (kept >= 3 or not dropped) else "not_healthy")   # most facts unproven: said
     return finish(channel_id, AGENT, "research", status, output_path,

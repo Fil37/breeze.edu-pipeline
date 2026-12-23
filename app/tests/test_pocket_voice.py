@@ -105,6 +105,32 @@ finally:
     pocket_voice.speak, tts_manager.edge_voice = saved
     costs.PENDING.clear()
 
+def made(name, used="elevenlabs", fallback=None, pocket=None):
+    return {"name": name, "engine": {"used": used, "fallback": fallback}, "how": {"pocket": pocket}}
+
+
+asked_again = []
+
+
+def by_pocket(voice):
+    asked_again.append(voice["name"])
+    return made(voice["name"], "pocket", pocket=VOICES)
+
+
+down = [made("1"), made("2", "edge-tts", "HTTP 401 quota"), made("3")]
+whole, warnings = tts_manager.one_voice(down, {"fr": "estelle"}, by_pocket), []
+engine = tts_manager.voice_report([{"scene_id": v["name"], "voice_engine": v["engine"]["used"], "voice_fallback": v["engine"]["fallback"]} for v in whole], warnings)
+check("6. ElevenLabs down on one scene: the whole video by the stand-in, said",
+      asked_again == ["1", "2", "3"] and engine == "pocket" and len(warnings) == 1 and "the Pocket voice stood in" in warnings[0], (asked_again, warnings))
+stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+kept = tts_manager.one_voice(down, {"fr": "estelle"}, lambda v: made(v["name"], "edge-tts", "Pocket: x"))
+sys.stderr.close()
+sys.stderr = stderr
+fine = [made("1"), made("2")]
+check("7. nothing failed, no stand-in, or it fails too: the voices there were",
+      kept is down and tts_manager.one_voice(fine, {"fr": "estelle"}, by_pocket) is fine and tts_manager.one_voice(down, None, by_pocket) is down
+      and len(asked_again) == 3, (kept, asked_again))
+
 filled = pronunciation.filled_times(["un", "deux", "trois", "quatre"], [0.5, None, 0.2, 1.5], 2.0)
 check("5. missing word times", [w for _, w in filled] == ["un", "deux", "trois", "quatre"] and filled[0][0] == 0.5 and filled[3][0] == 1.5
       and 0.5 < filled[1][0] < filled[2][0] < 1.5, filled)

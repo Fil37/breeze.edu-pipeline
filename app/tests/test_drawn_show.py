@@ -35,9 +35,12 @@ def report(label, problems):
     return not problems
 
 
+from app.pieces import choice            # noqa: E402
+
+
 def scene(sid, piece, state, sees="on voit la marche monter"):
     return {"scene_id": sid, "narration_text": "texte " * 20, "duration_sec": 12,
-            "show": {"piece": piece, "state": state, "sees": sees}}
+            "show": {"piece": piece, "state": state, "need": choice.need_of(piece)[0], "sees": sees, "idea": "les premiers", "result": "leur compte"}}
 
 
 TL = {"events": [{"date": "1859", "label": "Riemann"}, {"date": "1896", "label": "Hadamard"}]}

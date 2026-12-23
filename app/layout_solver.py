@@ -196,6 +196,8 @@ def simple_size(kind, state):
         return 1000, 50 + TIMING_ROW * len(state.get("signals") or [0])
     if kind == "BODE_PLOT" and state.get("phase") is False:
         return 900, 330
+    if kind == "PART_3D" and state.get("large"):      # alone in its scene: seen large (choice.py, 2026-12-23)
+        return 1060, 740
     if kind == "OSCILLATOR":         # a pendulum: room under it for its worked-out lines; compact: no energies nor graph
         width, height = PHYS_SIZES[kind]
         return (OSC_COMPACT_W if state.get("compact") else width), (height + 120 if state.get("kind") == "pendulum" else height)

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (SCHEMAS_DIR, channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
-from app import pocket_voice, provenance
+from app import pocket_voice, provenance, series
 from app.render import fritzing
 
 AGENT = "agent007"
@@ -33,7 +33,9 @@ PROMPT = """You write YouTube metadata for an educational channel: {name} (audie
 Concept: {concept}
 Sources: {sources}
 Scenes: {scenes}
-Rules: honest, no clickbait, title at most {max_title} characters, never use: {banned}.
+Rules: honest, no clickbait: the title, the description, the chapters and the thumbnail promise ONLY what the scenes above say and
+show; no « révolutionnaire », no « secret », no result the video does not give. {part}
+Title at most {max_title} characters, never use: {banned}.
 Give one short chapter title per scene, in order.
 IMPORTANT: The target audience is French. You MUST write all your output (text, explanations, titles, descriptions, tags) in PERFECT FRENCH. The JSON keys must remain in English, but the VALUES must be in French.
 Answer with JSON only:
@@ -153,7 +155,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
 
     prompt = PROMPT.format(name=route["name"], persona=route["persona"], concept=research.get("concept"),
                            sources=research.get("sources"), max_title=MAX_TITLE, banned=banned,
-                           scenes=[s.get("narration_text") for s in script["scenes"]])
+                           scenes=[s.get("narration_text") for s in script["scenes"]],
+                           part=(f"This video is part {series['part']} of {series['of']} of « {series['subject']} »: its title is about its own question, « {series['question']} », never the whole subject."
+                                 if (series := script.get("series")) else ""))
     try:
         answer = parse_llm_json(llm_call(prompt))
     except (RuntimeError, ValueError) as exc:
@@ -164,7 +168,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     credits = all_credits(rendered, load_json(os.path.join(folder, "storyboard.json")))
     description = str(answer.get("description", "")) + "\n\n" + "\n".join(chapters) + ("\n\n" + "\n".join(credits) if credits else "")
     metadata = {
-        "title": str(answer.get("title", ""))[:MAX_TITLE].strip(),
+        "title": series.title(answer.get("title", ""), script, MAX_TITLE),
         "description": description[:MAX_DESCRIPTION],
         "tags": answer.get("tags", []),
         "thumbnail_brief": answer.get("thumbnail_brief", ""),
@@ -176,6 +180,12 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     except (TypeError, ValueError, OSError) as exc:
         return finish(channel_id, AGENT, "metadata", "critical", output_path, error=f"serialization failed: {exc}")
     provenance.register_artifact(run_id, channel_id, "metadata.json", AGENT)
+    if script.get("series"):                    # a part stays, published or not: the next one is written over this folder
+        from app import library
+        try:
+            library.keep(channel_id)
+        except OSError as exc:                  # a full disk
+            return finish(channel_id, AGENT, "metadata", "not_healthy", output_path, error=f"the part was not kept: {exc}")
 
     found = [term for term in banned if term.lower() in metadata["title"].lower()]
     status = "not_healthy" if found else "healthy"

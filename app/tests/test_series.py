@@ -1,0 +1,182 @@
+"""
+A subject too big for one video is made in parts (app/series.py; the user, 2026-12-22). No network, no LLM.
+Run it: .venv/bin/python app/tests/test_series.py
+  1. the plan: one idea a part, checked; a simple subject stays one video
+  2. the series file: part 1, then the next ones, over when all are made
+  3. what the plan, the script, the quality check and the title are told
+  4. the same piece may grow over two scenes in a series, never a third (part 2, 2026-12-23), never replay
+  5. one idea a part, every word written on screen is said, the drawings' steps are told to the script
+"""
+
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import app.agent as agent                    # noqa: E402
+from app import series                       # noqa: E402
+from app.pieces import show                  # noqa: E402
+
+PART = lambda q, words=("bit",): {"question": q, "idea": f"idée de {q}", "example": "2 + 3", "analogy": "", "new_words": list(words)}   # noqa: E731
+PLAN = {"subject": "Le processeur", "parts": [PART("Comment écrire 5 avec des 0 et des 1 ?"), PART("Comment additionner ?"), PART("Qui donne les ordres ?")]}
+RESEARCH = {"concept": "le processeur", "facts": [{"fact": "f", "source": "s"}], "novelty": {"verdict": "new"}}
+
+
+def report(name, problems):
+    print(("FAIL  " if problems else "PASS  ") + name)
+    for p in problems:
+        print("      problem:", p)
+    return not problems
+
+
+def case_plan():
+    problems, asked = [], []
+    answers = [{"subject": "x", "parts": [PART("a", ("u", "v", "w")), PART("a")]}, PLAN]
+    got = series.plan(RESEARCH, "16+", "electronics", ask=lambda p: (asked.append(p), answers[len(asked) - 1])[1])
+    if got != PLAN or len(asked) != 2 or "new words at most" not in asked[1] or "same question" not in asked[1]:
+        problems.append("three new words and a repeated question are not sent back")
+    if series.plan(RESEARCH, "16+", "electronics", ask=lambda p: {"subject": "x", "parts": [PART("a")]}) is not None:
+        problems.append("one idea still makes a series")
+    try:
+        series.plan(RESEARCH, "16+", "electronics", ask=lambda p: {"parts": []})
+        problems.append("an empty plan passes")
+    except ValueError:
+        pass
+    return report("1. a subject split into ideas, a simple one left whole", problems)
+
+
+def case_file():
+    problems, kept = [], agent.channel_dir
+    with tempfile.TemporaryDirectory() as folder:
+        agent.channel_dir = lambda channel: folder
+        try:
+            if series.pending("c", []) is not None:
+                problems.append("a part waits with no series")
+            made, past = series.add("c", PLAN, RESEARCH), []
+            for n in range(3):
+                found = series.pending("c", past)
+                if not found or found[1] != n:
+                    problems.append(f"after {n} part(s), the next one is {found and found[1]}")
+                    break
+                part = series.part_research(*found)
+                if part["series"]["part"] != n + 1 or len(part["series"]["known"]) != n or not part["facts"] or "novelty" in part:
+                    problems.append(f"part {n + 1} research: {part['series']}")
+                past.append(part["concept"])
+            if series.pending("c", past) is not None:
+                problems.append("a finished series still gives a part")
+            series.add("c", PLAN, RESEARCH)
+            if len(series.load("c")) != 1:
+                problems.append("the same subject planned again is kept twice")
+            if made["subject"] != "Le processeur":
+                problems.append("the subject is lost")
+        finally:
+            agent.channel_dir = kept
+    return report("2. the parts one after the other, to the last", problems)
+
+
+def case_told():
+    problems = []
+    whole = {"subject": "Le processeur", "parts": PLAN["parts"], "research": RESEARCH}
+    first, last = series.part_research(whole, 0), series.part_research(whole, 2)
+    if "Comment additionner ?" not in series.outline_note(first) or "last part" not in series.outline_note(last):
+        problems.append("the plan does not announce what follows")
+    rules = series.script_rules(first)
+    if "COMPLETE BEGINNER" not in rules or "Comment additionner ?" not in rules or "{" in rules:
+        problems.append("the script's rules")
+    if "débutant :" not in series.qa_note(first) or "idée de Comment additionner ?" not in series.qa_note(last):
+        problems.append("the quality check is not told who watches, nor what is already known")
+    if series.outline_note({}) or series.script_rules({}) or series.qa_note({}):
+        problems.append("an ordinary video is told of a series")
+    title = series.title("Comment écrire un nombre avec seulement des zéros et des uns, pas à pas ?", first)
+    if not title.endswith(" (1/3)") or len(title) > 70 or series.title("Un titre", {}) != "Un titre" or series.title("Un titre (1/3)", first) != "Un titre (1/3)":
+        problems.append(f"the title: {title}")
+    return report("3. the next agents know the one idea, the known ones and the next", problems)
+
+
+def case_pieces():
+    problems = []
+    lit = lambda number: "Allumez " + ", puis ".join(f"la case {2 ** k}" for k in (3, 2, 1, 0) if number >> k & 1) + f" : le total est {number}."      # noqa: E731
+    scene = lambda n, number: {"scene_id": n, "narration_text": lit(number),      # noqa: E731
+                               "show": {"piece": "BIT_VALUES", "need": "happens", "state": {"number": number, "bits": 4}, "idea": "i", "sees": "s", "result": "r"}}
+    grows = [scene(1, 1), scene(2, 3), scene(3, 5)]
+    if not show.show_problems(grows, "electronics", in_series=True):
+        problems.append("the same cases in three scenes pass")
+    grows[0] = {**grows[0], "show": {**grows[0]["show"], "piece": "CHIP_ZOOM", "need": "inside", "state": {"switches": 24}}}
+    if show.show_problems(grows, "electronics", in_series=True):
+        problems.append(f"a piece growing in a series is sent back: {show.show_problems(grows, 'electronics', in_series=True)}")
+    # out of a series the rule is the same now
+    if not show.show_problems(grows + [scene(4, 6)], "electronics", in_series=True) or not show.show_problems([scene(1, 1), scene(2, 1)], "electronics", in_series=True):
+        problems.append("four times the same piece, or the same values again, pass in a series")
+    part = {"next_question": "Et après ?"}
+    ends = grows[:2] + [{**grows[2], "narration_text": lit(5) + " La prochaine vidéo montre la suite."}]
+    curve = {**grows[0], "show": {**grows[0]["show"], "piece": "TIMING_DIAGRAM"}}
+    if show.series_problems(ends, part) or not show.series_problems(grows, part) or not show.series_problems([curve] + ends[1:], part) \
+            or not show.series_problems([ends[0]] + [{**s, "narration_text": "Et donc ?"} for s in grows[1:]] + ends[2:], part):
+        problems.append("the opening, the questions or the next part's announcement")
+    wired = {**grows[1], "narration_text": "Il donne 22,7 mA dans 220 Ω, soit 5 V sur 220 Ω.",
+             "show": {**grows[1]["show"], "piece": "BUILT", "state": {"parts": ["BATTERY", "MOSFET"], "change": "x"}}}
+    said = " ".join(show.series_problems([ends[0], wired, ends[2]], part))
+    if "TRANSISTOR_SWITCH" not in said or "no calculation" not in said:
+        problems.append(f"a transistor wired and calculated for a beginner: {said}")
+    chip = lambda volts: [{**grows[0], "narration_text": f"À {volts}, le courant passe.",      # noqa: E731
+                           "show": {**grows[0]["show"], "piece": "CHIP_ZOOM", "need": "inside", "state": {"switches": 96}}}]
+    if not show.show_problems(chip("3,3 V"), "electronics") or show.show_problems(chip("5 V"), "electronics"):
+        problems.append("the voice says 3,3 V over a drawing that writes 5 V")
+    return report("4. a piece may grow, never replay; opening, questions, next part, one supply", problems)
+
+
+def case_one_idea():
+    """Part 1 on the processor lost the user on a second idea (the disk, « 50 43 51 »), 2026-12-22."""
+    problems = []
+    two = {**PART("a"), "idea": "Le carré est plein de transistors, sans pièce mécanique ni rangement de fichiers."}
+    if not series.plan_problems({"subject": "x", "parts": [two]}) or series.plan_problems(PLAN):
+        problems.append("an idea that also says what the thing is not passes, or a right one is sent back")
+    scene = lambda text, piece, state: {"scene_id": 1, "narration_text": text, "show": {"piece": piece, "state": state}}      # noqa: E731
+    said = lambda *a: " ".join(show.series_problems([scene(*a)], {}))      # noqa: E731
+    if "mémoire" not in said("Le disque garde le fichier, le processeur est vide.", "POWER_CUT", {"text": "2+3"}):
+        problems.append("« mémoire » written on screen and never said passes")
+    if said("Le disque garde le fichier ; la mémoire et le microprocesseur sont vides, le courant est coupé.", "POWER_CUT", {"text": "2+3"}):
+        problems.append("a drawing whose words are said is sent back")
+    right = "Le transistor : sa commande à 0 V, le courant est bloqué ; à 5 V, il passe."
+    if said(right, "TRANSISTOR_SWITCH", {}):
+        problems.append(f"a right scene is sent back: {said(right, 'TRANSISTOR_SWITCH', {})}")
+    for wrong, why in ((" Aucune pièce ne bouge.", "nothing moves"), (" Il n'est ni roue ni disque.", "ni ... ni"), (" En 1971, Intel le vend.", "date")):
+        if why not in said(right + wrong, "TRANSISTOR_SWITCH", {}):
+            problems.append(f"passes: {wrong}")
+    film = {"shots": ["a"], "over": "b"}
+    first = lambda text: " ".join(show.series_problems([{**scene(text, "CHIP_ZOOM", {"switches": 24}), "film": film}], {}))      # noqa: E731
+    if "after the answer" not in first("Voici un carré plein de minuscules interrupteurs. Qu'y a-t-il dedans ?") or "after the answer" in first("Un carré. Qu'y a-t-il dedans ? On l'agrandit, et une foule de petites choses apparaît, bien alignées."):
+        problems.append("the question asked after its answer")
+    if "TRANSISTOR_SWITCH" not in said("La lampe.", "BUILT", {"parts": ["BATTERY", "SWITCH", "LAMP"], "change": "on ferme, la lampe s'allume, on ouvre"}) \
+            or show.electronics.PIECES["TRANSISTOR_SWITCH"].problem({"by": "hand"}):
+        problems.append("the ordinary switch has its large picture")
+    if "to conclude" not in " ".join(show.series_problems([scene("a", "BUILT", {}), scene("mot " * 60, "BUILT", {})], {})):
+        problems.append("an end that says the same thing over and over passes")
+    texts = [i["s"] for l in show.electronics.PIECES["POWER_CUT"].draw({"text": "2+3"}, 1700, 720)["layers"] for i in l["items"] if i["k"] == "text"]
+    if {"50", "43", "51"} & {str(t) for t in texts} or "2" not in texts:
+        problems.append("the codes are back in the power cut")
+    chip = [i for l in show.electronics.PIECES["CHIP_ZOOM"].draw({"switches": 96}, 1700, 720)["layers"] for i in l["items"] if i.get("blink")]
+    arrows = lambda more: sum(bool(i.get("arrow")) for l in show.story.PIECES["SUMMARY_FLOW"].draw(      # noqa: E731
+        {"parts": [{"picture": "switch", "label": "a"}, {"picture": "lamp", "label": "b", **more}]}, 1500, 600)["layers"] for i in l["items"])
+    if not chip or arrows({}) != 1 or arrows({"apart": True}) != 0:
+        problems.append("the chip's switches are still, or a part set apart keeps its arrow")
+    # SAME_DEMO, on the very sentences of part 1 v5 (2026-12-23)
+    v5 = [scene("Quand l'un s'ouvre, le courant est coupé et sa lampe reste éteinte. Quand il se ferme, le courant circule et la lampe s'éclaire.", "CHIP_ZOOM", {"switches": 24}),
+          scene("Sa commande est à 0 V : le courant est bloqué et la lampe reste éteinte. À 5 V : le courant passe et la lampe s'allume.", "TRANSISTOR_SWITCH", {})]
+    once = [scene("On l'agrandit : une foule de transistors.", "CHIP_ZOOM", {"switches": 24}), v5[1]]
+    if "off then on" not in " ".join(show.series_problems(v5, {})) or "off then on" in " ".join(show.series_problems(once, {})):
+        problems.append("the same demonstration twice passes, or once is sent back")
+    if "4 at most" not in said("interrupteur " * 5, "CHIP_ZOOM", {"switches": 24}):
+        problems.append("« interrupteur » said without end passes")
+    filmed = lambda shot: show.film_problem({**scene("Un deux trois quatre cinq six sept huit. Neuf.", "CHIP_ZOOM", {}), "film": {"shots": [shot], "over": "Un deux trois quatre cinq six sept huit."}}, True) or ""      # noqa: E731
+    if "taken off" in filmed("A desktop tower with its side open") or "take one thing off" not in filmed("A hand lifting the cooling fan off the tower"):
+        problems.append("a film that uncovers something passes")
+    menu = show.show_menu("electronics")
+    if "2 0 V on" not in menu and "2 the command at 0 V" not in menu:
+        problems.append("the script's list does not say what the drawings do, step by step")
+    return report("5. one idea, every written word said, no code, living switches", problems)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if all([case_plan(), case_file(), case_told(), case_pieces(), case_one_idea()]) else 1)

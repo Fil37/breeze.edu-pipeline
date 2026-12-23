@@ -56,7 +56,8 @@ from pydantic import ValidationError
 
 from app.agent import (channel_dir, finish, find_route, llm_call, load_json, parse_llm_json, run_standalone, save_json,
                        skill_active)
-from app import provenance
+from app.pieces.show import drawn_channel
+from app import provenance, series
 from app.layout_solver import solve_layout
 from app.models.visual_brief_schema import (COMPONENT_PORTS, ComponentType, SceneVisualBrief, direction_problem, measure_problem,
                                         emphasis_problem, move_problem)
@@ -86,34 +87,37 @@ VISUAL_GATE_SKILL = "visual_gate"
 # Domain rules from the brief; the channel's domain picks which ones the LLM applies.
 DOMAIN_RULES = {
     "electronics": """ELECTRONICS:
-- Current flows only around a complete closed circuit; never across an open switch.
+- A steady current flows only around a complete closed circuit; never across an open switch (a capacitor being charged or
+  discharged, or fed with an alternating voltage, does pass a current in its branch).
 - An ammeter is always in series (in the loop); a voltmeter is in parallel, across two terminals.
 - Never a single wire left floating (a component connected by only one of its two ports).
 - Measured values are read on instruments (AMMETER for a current, VOLTMETER_PROBES with a "measure"
-  across two pins for a voltage), never shown as loose text.
+  across two pins for a voltage). A worked-out piece (LED_RESISTOR, LAMPS, VOLTAGE_DIVIDER...) writes its own values: right.
 - Probe polarity: target_pin_a is the red probe (V+), target_pin_b the black one (COM, reference);
   the reading is V(a) - V(b), so it is negative when the red probe is on the lower potential.
 - Ground symbols: CHASSIS_MASS is the circuit's ground / 0 V reference, EARTH_GROUND the protective
   earth; an optional link between them is a dashed connection. No water metaphors in a circuit.""",
     "physics": """PHYSICS (mechanics and fluids):
-- Force vectors point the way the force acts: weight/gravity always points DOWN; they match the motion.
-- A fluid flows only through an open valve and connected pipes.""",
+- Force vectors point the way the force acts: weight points DOWN near the ground, towards the planet's centre in an orbit. The
+  net force goes with the ACCELERATION, not with the velocity: opposite to it when a car brakes or a ball goes up.
+- In a drawn pipe circuit, the fluid flows only through an open valve and connected pipes.""",
     "math": """MATHEMATICS:
 - A plotted function must match its formula (linear = straight line, quadratic = parabola,
-  exponential = ever steeper curve).
+  a growing exponential e^x = ever steeper, a decay e^-x flattening towards 0).
 - Coordinate frames have a clear origin and correctly oriented axes (x to the right, y up).""",
     "economics": """ECONOMICS:
 - Supply curves slope upward; demand curves slope downward.
-- A price increase comes from a rightward demand shift or a leftward supply shift.
-- A balance scale tilts toward the heavier factor (e.g. more money supply -> lower purchasing power).""",
+- On a free market, the equilibrium price rises when demand shifts right or supply shifts left (a tax, a legal minimum price or
+  a producer's own decision are other causes).
+- A balance scale tilts toward the side that is heavier: the greater quantity is the lower pan.""",
 }
 DOMAIN_RULES["language"] = """GERMAN FOR FRENCH SPEAKERS (B1/B2):
 - Every German example is correct German (spelling, capital nouns, endings, case after the preposition)
   and its French meaning is faithful.
-- Word order: in a main clause the conjugated verb is in second position; after a subordinating
+- Word order: in a main clause that states something the conjugated verb is in second position (first in a yes/no question and an order); after a subordinating
   conjunction (weil, dass, wenn, ob, als, obwohl...) it goes to the very end of the clause, with a comma
-  before the conjunction; with a modal or a compound tense the conjugated verb is last, after the
-  infinitive / participle; after "denn", "und", "aber", "oder" the order does not change.
+  before the conjunction; in that subordinate clause, with a modal or a compound tense, the conjugated verb is last, after the
+  infinitive / participle (but before a double infinitive: « weil er nicht hat kommen können »); after "denn", "und", "aber", "oder" the order does not change.
 - A German sentence on screen is a SENTENCE piece whose words, roles and orders match the narration
   (the verb tile is the conjugated verb); never a formula or a chain of boxes for a sentence.
 - A SENTENCE shows the rule HAPPENING: its first "order" is the sentence BEFORE the change (the main
@@ -152,7 +156,8 @@ SCRIPT (narration, one entry per scene): {script}
 PLAN (shown on screen after the hook: what each later scene was announced to show): {plan}
 STORYBOARD (one visual brief per scene, drawn by a deterministic renderer): {storyboard}
 ("footage_behind" on a scene: a real film clip of these words plays full-frame behind it, darkened;
-the drawing over it is kept short on purpose. It is not part of the brief: never patch it.)
+the drawing over it is kept short on purpose. "opening_film": the film plays ALONE while these first words are said, the drawing
+comes after them: these words are not judged on the drawing. Neither is part of the brief: never patch them.)
 
 THE RENDERER CAN ONLY DRAW THESE COMPONENT TYPES:
 {vocabulary}
@@ -196,7 +201,8 @@ TASK:
    said or shown is in the research's "facts" (or, for a story, its "timeline": dates, people, events) or in its "computed" (worked out by a program: these results are exact, what is said and shown
    must match them), an example respects them: a figure out of nowhere, or an
    example that contradicts them (a fortune under the tax's threshold), scores accuracy 5 at most and
-   rejects to agent003; a computed result shown without the formula and values that give it ("-4 V"
+   rejects to agent003; the numbers an example CHOOSES (« écrivons 5 », a 220 Ω resistor) need no source, but what is worked
+   out from them must be right; a computed result shown without the formula and values that give it ("-4 V"
    alone instead of "V_s = -R_2/R_1 × V_e = -2 × 2 = -4 V") lowers clarity and is fixed by a
    set_initial_state patch on its latex / text), simplicity
    (a story's dates are drawn over every scene by the program itself: a storyboard without any timeline is right, never ask
@@ -206,14 +212,14 @@ TASK:
    {{"op": "set_overlay", "scene_id": "1", "title": "...", "subtitle": "..."}}
    {{"op": "set_initial_state", "scene_id": "1", "entity_id": "arrow_1", "key": "direction", "value": "DOWN"}}
    {{"op": "add_action", "scene_id": "1", "action": {{"at": 3.0, "action": "set_state", "target": "lamp_1", "state": {{"on": true}}}}}}
-   {{"op": "remove_action", "scene_id": "1", "index": 4}}
+   {{"op": "remove_action", "scene_id": "1", "index": 4}}  (the index in "actions" as given above, whatever your other patches)
    Keys allowed in set_initial_state: {initial_keys}. Actions: {actions}. "value": null removes the key.
    Consecutive set_initial_state patches on one scene are applied together and checked once: to turn
    a y = f(x) curve into a closed one, send "func": null, "x_func", "y_func", "t_min", "t_max" and, in
    the same row, the anchor of a body on it ({{"curve": ..., "t": ...}} instead of "x").
    Text you write (title, subtitle, label, text) is in PERFECT FRENCH.
 3. List in "unsupported" what the narration needs but these component types cannot show
-   (e.g. a demand curve, a light cone, a bar chart). Do not fake it with other components.
+   (only what really has no type above and no other way to be shown). Do not fake it with other components.
 4. Check the whole video too: the same example keeps the same values from scene to scene (a "Pile 6 V"
    that becomes "9 V" without the narration saying so is a factual issue: fix the label by patch, or the
    script if the narration changes it); and the last scene closes the video (answers the hook's
@@ -226,7 +232,8 @@ TASK:
    the first time is a factual issue for agent003 (set reject_to "agent003"); a title using one before
    the narration explains it is fixed by a set_overlay patch.
 5. If the SCRIPT itself is wrong, set reject_to "agent003"; if the visuals are wrong in a way
-   patches cannot fix, set reject_to "agent004"; otherwise null.
+   patches cannot fix, set reject_to "agent004"; otherwise null. Whatever makes you set reject_to is ALSO an entry of "issues",
+   "factual", with "patches": []: without it nothing is sent back.
 
 Answer with JSON only:
 {{"scores": {{"accuracy": 8, "simplicity": 8, "clarity": 8}},
@@ -235,6 +242,69 @@ Answer with JSON only:
 Each issue: "kind" is "factual" (a scientific error, or narration and picture that disagree) or "style"
 (a clarification or a suggestion, not an error); "patches" lists the indexes (from 0) in "patches" of
 the patches that correct it ([] if none does)."""
+
+
+# A demonstration channel (DEMO_FIRST, 2026-12-22). Rule 4 sent back every word without a definition: the processor video
+# answered with four « X, c'est ... » in one scene. The muted test comes from an external audit the user gave.
+DEMO_CHECK = """
+6. THIS CHANNEL DEMONSTRATES: it shows one real example happening instead of defining words. This changes rule 4: a technical
+   word is explained when the picture shows it as it is named; never ask for a definition ("X, c'est ...").
+   THE MUTED TEST, for each scene: with the voice off, does the picture alone show part of the scene's "idea" (a change, a
+   comparison, a measure, its "result" on screen at the end)? The worked-out pieces play their steps by themselves
+   and pass; the values they work out or carry are exact or usual teaching values (5 V logic, an LED's 30 mA limit, an Arduino's
+   machine code). Check that the voice says the same values, and that a sum, a count or a general sentence is true (4 cases write 0 to
+   15, not « n'importe quel nombre »).
+   What the pieces draw: {drawn}
+   BIT_VALUES with "worths" in its state: step 1 the empty cases, then one step for each case's worth WRITTEN over it as the voice says it
+   (nothing lights), then the cases that light, last the total. The program places its steps on the voice: never patch nor report them.
+   An action you add to a piece has its "cue", the words of the voice it starts on.
+   The voice must describe what its piece draws: a thing it never shows is « mauvais visuel : ». The small drawings of a SUMMARY_FLOW are
+   symbols of steps already shown, but what they write must be true for the example (0101 then 5; « 0 1 » then 5 is wrong: blocking). A scene of words, icons or a drawing where nothing changes fails: report it as "factual", its text starting with
+   "sans la voix :", and set reject_to "agent004" (or "agent003" when its "show" itself cannot prove the idea).
+   Exception: a scene that only shows a real thing (PHOTO, drawn as an OBJECT with an "illustration"; PART_3D; REAL_PART) is there to show what it
+   looks like: it passes when it is the right thing and the next scene explains it. A TIMELINE, the one formula scene and the closing
+   SUMMARY_FLOW pass too: they date, state or recall what the other scenes show.
+   A formula is not asked beside a worked-out piece, and rule 1's « formula and values » does not apply to one.
+   THE RIGHT PICTURE: each "show" says its "need" (what the viewer asks himself here) and "why". A picture that shows another thing than the
+   one the voice speaks of, or that cannot answer that need, is "factual" and blocking, reject_to "agent003", its text starting with
+   « mauvais visuel : ». A picture that answers it but that you would have done otherwise is never an issue."""
+
+
+def put_back(brief, scene):
+    """The steps of BIT_VALUES on their words again, whatever the patches did (app/pieces/timing.py); in place."""
+    from app.pieces import timing
+    done = copy.deepcopy(brief)
+    if timing.on_the_words(done, str(scene.get("narration_text") or ""), scene.get("duration_sec")):
+        try:
+            SceneVisualBrief.model_validate(done)
+        except ValidationError:
+            return
+        brief.update(done)
+
+
+def drawn_by(script):
+    """What each piece of this script draws, step by step (the reviewer only had their names, audit of 2026-12-23)."""
+    from app.pieces import DRAWN
+    names = [name for name in dict.fromkeys((s.get("show") or {}).get("piece") for s in script.get("scenes") or []) if name in DRAWN]
+    return " | ".join(f"{name}: {DRAWN[name].doc}" for name in names) or "none here"
+
+
+def film_note(scene):
+    """The scene's film as the reviewer is told of it: behind the drawing, or alone over the first words."""
+    footage = scene.get("footage") or {}
+    if isinstance(footage.get("over_words"), int):
+        words = str(scene.get("narration_text") or "").split()[:footage["over_words"]]
+        return {"opening_film": " ".join(words) or f"the first {footage['over_words']} words"}
+    return {"footage_behind": footage.get("query")} if footage else {}
+
+
+def picture_of_the_script(blocking, script):
+    """Whether a blocking issue is about a picture the SCRIPT chose ("show": a piece and its values): agent004 must draw it as it
+    is, so only agent003 can change it. Sent to agent004, it came back unchanged until the video was given up (the trial of
+    2026-12-22: a closing picture with the bits of « 2 » alone, 2 revisions for nothing). A BUILT scene is agent004's."""
+    chosen = {str(s.get("scene_id")) for s in (script or {}).get("scenes") or []
+              if isinstance(s.get("show"), dict) and str(s["show"].get("piece") or "BUILT").upper() != "BUILT"}
+    return any(str(i.get("scene_id")) in chosen for i in blocking if i.get("kind") != "layout")
 
 
 # ---------------------------------------------------------------- LLM patches
@@ -248,6 +318,7 @@ def apply_patches(briefs, patches, corrections, applied=None):
     astronaut in the station, then drop its own move), half of it would break the scene. `applied`,
     if given, gets {index of the patch: what it did} for each patch applied."""
     patches = list(patches) if isinstance(patches, list) else []
+    given = {scene_id: list(brief["actions"]) for scene_id, brief in briefs.items()}     # "index" is counted on these
     dropped = set()                  # (scene, entity) whose change was refused: its fix is not half done
     is_state = lambda p: isinstance(p, dict) and p.get("op") == "set_initial_state"
 
@@ -255,6 +326,10 @@ def apply_patches(briefs, patches, corrections, applied=None):
         """Apply patches[group] together to their scene: True if done, False if refused."""
         patch = patches[group[0]]
         scene_id = str(patch.get("scene_id"))
+        if patch.get("op") == "remove_action" and scene_id in briefs and isinstance(patch.get("index"), int) \
+                and 0 <= patch["index"] < len(given[scene_id]):       # where that action is now, after the patches before
+            wanted = given[scene_id][patch["index"]]
+            patch = patches[group[0]] = {**patch, "index": next((k for k, a in enumerate(briefs[scene_id]["actions"]) if a == wanted), -1)}
         if scene_id not in briefs:
             corrections.append(f"dropped patch for unknown scene {scene_id!r}")
             return False
@@ -393,6 +468,9 @@ def used_ports(brief):
     return used
 
 
+THROUGH = {"BJT": (("collector", "emitter"),), "MOSFET": (("drain", "source"),), "POTENTIOMETER": (("left", "wiper"), ("wiper", "right"))}
+
+
 def loop_is_closed(brief, battery_id):
     """True if the battery's positive leads back to its negative (current goes in by one port of a
     component and out by its other one, never through a battery)."""
@@ -406,6 +484,13 @@ def loop_is_closed(brief, battery_id):
         if entity["type"] != ComponentType.BATTERY.value and len(ports) == 2:
             links.setdefault((entity["id"], ports[0]), set()).add((entity["id"], ports[1]))
             links.setdefault((entity["id"], ports[1]), set()).add((entity["id"], ports[0]))
+        for a, b in THROUGH.get(entity["type"], ()):        # the current goes through a transistor too (audit of 2026-12-23)
+            links.setdefault((entity["id"], a), set()).add((entity["id"], b))
+            links.setdefault((entity["id"], b), set()).add((entity["id"], a))
+    from app.agent.agent004_visualbriefgenerator import one_net
+    for a, b in one_net({e["id"]: (e["type"], str((e.get("initial_state") or {}).get("label") or "")) for e in brief["entities"]}):
+        links.setdefault((a, "terminal"), set()).add((b, "terminal"))
+        links.setdefault((b, "terminal"), set()).add((a, "terminal"))
     seen, todo = {(battery_id, "positive")}, [(battery_id, "positive")]
     while todo:
         for neighbour in links.get(todo.pop(), ()):
@@ -689,9 +774,9 @@ def issue_severities(raw_issues, applied, rule_corrections, briefs):
         if isinstance(raw, dict):
             text, scene_id = str(raw.get("text") or ""), raw.get("scene_id")
             kind = "style" if str(raw.get("kind", "")).lower() in STYLE_KINDS else "factual"
-            named = raw.get("patches") if isinstance(raw.get("patches"), list) else []
+            named = raw.get("patches") if isinstance(raw.get("patches"), list) else None
         else:
-            text, scene_id, named = str(raw), None, []
+            text, scene_id, named = str(raw), None, None
             kind = "style" if STYLE_WORDS.search(text) else "factual"
         if scene_id is None:
             found = SCENE_IN_TEXT.search(text)
@@ -701,7 +786,8 @@ def issue_severities(raw_issues, applied, rule_corrections, briefs):
             fixed_by = [applied[i] for i in named if i in applied] if all(i in applied for i in named) else []
         elif scene_id in briefs:                    # a change in its scene about what it names
             ids = [e["id"] for e in briefs[scene_id]["entities"] if re.search(rf"\b{re.escape(e['id'])}\b", text)]
-            fixed_by = [c for c in list(applied.values()) + list(rule_corrections) if c.startswith(f"scene {scene_id}:")
+            # « patches: [] »: the reviewer says that none of its patches corrects it; only a rule of the program can have
+            fixed_by = [c for c in ([] if named == [] else list(applied.values())) + list(rule_corrections) if c.startswith(f"scene {scene_id}:")
                         and (any(re.search(rf"\b{re.escape(i)}\b", c) for i in ids)
                              or (TITLE_WORDS.search(text) and "overlay set" in c))]
         else:
@@ -759,9 +845,11 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                            plan=json.dumps([{"scene_id": p.get("scene_id"), "text": p.get("text")}
                                             for p in (script.get("plan") or {}).get("parts") or []], ensure_ascii=False),
                            storyboard=json.dumps([{**briefs[str(scene["visual_brief"]["scene_id"])],
-                                                   **({"footage_behind": scene["footage"].get("query")} if scene.get("footage") else {})}
+                                                   **film_note(scene)}
                                                   for scene in storyboard["scenes"]], ensure_ascii=False),
                            vocabulary=VOCABULARY, initial_keys=", ".join(INITIAL_STATE_KEYS), actions=", ".join(ACTIONS))
+    if drawn_channel(channel_id):
+        prompt = prompt.replace("\n\nAnswer with JSON only", DEMO_CHECK.replace("{drawn}", drawn_by(script)) + series.qa_note(script) + "\n\nAnswer with JSON only", 1)
     try:
         answer = parse_llm_json(llm_call(prompt))
         scores = {key: float(answer["scores"][key]) for key in ("accuracy", "simplicity", "clarity")}
@@ -772,14 +860,20 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     corrections, layout_conflicts, applied = [], [], {}
     apply_patches(briefs, answer.get("patches"), corrections, applied)
     from_patches = len(corrections)
+    if drawn_channel(channel_id):               # the reviewer's patches took the steps off their words (part 2, 2026-12-23): put back
+        told = {str(s.get("scene_id")): s for s in script["scenes"]}
+        for scene_id, brief in briefs.items():
+            put_back(brief, told.get(scene_id) or {})
     templates = {str(scene["visual_brief"]["scene_id"]): scene.get("layout_template") or "circuit"
                  for scene in storyboard["scenes"]}
     for scene_id, brief in briefs.items():
         fix_circuits(brief, corrections)
         layout_conflicts += solve_layout(brief, corrections, templates.get(scene_id, "circuit"))
-    issues = issue_severities(answer.get("issues"), applied, corrections[from_patches:], briefs)
+    raw_issues = answer.get("issues") if isinstance(answer.get("issues"), list) else []
+    if answer.get("reject_to") in ("agent003", "agent004") and not raw_issues and answer.get("rejection_notes"):
+        raw_issues = [{"text": str(answer["rejection_notes"]), "kind": "factual", "patches": []}]      # sent back, but listed nowhere: it passed
+    issues = issue_severities(raw_issues, applied, corrections[from_patches:], briefs)
     if settings.get("visual_gate", True) and skill_active(VISUAL_GATE_SKILL):
-        from app.agent.agent004_visualbriefgenerator import drawn_channel
         for text in visual_gate(briefs, templates, drawn_channel(channel_id)):
             found = SCENE_IN_TEXT.search(text)
             issues.append({"scene_id": found.group(1) if found else None, "text": f"layout: {text}", "kind": "layout",
@@ -804,6 +898,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     reject_to = "agent003" if answer.get("reject_to") == "agent003" else "agent004"
     if all_pass and blocking and any(SAID_WORDS.search(i["text"]) and not SHOWN_WORDS.search(i["text"])
                                      for i in blocking if i["kind"] != "layout"):    # a layout issue is agent004's
+        reject_to = "agent003"
+    if drawn_channel(channel_id) and picture_of_the_script(blocking, script):
         reject_to = "agent003"
     unsupported = [str(u) for u in answer.get("unsupported") or []]
     qa = {

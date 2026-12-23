@@ -114,7 +114,7 @@ def case_agent001_run():
                                 "timeline": TIMELINE, "story_hook": {"text": "h", "source": PAGE["url"]}})])
     with tempfile.TemporaryDirectory() as folder:
         stubs = {"channel_dir": lambda c: folder, "load_json": lambda p: None, "past_topics": lambda c: [],
-                 "llm_call": lambda prompt: next(answers), "save_json": lambda p, d: saved.update(d),
+                 "llm_call": lambda prompt, model=None, difficult=False: next(answers), "save_json": lambda p, d: saved.update(d),
                  "find_route": lambda r, c: {"name": "math", "domain": "math", "target_age_band": "16+", "persona": "p"},
                  "finish": lambda *a, **k: rows.append((a, k)) or {"status": a[3]}}
         old = {k: getattr(agent001, k) for k in stubs}
@@ -159,7 +159,7 @@ def case_downstream():
     research = {"concept": "Riemann", "format": "story", "story_schema_version": 2, "timeline": NUMBERED, "story_hook": "h", "facts": []}
     with tempfile.TemporaryDirectory() as folder:
         stubs = {"channel_dir": lambda c: folder, "load_json": lambda p: research,
-                 "llm_call": lambda prompt: asked.append(prompt) or json.dumps({"beats": BEATS, "aha_moment": "x"}),
+                 "llm_call": lambda prompt, model=None, difficult=False: asked.append(prompt) or json.dumps({"beats": BEATS, "aha_moment": "x"}),
                  "save_json": lambda p, d: saved.update(d), "find_route": lambda r, c: {"target_age_band": "16+"},
                  "finish": lambda *a, **k: None}
         old = {k: getattr(agent002, k) for k in stubs}
@@ -272,7 +272,7 @@ def case_refused():
     try:
         for replies, works in (([early, BEATS], True), ([early, early], False)):
             calls = []
-            agent002.llm_call = lambda p: calls.append(p) or json.dumps({"beats": replies[len(calls) - 1]})
+            agent002.llm_call = lambda p, model=None, difficult=False: calls.append(p) or json.dumps({"beats": replies[len(calls) - 1]})
             try:
                 agent002.story_outline("P", NUMBERED)
                 done = True
@@ -299,7 +299,7 @@ def case_script_file():
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "outline.json"), "w", encoding="utf-8") as f:
             json.dump(outline, f)
-        stubs = {"channel_dir": lambda c: folder, "llm_call": lambda p: script(), "copy_edit": lambda a, *x: (a, "no edit"),
+        stubs = {"channel_dir": lambda c: folder, "llm_call": lambda p, model=None, difficult=False: script(), "copy_edit": lambda a, *x: (a, "no edit"), "undrawable": lambda *a: [],
                  "find_route": lambda r, c: {"domain": "math"}, "feedback_section": lambda *a: ("", None),
                  "finish": lambda *a, **k: rows.append((a, k)) or {"status": a[3]}}
         old = {k: getattr(agent003, k) for k in stubs}

@@ -68,6 +68,7 @@
     <a href="#video" aria-current="page">{{ _('Video') }}</a>
     {% if latest.qa %}<a href="#quality">{{ _('Quality') }}</a>{% endif %}
     <a href="#runs">{{ _('Runs') }} <span class="count">{{ runs | length }}</span></a>
+    <a href="#parts">{{ _('Kept videos and series') }}</a>
     <a href="#publish">{{ _('Publish') }}</a>
     <a href="#published">{{ _('Published videos') }}</a>
     <a href="#rejections">{{ _('QA rejections') }} <span class="count">{{ rejections | length }}</span></a>
@@ -102,10 +103,18 @@
         {% if latest.pronunciation %}
         {% set pr = latest.pronunciation %}
         {% if pr.status == "checked" %}
+        {% if word_message %}<p class="{{ 'alert' if word_message.error else 'note' }}">{{ word_message.text }}</p>{% endif %}
+        {% if pr.mended %}<p class="small">{{ _('Said again and corrected:') }} <span lang="fr">{% for w in pr.mended %}{{ w.word }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>{% endif %}
         <details id="pronunciation"{% if pr.to_listen %} open{% endif %}><summary>{{ _('Words to listen to') }} ({{ pr.to_listen | length }})</summary>
           {% for label, found in ((_('Perhaps said wrong'), pr.to_listen), (_('German words said alone'), pr.isolated), (_('Names, never checked by someone'), pr.names)) %}
           {% if found %}<p class="small">{{ label }}</p>
-          <ul class="plain small" lang="fr">{% for w in found %}<li>{% for t in w.times %}<button type="button" class="seek" data-t="{{ [t - 1, 0] | max }}">{{ t | clock }}</button> {% endfor %}<strong>{{ w.word }}</strong> · {{ _('heard') }} « {{ w.heard or "—" }} »</li>{% endfor %}</ul>{% endif %}
+          <ul class="plain small" lang="fr">{% for w in found %}<li>{% for t in w.times %}<button type="button" class="seek" data-t="{{ [t - 1, 0] | max }}">{{ t | clock }}</button> {% endfor %}<strong>{{ w.word }}</strong> · {{ _('heard') }} « {{ w.heard or "—" }} »
+            <form method="post" action="{{ url_for('pronunciation_word', channel_id=route.channel_id) }}" class="inline" data-once>
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="word" value="{{ w.word }}"><input type="hidden" name="sounds" value="{{ w.sounds }}">
+              <input name="say" maxlength="39" size="14" placeholder="{{ _('say it like...') }}" aria-label="{{ _('How to write it for the voice') }} : {{ w.word }}">
+              <button name="decision" value="say" class="small">{{ _('Say it like this') }}</button>
+              <button name="decision" value="right" class="good small">{{ _('It is right') }}</button>
+            </form></li>{% endfor %}</ul>{% endif %}
           {% endfor %}
         </details>
         {% else %}<p class="muted small">{{ _('Pronunciation not checked') }} ({{ pr.reason }})</p>{% endif %}
@@ -195,6 +204,49 @@
       </tbody>
     </table></div>
     {% else %}<p class="muted">{{ _('No run yet.') }}</p>{% endif %}
+  </section>
+
+  <section class="panel" id="parts">
+    <div class="panel-title"><h2>{{ _('Kept videos and series') }}</h2></div>
+    {% if parts_message %}<p class="note">{{ parts_message }}</p>{% endif %}
+    {% if kept %}
+    <p class="muted small">{{ _('Each finished part is kept here until you publish it: the next video no longer erases it. With a date, YouTube makes the video public by itself, even when this computer is off.') }}</p>
+    {% for g in kept %}
+    <h3 class="mt-20"{% if g.subject %} lang="fr"{% endif %}>{{ g.subject or _('Other videos') }}</h3>
+    {% if g.ready > 1 %}
+    <form method="post" action="{{ url_for('parts_publish', channel_id=route.channel_id) }}" class="publish-form" data-once>
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="subject" value="{{ g.subject }}">
+      <label>{{ _('First part on') }} <input type="datetime-local" name="at" value="{{ g.next }}" required></label>
+      <label>{{ _('then one every (days)') }} <input type="number" name="every" value="2" min="1" max="30" required></label>
+      <button name="how" value="series" class="good small">{{ _('Schedule the whole series') }}</button>
+      <span class="small muted">{{ g.ready }} {{ _('parts without a date yet') }}</span>
+    </form>{% endif %}
+    <div class="kept-list">
+      {% for k in g['items'] %}
+      <div class="kept-row"><div>{% if k.part %}<strong>{{ _('Part') }} {{ k.part }}/{{ k.of }}</strong><br>{% endif %}<span lang="fr">{{ k.title }}</span>
+          <br><span class="small muted">{{ k.duration | clock }} · <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key) }}" target="_blank" rel="noopener">{{ _('Watch') }}</a>
+          {% if k.vertical %}· <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key, format='vertical') }}" target="_blank" rel="noopener">{{ _('vertical') }}</a>{% endif %}</span>
+          {% if k.replaced %}<br><span class="small muted">{{ _('replaced by a newer take') }}</span>{% endif %}
+          {% if k.words %}<br><span class="small warn">{{ _('words to listen to:') }} <span lang="fr">{{ k.words | join(', ') }}</span></span>{% endif %}</div>
+        <div>{% for platform in route.publish_platforms if platform in ('youtube', 'tiktok') %}{% set s = k[platform] %}
+          <div class="publish-form"><strong class="small">{{ 'TikTok' if platform == 'tiktok' else 'YouTube' }}</strong>
+            <span class="badge {{ {'public': 'ok', 'private': 'ok', 'scheduled': 'running', 'sending': 'running', 'failed': 'failed', 'waiting': 'warning'}.get(s.state, 'plain') }}">{{ _(s.state) }}</span>
+            {% if s.when %}<span class="small">{{ s.when }}</span>{% endif %}
+            {% if s.url and s.url.startswith('https://') %}<a class="small" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ _('See it') }}</a>{% endif %}
+            {% if s.reason %}<span class="small warn">{{ s.reason }}</span>{% endif %}</div>
+          {% if s.state in ('kept', 'waiting', 'failed') and not k.replaced and (platform == 'youtube' or k.vertical) %}
+          <form method="post" action="{{ url_for('parts_publish', channel_id=route.channel_id) }}" class="publish-form" data-once>
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ k.key }}"><input type="hidden" name="platform" value="{{ platform }}">
+            <button name="how" value="private" class="good small">{{ _('Send as private') }}</button>
+            <button name="how" value="public" class="small">{{ _('Publish as public') }}</button>
+            {% if platform == 'youtube' %}<input type="datetime-local" name="at" value="{{ g.next }}" aria-label="{{ _('Schedule') }}">
+            <button name="how" value="date" class="small">{{ _('Schedule') }}</button>
+            {% else %}<span class="small muted">{{ _('TikTok takes no date from here: send it on the day.') }}</span>{% endif %}
+          </form>{% endif %}{% endfor %}</div></div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% else %}<p class="muted">{{ _('No video kept yet: the parts of a series arrive here once finished.') }}</p>{% endif %}
   </section>
 
   <section class="panel" id="publish">

@@ -97,6 +97,48 @@ def test_a_video_is_approved_public_or_private():
     assert sent == ["public"] and got[2] == "private", (sent, got)
 
 
+def test_a_word_said_wrong_is_settled_by_the_user():
+    """VOICE_CORRECTED (2026-12-22): the channel's page lists each doubtful word with "right" and "say it like this"; the
+    standup names them beside the publication to approve, until they are settled."""
+    import json
+    from app.web import page
+    from app.web.app import app
+    folder, st = Path(tempfile.mkdtemp()), store()
+    channel = "breeze_(math)"
+    (folder / channel).mkdir()
+    word = lambda w: {"scene_id": 1, "word": w, "heard": "x", "sounds": "abc", "times": [3.0]}
+    (folder / channel / "render_manifest.json").write_text(json.dumps({"scenes": [], "pronunciation": {
+        "status": "checked", "words": 9, "isolated": [], "names": [], "mended": [word("écarts")],
+        "to_listen": [word("Dirichlet"), word("quartz")]}}), encoding="utf-8")
+    (folder / channel / "video.mp4").write_bytes(b"0")
+    st.request_approval("publish_video", channel + ":youtube", {"video": "v.mp4", "privacy": "private"})
+    saved, page.INSTANCE_DIR = page.INSTANCE_DIR, str(folder)
+    app.config.update(SUPERVISION_DB=st.db_path, PRONUNCIATIONS=str(folder / "words.json"))
+    try:
+        client = app.test_client()
+        client.get("/lang/fr")
+        text = client.get("/standup").get_data(as_text=True)
+        assert "Mots à écouter avant de publier" in text and "Dirichlet, quartz" in text
+        text = client.get("/channel/" + channel).get_data(as_text=True)
+        assert "Dis-le comme ça" in text and "Redits et corrigés" in text and "écarts" in text
+        token = client.get_cookie("csrf").value
+
+        def settle(**form):
+            return client.post(f"/channel/{channel}/word", data={"csrf": token, **form}, follow_redirects=True)
+        assert settle(word="Dirichlet", decision="right", sounds="abc").status_code == 200
+        assert "Noté" in settle(word="quartz", decision="say", say="couartse").get_data(as_text=True)
+        assert "seulement avec des lettres" in settle(word="quartz", decision="say", say="<b>").get_data(as_text=True)
+        assert settle(word="quartz", decision="x").status_code == 400
+        assert client.post(f"/channel/{channel}/word", data={"word": "quartz", "decision": "say", "say": "a"}).status_code in (400, 403)
+        kept = json.loads((folder / "words.json").read_text(encoding="utf-8"))
+        assert kept == {"names": {"dirichlet": {"sounds": "abc"}}, "say": {"quartz": "couartse"}}, kept
+        assert "Mots à écouter avant" not in client.get("/standup").get_data(as_text=True)
+    finally:
+        page.INSTANCE_DIR = saved
+        app.config.pop("SUPERVISION_DB", None)
+        app.config.pop("PRONUNCIATIONS", None)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted((k, v) for k, v in globals().items() if k.startswith("test_")):

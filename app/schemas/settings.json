@@ -1,6 +1,9 @@
 {
   "llm_provider": "deepseek",
   "llm_model": "deepseek-flash",
+  "llm_by_agent": {"agent002": "neon:gemini-3-8-flash", "agent003": "neon:gemini-3-8-flash", "agent004": "neon:gemini-3-8-flash", "agent005": "neon:gpt-6-1-terra"},
+  "llm_hard_cases": {"model": "neon:claude-opus-5-5", "agents": ["agent003", "agent004"], "from_revision": 2},
+  "neon_ceiling_per_video": 2,
   "ollama_model": "llama3.1:8b",
   "ollama_base_url": "http://localhost:11434/v1",
   "render_backend_by_channel": {
@@ -19,6 +22,8 @@
   ],
   "dry_run": false,
   "qa_strict_mode": true,
+  "demo_first": true,
+  "series": {"enabled": true, "max_parts": 6},
   "visual_gate": true,
   "burn_subtitles": true,
   "vertical": {"enabled": true},
@@ -36,8 +41,10 @@
     "min_gap_hours": 20,
     "headless": false
   },
+  "voice_stand_in": {"fr": "estelle"},
   "voice_by_channel": {
-    "breeze_(electronics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator"},
+    "breeze_(electronics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator",
+   "edge": {"voice": "fr-FR-RemyMultilingualNeural", "rate": "+3%"}},
     "breeze_(physics)": {"voice_id": "aQROLel5sQbj1vuIVi6B", "name": "Nicolas - Narrator"},
     "breeze_(math)": {"voice_id": "5OnMHwgTFgvPVwE8jP6B", "name": "Anaïs - Instructor"},
     "breeze_(economics)": {"voice_id": "5OnMHwgTFgvPVwE8jP6B", "name": "Anaïs - Instructor"},
@@ -122,7 +129,9 @@
   "prices": {
     "currency": "USD",
     "note": "Prix à tenir à jour à la main (app/costs.py) : relevés de mémoire, à vérifier sur les pages de tarifs de DeepSeek et d'ElevenLabs.",
-    "llm": {"deepseek": {"input_per_million": 0.28, "cached_input_per_million": 0.028, "output_per_million": 0.42},
+    "neon_credit": 100,
+    "llm": {"neon:gemini-3-8-flash": {"input_per_million": 1.5, "output_per_million": 7.5}, "neon:gpt-6-1-terra": {"input_per_million": 1, "output_per_million": 5}, "neon": {"input_per_million": 4, "output_per_million": 20, "note": "Claude Opus 5.5, neon.com/docs/ai-gateway, 2026-12-23"},
+            "deepseek": {"input_per_million": 0.28, "cached_input_per_million": 0.028, "output_per_million": 0.42},
             "ollama": {"input_per_million": 0, "output_per_million": 0}},
     "tts": {"elevenlabs": {"per_thousand_chars": 0.22}, "edge-tts": {"per_thousand_chars": 0}, "pocket": {"per_thousand_chars": 0}},
     "media": {"snapgen": {"per_credit": 0.005, "note": "Pack Premium de 10 $ = 2 000 crédits (bonus du 2026-12-07) ; 0,01 sans le bonus."}}

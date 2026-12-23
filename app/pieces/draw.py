@@ -5,7 +5,8 @@ declension), and handed to the page as LAYERS of plain shapes in the piece's own
 buildSimple "layers") only draws them: layer i comes in on set_state {"step": i + 1} (else one after the other
 from the pop), a path draws itself along its length, an item with "from" slides in from that offset, a layer
 with "fade_after": j dims when layer j comes. Two moving things never stop: "particles" (a gas) and "rings" (waves
-from one or two sources, the first one possibly moving: Doppler).
+from one or two sources, the first one possibly moving: Doppler); an item with "blink": [period, phase, share] comes
+and goes, there for that share of each period (the switches of a chip at work).
 
 No text of the brief is ever read as markup: texts are plain strings, the page sets them as textContent.
 

@@ -29,7 +29,7 @@ MODEL = os.path.join(ROOT, "app", "assets", "pronunciation", "ear.int8.onnx")
 VOCAB = os.path.join(ROOT, "app", "assets", "pronunciation", "vocab.json")
 APPROVED = os.path.join(ROOT, "app", "schemas", "pronunciations.json")
 CACHE = os.path.join(ROOT, "app", "instance", "pronunciation_cache")
-VERSION = 2                 # part of the cache key: change it with the rules below
+VERSION = 3                 # part of the cache key: change it with the rules below
 TIMEOUT_SEC = 900
 RATE, FRAMES_PER_SEC, PAD_SEC = 16000, 50.0, 0.3
 SLOW = 0.85                 # the second listening
@@ -67,6 +67,16 @@ def sounds(ipa):
     return [SAME.get(sound, sound) for sound in out]
 
 
+FRENCH_SOUNDS = set("aeiouyøœəɛɔ" + "pbtdkgfvszʃʒmnɲŋlʁ") | NASALS
+
+
+def spoken_alone(ipa):
+    """A French word's sounds, from which it may be written again for the voice; None for a word espeak-ng reads as English
+    ("firmware", said right in French, came back as « famouée » on 2026-12-22): the user decides for those."""
+    found = sounds(ipa)
+    return found if found and "(" not in ipa and set(found) <= FRENCH_SOUNDS else None
+
+
 def readable(heard):
     """Sounds as a French reader would spell them: "kiokaʁe" -> "kiokaré" (a hint, not a transcription)."""
     text = "".join(heard) if not isinstance(heard, str) else heard
@@ -100,7 +110,12 @@ def written_numbers(text, language):
     if language == "fr":
         text = re.sub(r"\b1er\b", "premier", re.sub(r"\b1re\b", "première", text))
         text = re.sub(r"\b(\d+)(?:e|ème|eme)\b", lambda m: num2words(int(m[1]), lang="fr", to="ordinal"), text)
-    return re.sub(r"\d+", lambda m: f" {num2words(int(m[0]), lang=language).replace('-', ' ')} ", text)
+    # 3,3 and 3.3 are one number with its comma said, 5 % is said too (Pocket was sent « trois . trois » and « % », 2026-12-22)
+    comma, percent = ("Komma", "Prozent") if language == "de" else ("virgule", "pour cent")
+    text = re.sub(r"(?<![\d.,])(\d+)[.,](\d+)(?![.,]?\d)", rf"\1 {comma} \2", text)
+    text = re.sub(r"(?<=\d)\s*%", f" {percent}", text)
+    text = re.sub(r"\d+", lambda m: f" {num2words(int(m[0]), lang=language).replace('-', ' ')} ", text)
+    return re.sub(r"\s+([.,])", r"\1", text)
 
 
 def expected_words(parts, phonemes, approved=None):
@@ -122,7 +137,10 @@ def expected_words(parts, phonemes, approved=None):
                 name = language == "fr" and not sentence_start and bare[:1].isupper() and bare.lower() not in CAPITALS_NOT_NAMES
                 known = (approved or {}).get(bare.lower())
                 part.append({"word": token, "language": language, "isolated": False, "name": name and not known,
-                             "sounds": sounds(known or LEXICON.get(language, {}).get(key) or ipa)})
+                             "sounds": sounds(known or LEXICON.get(language, {}).get(key) or ipa),
+                             # said by itself, without the liaison of the next word ("écarts à": ekaʁz): what a new spelling is made from
+                             "alone": spoken_alone(known or LEXICON.get(language, {}).get(key) or "".join(phonemes(token, language)))
+                             if language == "fr" else None})
                 sentence_start = False
         if foreign and len(part) == 1:
             part[0]["isolated"] = True
@@ -194,7 +212,7 @@ def verdict(words, normal, slow):
         elif word["name"]:
             out["names"].append(found)
         elif min(first["cost"], second["cost"]) >= FAULT:
-            out["to_listen"].append(found)
+            out["to_listen"].append({**found, "expected": word.get("alone")})     # app/voice_mend.py says it again from them
     return out
 
 
@@ -382,7 +400,8 @@ def report(checked, scenes):
     An isolated word or a name said several times is listed once, with all its times."""
     if checked.get("status") != "checked":
         return {"status": "not_checked", "reason": checked.get("reason")}
-    out = {"status": "checked", "words": 0, "to_listen": [], "isolated": [], "names": []}
+    out = {"status": "checked", "words": 0, "to_listen": [], "isolated": [], "names": [],
+           "mended": checked.get("mended") or [], "takes": checked.get("takes", 0)}
     for scene in scenes:
         result = checked["results"].get(str(scene.get("scene_id")))
         if not result:

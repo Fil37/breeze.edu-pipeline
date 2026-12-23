@@ -199,7 +199,7 @@ def case_publication():
         if status != "not_healthy" or "approval" not in str(error) or len(pending) != 1 or publication.get("url"):
             problems.append(f"the run published or did not ask: {status} {error} {pending}")
         target, params = pending[0]["target"], pending[0]["parameters"]
-        if target != "breeze_(math):youtube" or params.get("privacy") != "private" or len(params.get("video_sha256", "")) != 64:
+        if target != "breeze_(math):youtube#standalone" or params.get("privacy") != "private" or len(params.get("video_sha256", "")) != 64:
             problems.append(f"the request: {target} {params}")
         try:
             s.decide(pending[0]["approval_id"], True)          # no handler: nothing applied
@@ -210,10 +210,11 @@ def case_publication():
         outcome = s.decide(pending[0]["approval_id"], True, {"publish_video": lambda t, p: a008.publish_approved(t, p, settings, fake)})
         if outcome.get("privacy") != "private":
             problems.append(f"uploaded without a choice, not private: {outcome}")
-        if not outcome.get("applied") or uploads != [video]:
+        kept = os.path.join(folder, "kept", "standalone", "video.mp4")     # the copy asked for (app/library.py)
+        if not outcome.get("applied") or uploads != [kept]:
             problems.append(f"the approved video not uploaded: {outcome} {uploads}")
         a008.publish_one("breeze_(math)", "youtube", settings, video, {"title": "x"}, {})
-        with open(video, "ab") as f:
+        with open(kept, "ab") as f:
             f.write(b"changed")
         again = s.approvals()[0]
         outcome = a008.publish_approved(again["target"], again["parameters"], settings, fake)

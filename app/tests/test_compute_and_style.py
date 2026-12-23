@@ -87,7 +87,7 @@ def case_agents():
     answer = {"learning_outline": ["a", "b", "c"], "aha_moment": "x", "computed": [
         {"beat": 2, "compute_id": "sieve", "inputs": {"n": 100}, "result": "999"}, {"beat": 3, "compute_id": "invented", "inputs": {}}]}
     stubs = {"channel_dir": lambda c: "/nowhere", "load_json": lambda p: {"concept": "Les nombres premiers"},
-             "llm_call": lambda p: asked.append(p) or json.dumps(answer), "save_json": lambda p, d: saved.update(d),
+             "llm_call": lambda p, model=None, difficult=False: asked.append(p) or json.dumps(answer), "save_json": lambda p, d: saved.update(d),
              "find_route": lambda r, c: {"target_age_band": "14-18", "domain": "math"}, "finish": lambda *a, **k: None}
     old = {k: getattr(agent002, k) for k in stubs}
     old_p = agent002.provenance.check_inputs, agent002.provenance.register_artifact
@@ -118,7 +118,7 @@ def case_agents():
         with open(os.path.join(folder, "outline.json"), "w", encoding="utf-8") as f:
             json.dump(saved, f)
         script = {"scenes": [{"scene_id": n, "duration_sec": 40, "narration_text": "Jusqu'à cent, il en reste vingt-cinq en tout. " * 12} for n in (1, 2, 3)]}
-        stubs = {"channel_dir": lambda c: folder, "llm_call": lambda p: json.dumps(script), "copy_edit": lambda a, *x: (a, "no edit"),
+        stubs = {"channel_dir": lambda c: folder, "llm_call": lambda p, model=None, difficult=False: json.dumps(script), "copy_edit": lambda a, *x: (a, "no edit"), "undrawable": lambda *a: [],
                  "find_route": lambda r, c: {"domain": "math"}, "feedback_section": lambda *a: ("", None), "finish": lambda *a, **k: None}
         old = {k: getattr(agent003, k) for k in stubs}
         old_p = agent003.provenance.check_inputs, agent003.provenance.register_artifact

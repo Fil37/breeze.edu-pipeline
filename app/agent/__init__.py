@@ -182,11 +182,56 @@ def tracked(response, provider, model):
     return response
 
 
-def llm_call(prompt: str, model: str | None = None) -> str:
-    """Send one prompt to the provider in settings.llm_provider. Raises RuntimeError on any failure."""
+HARD_CASE_REVISION = 2      # the second refusal of the review: the redo goes to settings "llm_hard_cases"
+
+
+def chosen_model(agent, settings, difficult=False):
+    """(provider, model) of an agent's calls: settings "llm_by_agent" ("neon:gemini-3-8-flash"), the stronger model of
+    "llm_hard_cases" for an agent redone after a second refusal (or that says its case is `difficult`), else llm_provider / llm_model. Neon stops at
+    "neon_ceiling_per_video" dollars for the channel's run: the rest of that video goes to the usual provider."""
+    usual = settings.get("llm_provider"), settings.get("llm_model")
+    wanted = (settings.get("llm_by_agent") or {}).get(agent or "")
+    if not wanted:
+        return usual
+    hard = settings.get("llm_hard_cases") or {}
+    try:
+        revision = int((json.loads(os.environ.get("LBREEZE_QA_FEEDBACK") or "null") or {}).get("revision") or 0)
+    except (ValueError, TypeError, AttributeError):
+        revision = 0
+    if hard.get("model") and agent in (hard.get("agents") or []) and (difficult or revision >= hard.get("from_revision", HARD_CASE_REVISION)):
+        wanted = hard["model"]
+    provider, _, model = wanted.partition(":")
+    if provider == "neon":
+        spent, ceiling = costs.neon_spent(), settings.get("neon_ceiling_per_video", 2)
+        if spent >= ceiling:
+            print(f"WARNING: {agent}: {spent:.2f} $ of Neon credits used for this video (ceiling {ceiling} $): {usual[0]} goes on",
+                  file=sys.stderr, flush=True)
+            return usual
+    return provider, model
+
+
+def calling_agent():
+    """"agent003" when llm_call is called from app/agent/agent003_*.py, else None (app/series.py: the usual model)."""
+    found = re.match(r"(agent\d{3})_", os.path.basename(sys._getframe(2).f_globals.get("__file__") or ""))
+    return found.group(1) if found else None
+
+
+def llm_call(prompt: str, model: str | None = None, difficult: bool = False) -> str:
+    """Send one prompt to the calling agent's model (chosen_model). Raises RuntimeError on any failure; a failure of
+    Neon (credit used up, model down, empty answer) is not one: the usual provider answers instead."""
     settings = load_json(os.path.join(SCHEMAS_DIR, "settings.json"))
-    provider = settings.get("llm_provider")
-    model = model or settings.get("llm_model")
+    usual = settings.get("llm_provider"), model or settings.get("llm_model")
+    provider, chosen = usual if model else chosen_model(calling_agent(), settings, difficult)
+    try:
+        return ask_provider(provider, chosen, prompt, settings)
+    except RuntimeError as exc:
+        if provider != "neon" or usual[0] == "neon":
+            raise
+        print(f"WARNING: {chosen} (Neon) did not answer, {usual[0]} does: {str(exc)[:300]}", file=sys.stderr, flush=True)
+        return ask_provider(*usual, prompt, settings)
+
+
+def ask_provider(provider, model, prompt, settings) -> str:
     messages = [{"role": "user", "content": prompt}]
     try:
         if provider == "openai":
@@ -222,6 +267,15 @@ def llm_call(prompt: str, model: str | None = None) -> str:
             except EmptyAnswer as exc:              # asked once more, told to think less (the Riemann storyboard of 2026-12-15)
                 print(f"WARNING: {exc}; asked once more", file=sys.stderr, flush=True)
                 return ask([{"role": "user", "content": prompt + THINK_LESS}])
+        if provider == "neon":                 # Neon's AI Gateway (prepaid credits): Gemini, GPT and Claude behind one address
+            import openai
+            client = openai.OpenAI(base_url=require_env("NEON_AI_GATEWAY_BASE_URL").rstrip("/") + "/v1",
+                                   api_key=require_env("NEON_AI_GATEWAY_TOKEN"), timeout=300, max_retries=1)
+            response = tracked(client.chat.completions.create(model=model, messages=messages, max_tokens=32000), provider, model)
+            message = response.choices[0].message
+            if isinstance(message.content, list):          # Claude answers in blocks
+                message.content = "".join(b.get("text", "") for b in message.content if b.get("type") == "text")
+            return checked_answer(response, provider)
         if provider == "anthropic":
             require_env("ANTHROPIC_API_KEY")
             import anthropic
@@ -326,6 +380,7 @@ def run_standalone(run_fn):
         os.environ["LBREEZE_RUN_ID"] = args.run_id     # app.provenance.RUN_ID_ENV
     settings = load_json(os.path.join(SCHEMAS_DIR, "settings.json"))
     routes = load_json(os.path.join(SCHEMAS_DIR, "routes.json")) or []
+    costs.working_on(args.channel)
     try:
         result = run_fn(args.channel, settings, routes)
     except ValueError as exc:  # e.g. a mistyped channel_id

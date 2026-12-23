@@ -72,8 +72,9 @@ from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
-from app import pronunciation
-from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, said_parts, spelled_acronyms, voice_report   # the voice: ElevenLabs, else edge-tts
+from app import pronunciation, voice_mend
+from app.pieces.show import drawn_channel
+from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, one_voice, said_parts, spelled_acronyms, store_voice, voice_report   # the voice: ElevenLabs, else edge-tts
 # the ElevenLabs voice-overs already made, reused when a scene is rendered again with the same words (2026-12-07)
 VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance", "voice_cache")
 from app.render import fluent3d, fritzing
@@ -1907,6 +1908,11 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .with-subs .comparison-panel { bottom:118px; }
   /* Film behind the scene (D.footage): its frames full-frame over the theme's background, darkened so
      the titles (white, shadowed) and the drawing read over it. */
+  /* the opening film: clear, over the drawing, under the titles and the subtitles; it fades out on D.footage.clear */
+  #film { position:absolute; inset:0; z-index:30; background:#000; pointer-events:none; }
+  #film img { width:100%; height:100%; object-fit:cover; }
+  #film div { position:absolute; inset:0; background:linear-gradient(180deg, rgba(2, 6, 23, .66) 0%, rgba(2, 6, 23, 0) 26%, rgba(2, 6, 23, 0) 76%, rgba(2, 6, 23, .5) 100%); }
+  .film-on #title, .film-on #subtitle { z-index:31; color:#F8FAFC; text-shadow:0 2px 18px rgba(0, 0, 0, .8); }
   #footage { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #footage-shade { position:absolute; inset:0; background:linear-gradient(180deg, rgba(2, 6, 23, .62) 0%, rgba(2, 6, 23, .2) 40%, rgba(2, 6, 23, .2) 70%, rgba(2, 6, 23, .5) 100%); }
   .on-footage #title, .on-footage #subtitle { color:#F8FAFC; text-shadow:0 2px 18px rgba(0, 0, 0, .7); }   /* the panels end above the subtitles */
@@ -2748,7 +2754,7 @@ function arc(cx, cy, r, a0, a1) {               // an SVG pie slice from angle a
 }
 // The drawn pieces (app/pieces/draw.py): layers of plain shapes worked out in Python. Layer i comes in on
 // {"step": i + 1} (else one every SIMPLE_STEP s from the pop); a path draws itself; an item with "from" slides in;
-// "fade_after": j dims the layer when layer j comes; particles bounce and rings grow without end.
+// "fade_after": j dims the layer when layer j comes; particles bounce and rings grow without end, "blink" comes and goes.
 // The drawn pieces' default colours (app/pieces/draw.py PALETTE), turned into the theme's own palette (chalk): the
 // first (blue) becomes the accent, the second (orange) the second colour, and so on.
 const PIECE_DEFAULTS = ["#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"];
@@ -2768,7 +2774,7 @@ function buildLayers(ent, z, s, p) {
     }
     return markers[color];
   };
-  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = [];
+  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = []; p.blinks = [];
   z.layers.forEach((L, i) => {
     const g = sv("g", {opacity: 0}, s), layer = {g, fade_after: L.fade_after, hide: L.hide};
     if (L.clip) {                      // the layer kept inside a box (x, y, w, h)
@@ -2832,6 +2838,7 @@ function buildLayers(ent, z, s, p) {
         if (dot) dot.style.fill = it.c;
         p.waves.push({it, rings, dot});
       }
+      if (node && it.blink) p.blinks.push({node, on: it.blink, op: it.op ?? 1});
       if (node && it.from) p.slides.push({node, layer: i, from: it.from});
       // "delay": s after its layer; "until": j, gone when layer j comes (a bar replaced by the next one)
       if (node && ((it.delay && !it.draw) || Number.isInteger(it.until))) p.turns.push({node, layer: i, delay: it.delay || 0, until: it.until, op: it.op ?? 1});
@@ -2870,6 +2877,10 @@ function seekLayers(e, t, z, p, ease) {
   for (const u of p.turns) {
     const gone = Number.isInteger(u.until) ? ease(layerAt(e, u.until) + 0.3) : 0;
     u.node.style.opacity = u.op * (u.delay ? ease(layerAt(e, u.layer) + u.delay, 0.3) : 1) * (1 - gone);
+  }
+  for (const b of p.blinks) {          // "blink": [period, phase, share]: there for that share of each period, without end
+    const [period, phase, share] = b.on, u = (((t + phase) % period) + period) % period, soft = 0.12;
+    b.node.style.opacity = b.op * Math.max(0, Math.min(1, u / soft, (share * period - u) / soft));
   }
   for (const m of p.morphs) {          // from its first shape to its second, over 1.4 s once its layer is in
     const k = easeInOut(ease(layerAt(e, m.layer) + 0.3, 1.4));
@@ -3160,7 +3171,7 @@ function buildSimple(ent) {
       let label = null;
       if (f.label) { label = sv("g", {}, fg); const w = f.label.length * 15 + 36;
         sv("rect", {x: f.lx - w / 2, y: f.ly - 24, width: w, height: 46, rx: 23, fill: "var(--card)", stroke: f.colour, "stroke-width": 3}, label);
-        const t = txt(label, f.lx, f.ly + 9, f.label, "middle", "note"); Object.assign(t.style, {fontSize: "26px", fontWeight: 700, fill: "#0F172A"}); }
+        const t = txt(label, f.lx, f.ly + 9, f.label, "middle", "note"); Object.assign(t.style, {fontSize: "26px", fontWeight: 700, fill: "var(--ink)"}); }
       return {g: fg, path, len, dots}; });
     // the places' French names (program's words), white-haloed over the scenery; under a marker, below it
     p.names = z.names.map(n => { const t = txt(s, n.x, n.y, n.text, "middle", "note");
@@ -4674,12 +4685,21 @@ if (BGK === "plain") {
 if (STYLE.mode === "dark") BG.append(el("div", "vignette"));
 // Film behind the scene: one JPEG per frame, cut by agent010 next to this page (D.footage.dir, a folder
 // name it chose); seek shows the frame for t and waits until it is decoded.
-let FOOTAGE = null;
+let FOOTAGE = null, FILM = null;
 if (D.footage && D.footage.count > 0) {
-  FOOTAGE = el("img"); FOOTAGE.id = "footage"; BG.append(FOOTAGE, el("div")); BG.lastChild.id = "footage-shade";
-  stage.classList.add("on-footage");
+  if (D.footage.clear) {
+    FILM = el("div"); FILM.id = "film"; FOOTAGE = el("img"); FILM.append(FOOTAGE, el("div")); stage.append(FILM);
+  } else {
+    FOOTAGE = el("img"); FOOTAGE.id = "footage"; BG.append(FOOTAGE, el("div")); BG.lastChild.id = "footage-shade";
+    stage.classList.add("on-footage");
+  }
 }
 function seekFootage(t) {
+  if (FILM) {
+    const gone = easeInOut(progress(t, D.footage.clear, 0.6));
+    FILM.style.opacity = 1 - gone; FILM.style.display = gone >= 1 ? "none" : "block"; stage.classList.toggle("film-on", gone < 0.5);
+    if (gone >= 1) return null;
+  }
   const n = clamp(Math.floor(t * D.footage.fps + 1e-6), 0, D.footage.count - 1) + 1;
   const src = `${D.footage.dir}/${String(n).padStart(5, "0")}.jpg`;
   if (FOOTAGE.getAttribute("src") !== src) FOOTAGE.setAttribute("src", src);
@@ -4701,7 +4721,7 @@ if (STYLE.title === "kinetic") String(D.title || "").split(/(\s+)/).forEach(part
   if (!part.trim()) { TITLE.append(document.createTextNode(part)); return; }
   const w = el("span", "word", part); TITLE.append(w); TITLE_WORDS.push(w); });
 else TITLE.textContent = D.title || "";
-SUBTITLE.textContent = (STYLE.subtitle === "code" && !D.plan ? `// étape ${String(D.scene_number || 1).padStart(2, "0")} : ` : "") + (D.subtitle || "");
+SUBTITLE.textContent = (STYLE.subtitle === "code" && !D.plan && D.subtitle ? `// étape ${String(D.scene_number || 1).padStart(2, "0")} : ` : "") + (D.subtitle || "");
 // Title and subtitle on one line each, smaller if need be: a title on two lines ran over its subtitle
 // (physics, 2026-11-06: "Pourquoi la période d'un pendule augmente-t-elle avec l'amplitude ?").
 function oneLine(node, smallest) {
@@ -6509,7 +6529,7 @@ window.seek = function (t) {
   });
   if (FADE) FADE.style.opacity = easeInOut(progress(t, D.ending.at, D.ending.length));
   if (SUBS) {
-    const cue = D.subtitles.find(c => t >= c.at && t < c.end), text = cue ? String(cue.text) : "";
+    const cue = D.subtitles.find(c => t >= c.at && t < c.end), text = cue ? String(cue.text).replace(/ ([:;?!»])/g, "\u00a0$1").replace(/« /g, "«\u00a0") : "";   // « : » never alone at the start of a line
     if (SUBS.textContent !== text) SUBS.textContent = text;
     SUBS.style.opacity = cue ? 1 : 0;
   }
@@ -6829,7 +6849,7 @@ function wireProblems() {
 // The camera keeps working inside it. TikTok's tabs (top) and description (bottom) are left free.
 const PORTRAIT_MAX = 2.2;
 function drawnBox() {
-  const skip = new Set(["watermark", "progress"]);
+  const skip = new Set(["watermark", "progress", "film"]);
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   const room = stage.getBoundingClientRect();
   const take = (x0, y0, x1, y1) => { if (x1 - x0 < 1 || y1 - y0 < 1) return; l = Math.min(l, x0); t = Math.min(t, y0); r = Math.max(r, x1); b = Math.max(b, y1); };
@@ -6925,6 +6945,10 @@ document.fonts.ready.then(() => {
   window.layoutConflicts = [...new Set([...layoutConflicts(), ...textsOutside(), ...wireProblems(), ...cutTexts()])];
   buildCamera();
   portraitLayout();
+  if (FILM) {                                  // outside the camera and the enlarged drawing: the screen's own size
+    stage.append(FILM);
+    if (D.portrait) Object.assign(FILM.style, {inset: "auto", left: 0, top: "330px", width: `${D.portrait.width}px`, height: "1000px"});
+  }
   buildTimeline();
   window.seek(0); hideCoveredTicks(); window.sceneReady = true;
 });
@@ -7058,6 +7082,15 @@ def renderer_mark():
     the frame size and rate. Any change to them and no rendered scene is reused."""
     with open(os.path.abspath(__file__), "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()[:16] + f"|{FPS}|{WIDTH}x{HEIGHT}|{JPEG_QUALITY}|{VIDEO_CODEC}"
+
+
+def film_mark(footage):
+    """cached_visual's `extra`: the film behind the scene and the code that cuts it (render/footage.py). Without the code, a corrected
+    cut gave back the old frames (part 1, 2026-12-23). A scene with no film does not depend on it."""
+    if not footage:
+        return "null"
+    with open(film.__file__, "rb") as f:
+        return json.dumps(footage, sort_keys=True) + "|" + hashlib.sha256(f.read()).hexdigest()[:16]
 
 
 def cached_visual(page, html_path, duration, visual_path, cache_dir=None, extra="", used=None):
@@ -7306,6 +7339,30 @@ def portrait_data(data):
     return {**data, **extra, "entities": entities, "height": round(height), "portrait": PORTRAIT}
 
 
+FILM_FADE = 0.6            # s: the opening film gives way to the drawing
+
+
+def film_length(wanted, spoken, voice):
+    """How long the opening film plays: until the sentences said over it end (the next word's time), 10 s at most; None for
+    a film behind the scene."""
+    words = wanted.get("over_words") if isinstance(wanted, dict) else None
+    if not wanted.get("clip") or not isinstance(words, int):
+        return None
+    end = spoken[words][0] if len(spoken) > words else voice * 0.4
+    return round(max(2.0, min(film.FILM_SECONDS - FILM_FADE - 0.2, end)), 2)
+
+
+def after_film(events, clear):
+    """What was to come while the film plays comes as it ends, in the same order, half a second apart."""
+    if not clear:
+        return
+    early = sorted((e for e in events if is_number(e.get("at")) and e["at"] < clear), key=lambda e: e["at"])
+    later = min((e["at"] for e in events if is_number(e.get("at")) and e["at"] >= clear), default=clear + 60)
+    gap = min(0.5, max(0.05, (later - clear) / (len(early) + 1)))
+    for k, event in enumerate(early):
+        event["at"] = round(clear + 0.1 + k * gap, 2)
+
+
 def render_video(storyboard, script, video_path, folder, warnings, style=None, burn_subtitles=True, sound=None,
                  portrait_path=None, cache_dir=None):
     """1. every voice-over, 2. every picture in one browser session, 3. join and concatenate, and the
@@ -7326,20 +7383,36 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
     script_scenes = {s.get("scene_id"): s for s in script["scenes"]}
     try:
         # 1. Voices first (outside Playwright: see NOTES). Their length sets each scene's length.
-        jobs = []
+        how = {"voice_id": (sound or {}).get("voice_id"), "speed": (sound or {}).get("speed"), "edge": (sound or {}).get("edge"),
+               "foreign": foreign_voice(sound, storyboard), "pocket": (sound or {}).get("pocket")}
+
+        def say(name, narration, file_name, how=how):
+            """The voice-over of a scene: its word times ("spoken", what the actions' cues are timed on) and its engine."""
+            made = {"name": str(name), "text": narration, "audio": os.path.join(temp_dir, file_name + ".mp3"), "spoken": [],
+                    "engine": {}, "how": how, "parts": said_parts(narration, how["foreign"])}
+            cached_voice(narration, made["audio"], made["spoken"], made["engine"], cache_dir=VOICE_CACHE, **how)
+            return made
+
+        voices = []
         for number, scene in enumerate(storyboard["scenes"], start=1):
-            name = f"scene_{number:03d}"
-            source = script_scenes.get(scene["scene_id"], {})
-            narration = str(scene_field(source, "narration_text", "narration") or "").strip()
+            narration = str(scene_field(script_scenes.get(scene["scene_id"], {}), "narration_text", "narration") or "").strip()
             if not narration:
-                raise RuntimeError(f"{name} (scene_id {scene['scene_id']}): no narration in script.json")
-            audio_path = os.path.join(temp_dir, name + ".mp3")
-            spoken = []                    # when each word is said: the actions' cues are timed on it
-            engine = {}
-            voice = cached_voice(narration, audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE, (sound or {}).get("pocket"))
-            jobs.append({"name": name, "scene": scene, "source": source, "audio": audio_path, "voice": voice, "spoken": spoken,
-                         "subtitles": subtitle_cues(narration, spoken, voice, plain_math),
+                raise RuntimeError(f"scene_{number:03d} (scene_id {scene['scene_id']}): no narration in script.json")
+            voices.append(say(scene["scene_id"], narration, f"scene_{number:03d}"))
+        # a story: its dates are its plan; a demonstration channel: 15 s of titles read aloud are not a demonstration (2026-12-22)
+        plan = None if story_contract.is_contract(script) or (sound or {}).get("demo") else video_plan(script, storyboard)
+        if plan:
+            voices.append(say("plan", plan["narration"], "plan"))
+        stand_in = (sound or {}).get("stand_in")
+        voices = one_voice(voices, stand_in, lambda made: say(made["name"], made["text"], os.path.basename(made["audio"])[:-4] + "_b",
+                                                              {**how, "pocket": stand_in, "foreign": None}))
+        if (sound or {}).get("pronunciation"):       # each voice listened to, a word heard wrong said again: before anything is timed on it
+            sound["pronounced"] = voice_mend.mend(voices, store=lambda *a, **k: store_voice(*a, cache_dir=VOICE_CACHE, **k))
+        jobs = []
+        for number, (scene, made) in enumerate(zip(storyboard["scenes"], voices), start=1):
+            name, voice, spoken, engine = f"scene_{number:03d}", media_duration(made["audio"]), made["spoken"], made["engine"]
+            jobs.append({"name": name, "scene": scene, "source": script_scenes.get(scene["scene_id"], {}), "audio": made["audio"],
+                         "voice": voice, "spoken": spoken, "subtitles": subtitle_cues(made["text"], spoken, voice, plain_math),
                          "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, name + "_visual.mp4"),
                          "entry": {"scene_id": scene["scene_id"], "title": scene_title(scene, number), "voice_sec": round(voice, 2),
                                    "voice_engine": engine["used"], "voice_fallback": engine["fallback"],
@@ -7350,25 +7423,16 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             if hold:
                 job["total"] += hold
                 job["entry"]["reveal_hold_sec"] = hold
-        plan = None if story_contract.is_contract(script) else video_plan(script, storyboard)   # a story: its dates are its plan
         if plan:                           # the plan, after the hook
-            audio_path = os.path.join(temp_dir, "plan.mp3")
-            spoken, engine = [], {}
-            voice = cached_voice(plan["narration"], audio_path, spoken, engine, (sound or {}).get("voice_id"), (sound or {}).get("speed"),
-                                 foreign_voice(sound, storyboard), (sound or {}).get("edge"), VOICE_CACHE, (sound or {}).get("pocket"))
-            jobs.insert(PLAN_AFTER, {"name": "plan", "plan": plan, "audio": audio_path, "voice": voice, "spoken": spoken,
+            made = voices[-1]
+            voice, spoken, engine = media_duration(made["audio"]), made["spoken"], made["engine"]
+            jobs.insert(PLAN_AFTER, {"name": "plan", "plan": plan, "audio": made["audio"], "voice": voice, "spoken": spoken,
                                      "subtitles": subtitle_cues(plan["narration"], spoken, voice, plain_math),
                                      "total": voice + TAIL_PAUSE, "visual": os.path.join(temp_dir, "plan_visual.mp4"),
                                      "entry": {"scene_id": "plan", "title": PLAN_TITLE, "plan_source": plan["source"],
                                                "voice_sec": round(voice, 2),
                                                "voice_engine": engine["used"], "voice_fallback": engine["fallback"],
                                                "status": "ok", "error": None}})
-        if (sound or {}).get("pronunciation"):       # does each voice say its words? reported, never blocking
-            foreign = foreign_voice(sound, storyboard)
-            sound["pronounced"] = pronunciation.check_jobs([
-                {"name": str(job["entry"]["scene_id"]), "audio": job["audio"], "parts": said_parts(
-                    job["plan"]["narration"] if job.get("plan") else
-                    str(scene_field(job["source"], "narration_text", "narration") or "").strip(), foreign)} for job in jobs])
         total_chapters = len(storyboard["scenes"])
         strips = story_contract.story_strip(script)
         jobs[-1]["total"] += END_HOLD      # the video ends: its last picture held, then a fade, not a cut
@@ -7379,11 +7443,16 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
             if not wanted:
                 continue
             try:
-                clip = film.find_clip((wanted or {}).get("query"))
+                clear = film_length(wanted, job["spoken"], job["voice"])       # an opening film: seen clear, then the drawing
+                clip = film.clip_by_name(wanted["clip"]) if wanted.get("clip") else film.find_clip(wanted.get("query"))
                 folder_name = job["name"] + "_footage"
-                count = film.cut_frames(clip["file"], job["total"], os.path.join(temp_dir, folder_name), FPS, WIDTH, HEIGHT, ffmpeg)
-                job["footage"] = {"dir": folder_name, "count": count, "fps": FPS}
+                count = film.cut_frames(clip["file"], clear + FILM_FADE + 0.1 if clear else job["total"], os.path.join(temp_dir, folder_name), FPS, WIDTH, HEIGHT, ffmpeg,
+                                        whole=clip.get("duration") or film.FILM_SECONDS if clear else None)       # a clip cut
+                # shorter than the others was sped up as a 10 s one, then began again under the last words (part 1, 2026-12-23)
+                job["footage"] = {"dir": folder_name, "count": count, "fps": FPS, **({"clear": clear} if clear else {})}
                 job["entry"]["footage"] = film.credit(clip)
+                if clear:
+                    job["entry"]["film_sec"] = clear
             except Exception as exc:       # no clip found, network, ffmpeg: the scene keeps its drawing alone
                 warnings.append(f"{job['name']}: no footage for {wanted!r}: {exc}")
         for job in jobs:                   # the pictures shown in place of icons (an OBJECT's "illustration"): their credit
@@ -7412,7 +7481,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                         f.write(build_page(portrait_data(data)))
                     job["visual_portrait"] = os.path.join(temp_dir, job["name"] + "_portrait_visual.mp4")
                     cached_visual(tall, tall_path, job["total"], job["visual_portrait"], cache_dir,
-                                  json.dumps(job["entry"].get("footage"), sort_keys=True), used)
+                                  film_mark(job["entry"].get("footage")), used)
                 except Exception as exc:                 # noqa: BLE001 - the horizontal video goes on
                     portrait_ok = False
                     warnings.append(f"vertical version not made: {job['name']}: {exc}"[:300])
@@ -7449,6 +7518,11 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     job["entry"]["action_times"] = sorted(round(float(ev["at"]), 2) for ev in timeline(
                         job["scene"]["visual_brief"], job["total"], scene_field(job["source"], "duration_sec", "duration_seconds"),
                         job["spoken"]) if is_number(ev.get("at")))
+                    # the scenes where something HAPPENS (2026-12-22): appearing or being highlighted is not a demonstration; a
+                    # worked-out piece plays its own steps
+                    job["entry"]["changes"] = sum(1 for a in job["scene"]["visual_brief"].get("actions") or []
+                                                  if a.get("action") not in ("spawn", "despawn", "emphasize")) + sum(
+                        1 for e in job["scene"]["visual_brief"].get("entities") or [] if e.get("type") in DRAWN)
                     still = longest_still(job["entry"]["action_times"], job["total"])
                     job["entry"]["still_words"] = words_between(job["spoken"], *still)
                     data["transition"] = job["scene"].get("transition_in")     # agent004's: the scene's entrance
@@ -7459,6 +7533,12 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     data["watermark"] = mark
                     if job.get("footage"):
                         data["footage"] = job["footage"]
+                        after_film(data.get("events") or [], job["footage"].get("clear"))
+                        if job["footage"].get("clear"):          # the film moves: nothing is still while it plays
+                            clear = job["footage"]["clear"]
+                            job["entry"]["action_times"] = sorted([t for t in job["entry"]["action_times"] if t > clear]
+                                                                  + [round(clear * k / 3, 2) for k in range(4)])
+                            job["entry"]["still_words"] = words_between(job["spoken"], *longest_still(job["entry"]["action_times"], job["total"]))
                     if job is jobs[-1]:
                         data["ending"] = {"at": round(job["total"] - END_FADE, 2), "length": END_FADE}
                     strip = strip_data(strips.get(job["scene"]["scene_id"]), job["spoken"], job["total"])
@@ -7471,7 +7551,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     job["sounds"] = [(ev["at"], SCENE_SOUNDS[ev.get("action")]) for ev in data.get("events", [])
                                      if ev.get("action") in SCENE_SOUNDS and is_number(ev.get("at"))]
                     conflicts, reused = cached_visual(page, html_path, job["total"], job["visual"], cache_dir,
-                                                      json.dumps(job["entry"].get("footage"), sort_keys=True), used)
+                                                      film_mark(job["entry"].get("footage")), used)
                     job["entry"]["reused_visual"] = reused
                     draw_portrait(job, data)
                     job["entry"]["layout_conflicts"] = conflicts
@@ -7554,7 +7634,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
              "language": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("language"),
              "edge": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("edge"),
              "pocket": (settings.get("voice_by_channel", {}).get(channel_id) or {}).get("pocket"),
-             "pronunciation": settings.get("pronunciation_check", True),
+             "stand_in": settings.get("voice_stand_in"),
+             "pronunciation": settings.get("pronunciation_check", True), "demo": drawn_channel(channel_id),
              "watermark": settings.get("watermark_by_channel", {}).get(channel_id)}
     try:
         if settings.get("dry_run", True):

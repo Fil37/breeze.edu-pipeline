@@ -52,7 +52,12 @@ def subtitle_cues(narration, spoken, voice, display=lambda text: text):
     """[{"at", "end", "text"}] for one voice-over (seconds from its start). `spoken`: the voice's word
     timings [(seconds, word)]; without them the lines share the voice's length by their length.
     `display` turns a line into the text shown (agent010: LaTeX-like ^ and _ into plain symbols)."""
-    lines = lines_of(narration)
+    lines = []
+    for line in lines_of(narration):           # « ». » alone under the picture (2026-12-22): a line with no word joins the one before
+        if lines and not any(c.isalnum() for c in line):
+            lines[-1] += " " + line
+        else:
+            lines.append(line)
     if not lines:
         return []
     words = [(at, word) for at, text in (spoken or []) for _, word in narration_words(text)]

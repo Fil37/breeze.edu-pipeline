@@ -20,20 +20,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        parse_llm_json, run_standalone, save_json)
-from app import channel_profiles, compute_catalog, provenance, story_contract
-from app.pieces.show import drawn_channel
+from app import channel_profiles, compute_catalog, provenance, series, story_contract
+from app.pieces.show import drawn_channel, show_names
 
 AGENT = "agent002"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
 # user approves their activation on the standup).
 SKILLS = [
-    {"skill_id": "learning_outline", "version": "1.1", "objective": "Build the learning arc, from the misconception to the aha moment",
-     "summary": "Formats: concept, project, problem, course, story; five acts for an exam error; on a drawn channel (theme chalk) each beat says what the viewer will see, two beats of dates at most."},
+    {"skill_id": "learning_outline", "version": "1.2", "objective": "Build the learning arc, from the misconception to the aha moment",
+     "summary": "Formats: concept, project, problem, course, story; five acts for an exam error; on a demonstration channel each beat says what the viewer will see, two beats of dates at most."},
 ]
 
 PROMPT = """You are a curriculum designer. Turn this research into a learning arc for age {age}.
 Research: {research}
-Start from the misconception, build up step by step, and land on one clear "aha moment".
+Start from the question a curious viewer asks (or the misconception, when there is a common one), build up step by step, and land on one clear "aha moment".
 For a measure, a law, a tax, a policy or a news event, the first beats say what it is, who proposed it
 and when, where it stands and who is concerned (from the research's facts), before its mechanism.
 Do not write narration and do not describe visuals in detail: only the teaching steps.
@@ -140,12 +140,15 @@ def story_outline(prompt, timeline):
 # A drawn channel (theme chalk): the chalk trial of 2026-12-07 got a chronology (« 1859 : Riemann… », « 1896 :
 # Hadamard… », « 1900 : Hilbert… », « 1914 : Hardy… »): beats of dates and names, drawn as 6 timelines out of 12.
 DRAWN_OUTLINE = """
-DRAWN CHANNEL: every beat will be ONE PICTURE of the mathematics itself (the program draws it: a sieve of the primes,
-the count of the primes against x / ln x, the zeros of zeta on their line, a series adding up, a complex number
-turning...). So each beat says WHAT THE VIEWER WILL SEE and what it reveals, not only who and when: « Riemann relie
-les zéros aux nombres premiers » becomes « compter les nombres premiers jusqu'à 1000 : la marche suit presque x / ln
-x ; Riemann voit que l'écart vient des zéros ». Dates and names stay in the beat as words; at most two beats are
-only a matter of dates. Act 2 works ONE example through, with its numbers, step by step.
+DEMONSTRATION CHANNEL: every beat will be ONE REAL EXAMPLE the viewer watches happen (the program draws it and works its
+values out). So each beat says WHAT THE VIEWER WILL SEE and what it reveals, never a definition nor a list of notions:
+« Riemann relie les zéros aux nombres premiers » becomes « compter les nombres premiers jusqu'à 1000 : la marche monte
+de moins en moins vite, comme x / ln x »; « le code source est traduit en code machine » becomes « la ligne c = 2 + 3 ; ses trois instructions
+en bits, puis les registres passent à 2, à 3, puis à 5 ». Fewer notions, each one seen.
+The beats make one small story: a question (the first beat opens on a problem or a surprising result), a first try, what is
+observed, why (shown, not told), the result that answers the question. Dates and names stay in the beat
+as words; at most two beats are only a matter of dates. ONE example is worked through, with its numbers, step by step.
+What the program can show on this channel:
 """
 
 
@@ -226,7 +229,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             k: v for k, v in research.items() if k not in ("unsourced_events", "unsourced_facts", "story_problems")}
         domain = route.get("domain")
         if domain != "language" and drawn_channel(channel_id):      # the picture is chosen with the words
-            prompt = prompt.replace("\nAnswer with JSON only", DRAWN_OUTLINE.replace("{", "{{").replace("}", "}}")
+            prompt = prompt.replace("\nAnswer with JSON only", (DRAWN_OUTLINE + show_names(domain) + series.outline_note(research)).replace("{", "{{").replace("}", "}}")
                                     + "Answer with JSON only", 1)
         prompt = prompt.format(age=route["target_age_band"], research=told).replace(
             "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
@@ -254,6 +257,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                 outline["acts"][3] = LEVEL_ACT4.get(episode.get("level"), outline["acts"][3])
                 outline.update(episode=episode, next_episode=research.get("next_episode"),
                                level_change=research.get("level_change", False))
+        if research.get("series"):
+            outline["series"] = research["series"]
         if research.get("items"):
             outline["items"] = research["items"]
         if research.get("facts"):          # the script says only these figures (agent003), the QA checks them (agent005)

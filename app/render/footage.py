@@ -321,6 +321,43 @@ def generated_clip(query, prompt, key, index=None, call=None, wait=None, spent=N
     raise FootageError(f"snapgen: the clip was not made after {GENERATION_MAX_ATTEMPTS} attempts ({last_error})")
 
 
+# ---- the opening film of a demonstration (the user, 2026-12-22: « tu as un modèle de genai pour des videos », « une génération
+# [qui] parle de 3 choses »): one clip of 10 s holds up to three shots, shown clear and full-frame while the first
+# sentences are said, then the drawing takes over
+FILM_SHOTS_MAX = 3
+FILM_SECONDS = 10
+
+
+def shots_prompt(shots):
+    n = len(shots)
+    each = f"in exactly {('one', 'two', 'three')[n - 1]} shot{'s with clean hard cuts' if n > 1 else ''}, about {round(FILM_SECONDS / n)} seconds each"
+    told = " ".join(f"Shot {i}: {' '.join(str(s).split()).rstrip('.')}." for i, s in enumerate(shots, 1))
+    end = " No people in the foreground, no text, no letters, no logos, no brand."
+    return (f"Photorealistic video {each}, same calm soft lighting. " + told)[:PROMPT_MAX_CHARS - len(end)] + end
+
+
+def film_of(shots, key, spent=None, make=None):
+    """The clip's name in the index for these shots: made once, then found again (a revision costs nothing)."""
+    import hashlib
+    query = "film:" + hashlib.sha256(json.dumps(shots).encode()).hexdigest()[:16]
+    index = load_index()
+    known = index["queries"].get(query)
+    if known and known not in (index.get("rejected") or {}) and os.path.exists(os.path.join(FOOTAGE_DIR, (index["clips"].get(known) or {}).get("file") or "-")):
+        return known
+    if not key:
+        raise FootageError("no SNAPGEN_API_KEY")
+    clip = (make or generated_clip)(query, shots_prompt(shots), key, spent=spent)
+    return f"snapgen:{clip['uuid']}"
+
+
+def clip_by_name(name):
+    clip = load_index()["clips"].get(name) or {}
+    path = os.path.join(FOOTAGE_DIR, clip.get("file") or "-")
+    if not os.path.exists(path):
+        raise FootageError(f"no file for the clip {name}")
+    return {**clip, "file": path}
+
+
 def credit(clip):
     """What the render manifest and the video's description keep of a clip."""
     if clip.get("source") == "pixabay":
@@ -330,12 +367,18 @@ def credit(clip):
     return {"source": clip.get("source"), "name": clip.get("name"), "query": clip.get("query")}
 
 
-def cut_frames(clip_path, seconds, folder, fps, width, height, ffmpeg):
+FASTEST = 1.8              # an opening film shorter than its clip is sped up to there, so that its last shot is seen
+
+
+def cut_frames(clip_path, seconds, folder, fps, width, height, ffmpeg, whole=None):
     """The clip as JPEG frames covering `seconds` (looped if shorter), cropped to fill width x height,
-    in `folder` (00001.jpg...). Returns how many."""
+    in `folder` (00001.jpg...). Returns how many. whole: the clip's length, all of it shown in `seconds` (sped up, FASTEST at most),
+    played once: when it is shorter its last picture stays. Looped, its first shot came back under the fade (part 1, 2026-12-23)."""
+    speed = max(1.0, min(FASTEST, whole / seconds)) if whole else 1.0
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
-    ffmpeg(["-stream_loop", "-1", "-i", clip_path, "-t", f"{seconds:.3f}", "-an",
-            "-vf", f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},fps={fps}",
+    ffmpeg([*([] if whole else ["-stream_loop", "-1"]), "-i", clip_path, "-t", f"{seconds:.3f}", "-an",
+            "-vf", (f"setpts=PTS/{speed:.4f}," if speed > 1 else "") + f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},fps={fps}"
+            + (f",tpad=stop_mode=clone:stop_duration={seconds:.3f}" if whole else ""),
             "-q:v", "3", os.path.join(folder, "%05d.jpg")], "cut footage frames")
     return len([name for name in os.listdir(folder) if name.endswith(".jpg")])

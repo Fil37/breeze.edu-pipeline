@@ -19,7 +19,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIR = os.path.join(ROOT, "app", "assets", "kicad3d")
 MODELS = os.path.join(DIR, "models")
-FRAME = (480, 360)          # one view, px
+FRAME = (720, 540)          # one view, px (480 x 360 until 2026-12-23: blurred once shown large, alone)
 TURN = 12                   # views going round (30° apart)
 ELEVATION = 28              # degrees above the board
 SUPERSAMPLE = 2

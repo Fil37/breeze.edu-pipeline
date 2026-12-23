@@ -135,6 +135,22 @@ class ComponentType(str, Enum):
     PRIME_STAIRS = "PRIME_STAIRS"            # the primes counted up to x, a staircase, against x / ln x and li(x)
     MAGNITUDE_BARS = "MAGNITUDE_BARS"        # values thousands of times apart on a scale of powers of ten, one without end
     SUMMARY_FLOW = "SUMMARY_FLOW"            # a story in one picture: small drawings joined by arrows, its sentence
+    HAIR_SCALE = "HAIR_SCALE"                # how small a transistor is, beside a hair
+    POWER_CUT = "POWER_CUT"                  # a file on a disk, in memory, in the processor; then the power is cut
+    TRANSISTOR_SWITCH = "TRANSISTOR_SWITCH"  # one transistor, blocking at 0 V, letting through at 5 V
+    CHIP_ZOOM = "CHIP_ZOOM"                  # a chip, the switches inside it, one of them open then closed
+    BIT_VALUES = "BIT_VALUES"                # a number made with cases worth 1, 2, 4, 8
+    TEXT_BITS = "TEXT_BITS"                  # a word turned into its numbers, its bits, the voltages on a wire
+    CODE_RUN = "CODE_RUN"                    # a line of code, its real AVR machine code, the registers as it runs
+    GATE_SWITCHES = "GATE_SWITCHES"          # two transistors as switches: the four cases of AND or OR
+    BINARY_ADD = "BINARY_ADD"                # an addition in base 2 with its carries
+    CLOCK_RACE = "CLOCK_RACE"                # two processors over the same time: ticks, instructions done
+    LED_RESISTOR = "LED_RESISTOR"            # the same LED with two or three resistors: its current, its light
+    LAMPS = "LAMPS"                          # the same lamps in series and in parallel
+    VOLTAGE_DIVIDER = "VOLTAGE_DIVIDER"      # a voltage split between two resistors
+    RC_CHARGE = "RC_CHARGE"                  # a capacitor filling through a resistor
+    PWM_LIGHT = "PWM_LIGHT"                  # a signal on part of the time, its mean, the lamp
+    AMPLIFIER = "AMPLIFIER"                  # a sine times the gain, cut at the supply
     MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
     VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin
     SURFACE_3D = "SURFACE_3D"                # a surface z = f(x, y) in perspective, its level curves, its critical point

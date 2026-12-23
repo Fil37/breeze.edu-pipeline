@@ -6,6 +6,7 @@ French voice-overs for the renderer (agent010): generate_voice(text, mp3_path, s
      is said, so the word timings agent010 times its cues on are kept.
      A channel with "pocket" in its voice_by_channel ({"fr": "estelle", "de": "juergen"}) uses Pocket TTS instead
      (free, on this machine: app/pocket_voice.py), and edge-tts when it fails.
+     ElevenLabs down on one scene: agent010 has the whole video said by "voice_stand_in" (Pocket, Estelle): one_voice.
   2. edge-tts otherwise, or when ElevenLabs fails (network, timeout, invalid key, quota): a WARNING
      on stderr, and the scene gets the edge-tts voice instead, so the render never stops for that.
      edge-tts also gives word timings (WordBoundary events).
@@ -37,7 +38,7 @@ import time
 
 import requests
 
-from app import costs, pocket_voice
+from app import costs, pocket_voice, voice_mend
 from app.language_examples import WORD, foreign_quotes, is_foreign_word
 
 try:
@@ -219,6 +220,7 @@ def normalize_text_for_tts(text: str) -> str:
     text = str(text or "")
     for pattern, replacement in TTS_RULES:
         text = pattern.sub(replacement, text)
+    text = voice_mend.with_say(text)           # the words the user chose how to say (Pronunciation, on the channel's page)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -435,6 +437,9 @@ def voice_key(text, voice_id, speed, foreign, edge, pocket=None):
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
     made_with = {"text": text, "voice": voice, "speed": speed, "foreign": foreign, "edge": edge, "model": model,
                  "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT, **({"pocket": pocket} if pocket else {})}
+    say = voice_mend.say_used(str(text))
+    if say:
+        made_with["say"] = say
     return hashlib.sha256(json.dumps(made_with, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
@@ -465,13 +470,20 @@ def cached_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, speed=
     said = [] if spoken is None else spoken
     made = {} if engine is None else engine
     duration = generate_voice(text, mp3_path, said, made, voice_id, speed, foreign, edge, pocket)
-    if made.get("used") == own and (pocket or edge is None):
-        os.makedirs(cache_dir, exist_ok=True)
-        prune_voices(cache_dir)
-        shutil.copyfile(mp3_path, audio)
-        with open(meta, "w", encoding="utf-8") as f:
-            json.dump({"words": [list(w) for w in said], "chars": len(text)}, f, ensure_ascii=False)
+    store_voice(text, mp3_path, said, made, voice_id, speed, foreign, edge, cache_dir, pocket)
     return duration
+
+
+def store_voice(text, mp3_path, spoken, engine, voice_id=None, speed=None, foreign=None, edge=None, cache_dir=None, pocket=None):
+    """Keep a voice-over in the cache under `text` (a corrected take replaces the first one: app/voice_mend.py)."""
+    if not cache_dir or engine.get("used") != ("pocket" if pocket else "elevenlabs") or not (pocket or edge is None):
+        return
+    os.makedirs(cache_dir, exist_ok=True)
+    prune_voices(cache_dir)
+    path = os.path.join(cache_dir, voice_key(text, voice_id, speed, foreign, edge, pocket))
+    shutil.copyfile(mp3_path, path + ".mp3")
+    with open(path + ".json", "w", encoding="utf-8") as f:
+        json.dump({"words": [list(w) for w in spoken], "chars": len(text)}, f, ensure_ascii=False)
 
 
 def prune_voices(cache_dir, days=VOICE_CACHE_DAYS):
@@ -568,6 +580,25 @@ def generate_voice(text, mp3_path, spoken=None, engine=None, voice_id=None, spee
     return media_duration(mp3_path)
 
 
+def one_voice(voices, stand_in, again):
+    """ElevenLabs failed on a scene: the whole video is said by the stand-in ("voice_stand_in" in settings.json, a Pocket
+    voice, free: Estelle, chosen by the user 2026-12-22), so that its voice does not change on the way. `again(made)`
+    says one voice-over with it. Returns the voices; the stand-in down too: those there were."""
+    failed = next((v["engine"]["fallback"] for v in voices if v["engine"].get("fallback")), None)
+    if not failed or not stand_in or any((v.get("how") or {}).get("pocket") for v in voices):
+        return voices
+    said = []
+    for made in voices:
+        new = again(made)
+        said.append(new)
+        if new["engine"].get("used") != "pocket":
+            warn("the stand-in voice failed too: the voices already made are kept")
+            return voices
+    for new in said:
+        new["engine"]["fallback"] = f"ElevenLabs: {failed}"[:200]
+    return said
+
+
 def voice_report(scenes, warnings):
     """For render_manifest.json: the video's voice engine from its scenes' "voice_engine" ("elevenlabs",
     "pocket", "edge-tts", "mixed" when they differ, None when no voice was made, e.g. a dry run). Adds a warning
@@ -576,6 +607,6 @@ def voice_report(scenes, warnings):
     fell_back = [str(scene["scene_id"]) for scene in scenes if scene.get("voice_fallback")]
     if fell_back:
         own = "Pocket" if any(str(scene.get("voice_fallback")).startswith("Pocket") for scene in scenes) else "ElevenLabs"
-        warnings.append(f"voice: {own} failed for scene(s) {', '.join(fell_back)}, edge-tts stood in"
+        warnings.append(f"voice: {own} failed for scene(s) {', '.join(fell_back)}, {'the Pocket voice' if engines == {'pocket'} else 'edge-tts'} stood in"
                         + (" (mixed voices in the video)" if len(engines) > 1 else ""))
     return "mixed" if len(engines) > 1 else next(iter(engines), None)

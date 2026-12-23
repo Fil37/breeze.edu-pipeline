@@ -71,6 +71,9 @@ with tempfile.TemporaryDirectory() as folder:
     path = os.path.join(folder, "names.json")
     p.approve("Alpöge", "alpœʒ", path)
     check("6 approve() is read back", p.approved_names(path) == known and p.approved_names(path + "x") == {})
+check("7 decimals", p.written_numbers("entre 0 et 3,3 volts", "fr").split() == "entre zéro et trois virgule trois volts".split()
+      and p.written_numbers("3.3 volts, 5 %.", "fr").split() == ["trois", "virgule", "trois", "volts,", "cinq", "pour", "cent."]
+      and "Komma" in p.written_numbers("2,5 Liter", "de") and "virgule" not in p.written_numbers("le 12.11.2026", "fr"))
 check("7 numbers", p.written_numbers("10 000 euros", "fr").split() == ["dix", "mille", "euros"]
       and p.written_numbers("le 1er", "fr").split() == ["le", "premier"] and "deuxième" in p.written_numbers("le 2e zéro", "fr"))
 model, run = p.MODEL, subprocess.run

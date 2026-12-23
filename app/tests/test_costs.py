@@ -51,6 +51,17 @@ def case_llm():
                   [f"1 M tokens in (400 k cached), 500 k out: {costs.money(spent['llm_cost'])}"])
 
 
+def case_neon():
+    """The four columns of the standup (the user, 2026-12-23: « distinguer le coût ElevenLabs du coût LLM »)."""
+    table = {"llm": {"neon": {"input_per_million": 4, "output_per_million": 20}, "deepseek": {"input_per_million": 1, "output_per_million": 1}},
+             "tts": {"elevenlabs": {"per_thousand_chars": 0.2}}, "media": {"snapgen": {"per_credit": 0.005}}}
+    llm = lambda who: {"kind": "llm", "provider": who, "model": "m", "input_tokens": 1_000_000, "output_tokens": 0, "cached_input_tokens": 0}      # noqa: E731
+    spent, unpriced = costs.totals([llm("neon"), llm("deepseek"), {"kind": "tts", "engine": "elevenlabs", "chars": 1000},
+                                    {"kind": "media", "provider": "snapgen", "model": "m", "credits": 2}], table)
+    got = [round(spent[k], 4) for k in ("neon_cost", "llm_cost", "tts_cost", "media_cost", "cost")]
+    return report("Claude, DeepSeek, voice and films apart", [] if got == [4, 5, 0.2, 0.01, 5.21] and not unpriced else [f"{got} {unpriced}"])
+
+
 def case_voice():
     problems = []
     costs.PENDING.clear()
@@ -131,5 +142,5 @@ def case_money():
 
 
 if __name__ == "__main__":
-    results = [case_llm(), case_voice(), case_ledger(), case_money()]
+    results = [case_llm(), case_neon(), case_voice(), case_ledger(), case_money()]
     sys.exit(0 if all(results) else 1)

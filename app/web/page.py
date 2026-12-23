@@ -306,7 +306,8 @@ def standup():
 def costs(days=14):
     """What the runs cost, from app/costs.py's app/instance/costs_history.json (it counts the voice too): the last
     run (every channel of the last orchestrator run) with its AI and voice parts, and one row per day (runs,
-    LLM calls, tokens, AI $, voice $, total), newest first. None when nothing is recorded yet."""
+    LLM calls, tokens, then DeepSeek $, Claude (Neon credits) $, ElevenLabs $, snapgen $, total), newest first; "neon": what is left of the credit
+    of settings "prices" "neon_credit", from the runs recorded here only. None when nothing is recorded yet."""
     history = [h for h in load_json(os.path.join(INSTANCE_DIR, "costs_history.json")) or []
                if isinstance(h, dict) and isinstance(h.get("total"), dict) and h.get("finished_at")]
     if not history:
@@ -315,7 +316,10 @@ def costs(days=14):
         "runs": len(rows), "llm_calls": sum(r["total"].get("llm_calls", 0) for r in rows),
         "tokens": sum(r["total"].get("input_tokens", 0) + r["total"].get("output_tokens", 0) for r in rows),
         "llm_cost": round(sum(r["total"].get("llm_cost", 0) for r in rows), 4),
+        "neon_cost": round(sum(r["total"].get("neon_cost", 0) for r in rows), 4),
+        "other_llm_cost": round(sum(r["total"].get("llm_cost", 0) - r["total"].get("neon_cost", 0) for r in rows), 4),
         "tts_cost": round(sum(r["total"].get("tts_cost", 0) for r in rows), 4),
+        "media_cost": round(sum(r["total"].get("media_cost", 0) for r in rows), 4),
         "cost": round(sum(r["total"].get("cost", 0) for r in rows), 4)}
     last = max(history, key=lambda h: h["finished_at"])
     run = [h for h in history if h.get("orchestrator_run_id") == last.get("orchestrator_run_id")] if \
@@ -323,7 +327,10 @@ def costs(days=14):
     by_day = {}
     for h in history:
         by_day.setdefault(h["finished_at"][:10], []).append(h)
+    credit = ((load_json(os.path.join(SCHEMAS_DIR, "settings.json")) or {}).get("prices") or {}).get("neon_credit")
+    used = round(sum(h["total"].get("neon_cost", 0) for h in history), 4)
     return {"currency": last.get("currency", "USD"),
+            "neon": {"credit": credit, "used": used, "left": round(credit - used, 2)} if credit else None,
             "last": {**sum_up(run), "run_id": last.get("orchestrator_run_id") or last.get("run_id"),
                      "channels": [h["channel"] for h in run]},
             "days": [{"day": day, **sum_up(rows)} for day, rows in sorted(by_day.items(), reverse=True)[:days]]}

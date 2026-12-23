@@ -118,6 +118,13 @@ def named_steps(name, state, narration):
         wanted = STEP_WORDS[name]
     else:
         return {}
+    if name == "CHIP_ZOOM":                            # « qu'y a-t-il à l'intérieur ? » asks: the inside comes with the answer, not before
+        k = 0
+        for sentence in re.findall(r"[^.!?…]+[.!?…]*", str(narration)):
+            n = len(narration_words(sentence))
+            if sentence.rstrip().endswith("?"):
+                words[k:k + n] = ["·"] * n
+            k += n
     text, starts, at = " ".join(words), [], 0
     for w in words:
         starts.append(at)

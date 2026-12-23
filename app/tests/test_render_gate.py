@@ -36,7 +36,7 @@ import types
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 import app.agent as helpers                                       # noqa: E402
-from app import provenance, web_research                          # noqa: E402
+from app import costs, provenance, web_research                          # noqa: E402
 from app.agent import agent000_breeze as orchestrator             # noqa: E402
 from app.agent import agent001_conceptresearcher as agent001      # noqa: E402
 from app.agent import agent005_educationqa as agent005            # noqa: E402
@@ -218,7 +218,7 @@ def case_look():
     if calls.get("agent010") or calls.get("agent007") or statuses.get("agent005") != "critical" or "no voice paid" not in out:
         problems.append(f"never right: {calls}, {statuses}")
     calls, statuses, _, out = run_orchestrator([good], seen=[RuntimeError("model down")])
-    if calls.get("agent010") != 1 or statuses.get("agent005") != "not_healthy" or "NOT looked at" not in out:
+    if calls.get("agent010") or calls.get("agent007") or statuses.get("agent005") != "critical" or "NOT looked at" not in out:
         problems.append(f"could not look: {statuses}, {out[-200:]}")
     calls, _, _, _ = run_orchestrator([good], seen=[[fault]], drawn=False)
     if calls.get("agent010") != 1:
@@ -227,6 +227,26 @@ def case_look():
     if "not looked at: switched off" not in out:
         problems.append("switched off in silence")
     return report("4b. the pictures looked at before the voice: corrected first, never paid while wrong, never skipped in silence", problems)
+
+
+def case_ceiling():
+    """The models' ceiling stops the run before the revision that would pass it; the dearest model waits for a scene refused twice."""
+    problems, good = [], {"scenes": []}
+    fault = {"id": "2.1", "scene_id": "2", "kind": "missing", "to": "agent004", "text": "rien"}
+    spent, original = iter([0.8, 1.3, 1.9, 1.9, 1.9]), costs.models_spent
+    costs.models_spent = lambda: next(spent)           # revisions of 0.5 $, then 0.6 $: a third one would reach 2.5 $
+    try:
+        calls, statuses, feedback, out = run_orchestrator([good], max_revisions=9, seen=[[dict(fault)]])
+    finally:
+        costs.models_spent = original
+    if calls.get("agent010") or statuses.get("agent005") != "critical" or "spending ceiling: 1.90 $" not in out or calls.get("agent004") != 3:
+        problems.append(f"the ceiling: {calls}, {statuses}, {out[-300:]}")
+    if [f.get("tries") for f in feedback] != [1, 2]:
+        problems.append(f"times refused: {[f.get('tries') for f in feedback]}")
+    _, _, feedback, _ = run_orchestrator([good], max_revisions=9, seen=[[dict(fault)], [{**fault, "scene_id": "3"}], []])
+    if [f.get("tries") for f in feedback] != [1, 1]:
+        problems.append(f"two different scenes taken for one: {[f.get('tries') for f in feedback]}")
+    return report("4c. the spending ceiling stops the run, the dearest model only for a scene refused twice", problems)
 
 
 def case_renderer():
@@ -772,7 +792,7 @@ def case_layout_eligibility():
                   problems, [str(eligible)])
 
 
-results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_look(), case_renderer(),
+results = [case_circuit_rules(), case_visual_gate(), case_render_problems(), case_orchestrator(), case_look(), case_ceiling(), case_renderer(),
            case_research(), case_german(), case_still_and_clock(), case_targeted_revision(), case_voice_cache(), case_gsap(),
            case_targeted_script(), case_targeted_attempts(), case_frame_reuse(), case_crossref_wikidata(),
            case_layout_eligibility()]

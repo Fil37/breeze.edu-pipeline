@@ -192,7 +192,8 @@ def chosen_model(agent, settings, difficult=False):
         return usual
     hard = settings.get("llm_hard_cases") or {}
     try:
-        revision = int((json.loads(os.environ.get("LBREEZE_QA_FEEDBACK") or "null") or {}).get("revision") or 0)
+        asked = json.loads(os.environ.get("LBREEZE_QA_FEEDBACK") or "null") or {}
+        revision = int(asked.get("tries") or asked.get("revision") or 0)      # tries: how often THIS scene was refused, not the whole video
     except (ValueError, TypeError, AttributeError):
         revision = 0
     if hard.get("model") and agent in (hard.get("agents") or []) and (difficult or revision >= hard.get("from_revision", HARD_CASE_REVISION)):

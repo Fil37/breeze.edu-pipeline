@@ -61,6 +61,18 @@ def main():
     if choice.wanted([{"scene_id": 2, "show": {"piece": "BUILT", "wanted": "une vue du circuit sous le microscope"}}, good[0]]) \
             != ["une vue du circuit sous le microscope (scene 2, montré à la place : BUILT)"]:
         problems.append("the picture that was missing is not remembered")
+    # a real picture is called what it is, and none can be chosen without its names
+    import re
+    from app.render import commons
+    offered = {w for line in choice.TURNING.values() for w in re.findall(r"[a-z][\w-]+", re.sub(r"\([^)]*\)", "", line))}
+    offered |= set(re.findall(r"[a-z][\w-]+", re.sub(r"\([^)]*\)", "", choice.REAL_PART.split("one of ")[1].split(";")[0]))) | {n.casefold() for n, t in commons.load_index()["approved"].items() if t}
+    if offered - set(choice.CALLED):
+        problems.append(f"real pictures with no names in choice.CALLED: {sorted(offered - set(choice.CALLED))}")
+    for piece, state, right in (("PART_3D", {"part": "ic-dip14", "label": "microprocesseur"}, False), ("PART_3D", {"part": "ic-dip14", "label": "Circuit intégré"}, True),
+                                ("PHOTO", {"name": "Intel 4004", "label": "Intel 4004"}, False), ("PHOTO", {"name": "Intel 4004", "label": "Carte de la calculatrice Busicom"}, True),
+                                ("PHOTO", {"name": "David Hilbert", "label": "David Hilbert"}, True)):
+        if bool(show.undrawable([scene(1, piece, state, "look")], "electronics")) == right:
+            problems.append(f"{piece} {state}: expected {'accepted' if right else 'refused'}")
     empty = scene(1, "LOGIC_CIRCUIT", {"inputs": [{"id": "a", "label": "A"}], "gates": [], "outputs": []}, "happens")
     if not show.undrawable([empty], "electronics") or show.undrawable([*good, scene(3, "BIT_VALUES", {"number": 0, "bits": 4}, "happens")], "electronics"):
         problems.append("a picture that cannot be drawn is not seen, or a right one is refused")

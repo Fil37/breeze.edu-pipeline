@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
 sys.path.insert(0, ROOT)
@@ -59,6 +60,7 @@ def run_main(argv, engine):
         patched = {"AGENTS": {name: agent(name) for name in orchestrator.AGENTS}, "SCHEMAS_DIR": schemas,
                    "INSTANCE_DIR": root, "REPORTS_PATH": os.path.join(root, "reports.json"),
                    "ROWS_PATH": os.path.join(root, "rows.json"), "db_connect": db_connect,
+                   "look": types.SimpleNamespace(check=lambda channel_id, folder: {"problems": []}, ALWAYS=orchestrator.look.ALWAYS),   # nothing was drawn here
                    "log_status": lambda *args, **kwargs: None}
         originals = {name: getattr(orchestrator, name) for name in patched}
         instance_dir, run_id = provenance.INSTANCE_DIR, helpers.RUN_ID

@@ -444,7 +444,7 @@ def undrawable(scenes, domain):
         elif name == "PHOTO":
             why = choice.photo_problem(state)
         elif name in INSTRUMENTS.get(domain, {}) or name in choice.real_lines(domain):
-            why = instrument_problem(name, state)
+            why = instrument_problem(name, state) or choice.called_problem(state.get("part"), state.get("label"))
         else:
             why = {BUILT: lambda s: built_problem(s, domain), TIMELINE: timeline_problem, FORMULA: formula_problem}.get(name, lambda s: f"{name or 'no picture'}: not in the list")(state)
         if why:
@@ -475,7 +475,7 @@ def show_problems(scenes, domain, in_series=False):
         elif name == "PHOTO":
             why = choice.photo_problem(state)
         elif name in choice.real_lines(domain):
-            why = instrument_problem(name, state)
+            why = instrument_problem(name, state) or choice.called_problem(state.get("part"), state.get("label"))
         elif name == BUILT:
             why = built_problem(state, domain)
         elif name == TIMELINE:

@@ -91,6 +91,7 @@ def main():
         return [narration_words(text)[i][1] for _, i in sorted(found.items())]
     for piece, state, text, wanted in (
             ("CHIP_ZOOM", {"switches": 96}, "Agrandissons ce composant au microscope. Sa surface révèle un immense quadrillage.", ["agrandissons"]),
+            ("CHIP_ZOOM", {}, "Qu'y a-t-il à l'intérieur de ce carré ? Si l'on zoome, on voit des interrupteurs.", ["zoome"]),
             ("HAIR_SCALE", {}, "Comparons un transistor à un cheveu. Vous pouvez aligner plus de 1 000 transistors dans sa largeur.", ["transistor", "plus"]),
             ("TRANSISTOR_SWITCH", {}, "Si vous appliquez 0 V sur la commande, le courant est bloqué. Dès que vous appliquez 5 V, le courant passe.", ["0", "5"]),
             ("TRANSISTOR_SWITCH", {}, "La commande passe de 0 V à 5 V et la lampe s'allume.", []),

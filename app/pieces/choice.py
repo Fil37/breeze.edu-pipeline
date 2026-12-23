@@ -65,6 +65,31 @@ def photos_ready(about=""):
     return [name for name, titles in commons.load_index()["approved"].items() if titles and set(name.casefold().split()) <= words]
 
 
+# What each real picture may be CALLED: the label the viewer reads under it. A trial of 2026-12-23 put « microprocesseur » under a 14-leg logic chip and
+# « Intel 4004 » under a photo of a whole calculator board, and paid five revisions (2.32 $) to be told so. Every object and photo that can be chosen
+# is in this list (test_picture_choice.py): a new one cannot come in without its names.
+CALLED = {
+    "resistor": r"résist", "led": r"\bled\b|diode", "diode": r"diode", "capacitor-ceramic": r"condensateur", "capacitor-electrolytic": r"condensateur|chimique",
+    "capacitor": r"condensateur", "electrolytic": r"condensateur|chimique", "transistor-to92": r"transistor", "transistor-to220": r"transistor|régulateur", "transistor": r"transistor",
+    "ic-dip8": r"circuit intégré|boîtier|amplificateur|\baop?\b|555|minuteur", "ic-dip14": r"circuit intégré|boîtier|portes?\b", "pushbutton": r"bouton|poussoir", "switch": r"interrupteur",
+    "crystal": r"quartz|oscillateur", "buzzer": r"buzzer|bipeur|haut-parleur", "potentiometer": r"potentiomètre", "inductor": r"bobine|inductance|self", "pin-header": r"connecteur|broches",
+    "coil": r"bobine|solénoïde|électroaimant|inductance", "plate-capacitor": r"condensateur|armatures", "mosfet-cutaway": r"transistor|mosfet", "bar-magnet": r"aimant", "pendulum": r"pendule",
+    "gears": r"engrenage|roues? dentée", "piston-cutaway": r"piston|cylindre|moteur", "magnifying-glass": r"loupe|lentille", "torus": r"tore|anneau", "coins": r"pièces|monnaie|argent|épargne|somme|euros?|piles?",
+    "battery-9v": r"pile|batterie", "battery-aa": r"pile|batterie", "motor": r"moteur", "ldr": r"photorésistance|capteur", "arduino-uno": r"arduino|carte|microcontrôleur", "breadboard": r"plaque|platine|breadboard",
+    # the photos, by the name they were approved under
+    "intel 4004": r"carte|calculatrice|busicom", "to-92 transistor": r"transistor", "david hilbert": r"hilbert", "godfrey harold hardy": r"hardy",
+}
+
+
+def called_problem(what, label):
+    """Why this real picture may not carry this label, or None."""
+    names = CALLED.get(str(what or "").strip().casefold())
+    if names is None or not str(label or "").strip() or re.search(names, str(label), re.I):
+        return None
+    return (f"« {label} » is not what « {what} » shows ({photo_shows(what) if ' ' in str(what) else 'the object itself, nothing else'}): call it what it is, or take the drawing that shows "
+            f"« {label} » (a microprocessor: CHIP_ZOOM, never a chip with a few legs)")
+
+
 def photo_shows(name):
     """What the approved photo shows, its file's title: « Intel 4004 » was a whole calculator board, over « voici son boîtier » (2026-12-23)."""
     from app.render import commons
@@ -132,7 +157,7 @@ def photo_problem(state):
     name = " ".join(str(state.get("name") or "").split())
     if name.casefold() not in {n.casefold() for n, titles in commons.load_index()["approved"].items() if titles}:
         return f"no approved photo of « {name} »: a name of the list as written there, or another picture (and say it in \"wanted\")"
-    return None
+    return called_problem(name, state.get("label"))
 
 
 def problems(scenes, domain):

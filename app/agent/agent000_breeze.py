@@ -109,6 +109,9 @@ def call_agent(name, channel_id, settings, routes, run_id, timings):
     return result
 
 
+REVISION_COST = 0.3          # dollars, a revision's usual cost, before one was measured in this run
+
+
 def renderer_limitation(qa):
     """Why a reject to agent004 cannot be fixed by redoing agent004 (see RENDERER_LIMIT), or None.
     Not a limitation (the chalk trial of 2026-12-07, stopped without a video): a text that names a component which
@@ -238,8 +241,32 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             provenance.set_topic(channel_id, load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json")).get("concept"))
         return statuses[name] != "critical"
 
+    refused, paid = {}, []                             # {scene: times sent back}; what was paid when each revision began
+
+    def sent_back(issues):
+        """How often the most refused of these scenes was sent back, this time included: the dearest model is for a scene refused twice
+        (app/agent chosen_model), not for the video's second revision (1.45 $ of drawings on 2026-12-23)."""
+        for scene_id in {str(i.get("scene_id")) for i in issues}:
+            refused[scene_id] = refused.get(scene_id, 0) + 1
+        return max((refused[str(i.get("scene_id"))] for i in issues), default=1)
+
+    def too_dear(agent):
+        """Whether one more revision would go over "neon_ceiling_per_video" (every model counted, not the voice): the run then stops there, said,
+        with no voice paid. A revision is taken to cost what the dearest one so far did."""
+        ceiling, spent = settings.get("neon_ceiling_per_video", 2), costs.models_spent()
+        rounds = [b - a for a, b in zip(paid, paid[1:] + [spent])]
+        if spent + max(rounds + [REVISION_COST]) <= ceiling:
+            paid.append(spent)
+            return False
+        error = f"spending ceiling: {spent:.2f} $ paid to the models, one more revision could go over {ceiling} $: stopped, no voice paid"
+        statuses[agent] = "critical"
+        timings.append({"agent": agent, "status": "critical", "duration_sec": 0, "error": error})
+        log_status(run_id, agent, "critical", error, channel_id)
+        print(f"  {channel_id}: not delivered, {error}")
+        return True
+
     def looked():
-        """What a model that sees finds wrong on the pictures, before the voice is paid (app/render/look.py); [] too when it could not look, and it is said."""
+        """What a model that sees finds wrong on the pictures, before the voice is paid (app/render/look.py); None when it could not look: the run stops there (2026-12-23, Neon's daily limit reached: a film with a fan over the processor went on to its voice)."""
         if RENDERER in skip or not settings.get("look_gate", True) or not skill_active("visual_gate"):
             if RENDERER not in skip:                  # never in silence: a trial went on to its render without it (2026-12-23)
                 why = "the pictures were not looked at: switched off (settings.json look_gate, or the skill visual_gate is not active)"
@@ -251,12 +278,12 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         try:
             found = look.check(channel_id, folder)["problems"]
         except Exception as exc:                      # noqa: BLE001 - said in the report, never taken for « all right »
-            why = f"the pictures were NOT looked at: {type(exc).__name__}: {str(exc)[:300]}"
-            timings.append({"agent": "agent005", "status": "not_healthy", "duration_sec": 0, "error": why})
-            log_status(run_id, "agent005", "not_healthy", why, channel_id)
-            statuses["agent005"] = "not_healthy"
-            print(f"  {channel_id}: {why}")
-            return []
+            why = f"the pictures were NOT looked at, stopped, no voice paid: {type(exc).__name__}: {str(exc)[:300]}"
+            timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": why})
+            log_status(run_id, "agent005", "critical", why, channel_id)
+            statuses["agent005"] = "critical"
+            print(f"  {channel_id}: not delivered, {why}")
+            return None
         finally:
             costs.settle(channel_id, "agent005")
             progress.end("agent005")
@@ -303,6 +330,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     log_status(run_id, "agent005", "critical", error, channel_id)
                     print(f"  {channel_id}: stopped, agent004 not redone: {error}")
                     break
+                if too_dear("agent005"):
+                    break
                 revisions += 1
                 reject_to = qa.get("reject_to") or "agent003"
                 # A new script needs a new storyboard too; a visual fix only needs agent004.
@@ -310,6 +339,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                 # The QA's feedback goes to the agents redone, in LBREEZE_QA_FEEDBACK, for this redo only
                 # (agent004 never reads qa.json). Only for a reject_to qa.json names explicitly.
                 feedback = qa_feedback(qa, revisions) if qa.get("reject_to") in FEEDBACK_TARGETS else None
+                if feedback:
+                    feedback["tries"] = sent_back(feedback["blocking_issues"])
                 sent = (f"feedback transmis ({len(feedback['blocking_issues'])} blocking issues)" if feedback
                         else "no feedback (no explicit reject_to)")
                 print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)}: {sent}")
@@ -326,6 +357,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             if not qa_passed:
                 break
             seen = looked()
+            if seen is None:
+                break
             if seen:
                 told = "; ".join(f"scene {f['scene_id']}: {f['text']}" for f in seen)[:600]
                 if redraws >= settings.get("max_revisions", 3):      # their own count: the words had used the only one (2026-12-23)
@@ -335,11 +368,13 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     log_status(run_id, "agent005", "critical", error, channel_id)
                     print(f"  {channel_id}: not delivered, {error}")
                     break
+                if too_dear("agent005"):
+                    break
                 revisions, redraws = revisions + 1, redraws + 1
                 writer = any(f["to"] == "agent003" for f in seen)
                 feedback = {"rejection_notes": "Each scene was drawn and looked at with the words said over it: this is what the viewer sees wrong. Change only these scenes.",
                             "blocking_issues": [{"scene_id": f["scene_id"], "text": f"vu à l'image : {f['text']}", "kind": "factual", "severity": "blocking"} for f in seen],
-                            "revision": revisions}
+                            "revision": revisions, "tries": sent_back(seen)}
                 redo = ["agent003", "agent004"] if writer else ["agent004"]
                 print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)} (pictures looked at): {told}")
                 log_status(run_id, "agent005", "revision_needed", f"pictures looked at, revision {revisions}: {told}", channel_id)
@@ -371,6 +406,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                 timings.append({"agent": RENDERER, "status": "critical", "duration_sec": 0, "error": error})
                 log_status(run_id, RENDERER, "critical", error, channel_id)
                 print(f"  {channel_id}: not delivered, {error}")
+                break
+            if too_dear(RENDERER):
                 break
             revisions += 1
             feedback = {"rejection_notes": "The rendered video still shows these problems: fix the layout of these scenes.",

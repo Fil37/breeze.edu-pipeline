@@ -115,6 +115,12 @@ def working_on(channel_id):
     CHANNEL = channel_id
 
 
+def models_spent():
+    """Dollars paid to every model for the current run of the channel being worked on (the voice and the films are not in it)."""
+    ledger = (run_summary(CHANNEL) if CHANNEL else None) or {}
+    return ledger.get("total", {}).get("llm_cost", 0) + totals(PENDING, prices())[0]["llm_cost"]
+
+
 def neon_spent():
     """Dollars of Neon credits used so far by the current run of the channel being worked on: its ledger, and the calls not
     settled yet. A model with no price counts nothing: every model in "llm_by_agent" needs one (test_model_by_task)."""

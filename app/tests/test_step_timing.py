@@ -1,6 +1,8 @@
 """Each step on the word that says it (the user, 2026-12-23: « l'image ne suit pas les paroles »), on the real texts of part 2; and the
 closing picture's values true (« 0 1 » then 5 made a wrong sum)."""
+import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -39,6 +41,28 @@ def main():
         layers = len(DRAWN["BIT_VALUES"].draw(got, 1500, 640)["layers"])
         if layers != len(steps):
             problems.append(f"{state}: {layers} layers for {len(steps)} steps")
+    # named by the sum only (part 2, 2026-12-24): lit when the voice lights them, not 8 s later
+    summed = ("Voici deux lampes, toutes les deux à 0. Sous chacune, il y a une valeur fixe : 1 à droite, 2 à gauche. Maintenant, les deux lampes passent à 1, "
+              "l'une après l'autre, de gauche à droite. On additionne alors leurs valeurs : 2 plus 1, ça fait 3.")
+    words, steps = [w for _, w in narration_words(summed)], timing.bit_steps({"number": 3, "bits": 2}, summed)[1]
+    if timing.bit_steps({"number": 3, "bits": 2}, summed)[0].get("worths") != "right" or words[steps[3]] != "passent" or not steps[3] < steps[4] <= steps[3] + 2 or words[steps[5]] != "fait":
+        problems.append(f"cases named by the sum only: {[words[i] for i in steps]}")
+    from app.render import look
+    line = "Sous chacune, il y a une valeur fixe : 1 à droite, 2 à gauche."
+    if look.said_lines(line, [(k * 0.4, w) for k, w in enumerate(re.findall(r"\w+", line))], 6)[0][2].endswith(":"):
+        problems.append("a line is judged at its colon, before what it announces")
+    if "ABOVE" not in str(timing.bit_problem({"number": 3, "bits": 2}, summed)) or "ONCE" not in str(timing.bit_problem({"number": 3, "bits": 2}, summed.replace("Sous", "Au-dessus de"))):
+        problems.append("the worths said under the cases, drawn above them")
+    from app.agent.agent010_html_renderer import normalize_text_for_tts, said_at
+    heard = narration_words(normalize_text_for_tts("Les deux lampes passent à 1, l'une après l'autre."))
+    if said_at(heard, "à 1 l") is None or said_at(heard, "à 1 l") != said_at(heard, "à 1"):
+        problems.append("a cue cut on « l' » is not found in the voice")
+    each = "Voici deux cases. Leurs valeurs : 1 à droite, 2 à gauche. La case 2 passe à 1, puis la case 1 passe à 1 : 2 plus 1 font 3."
+    words, steps = [w for _, w in narration_words(each)], timing.bit_steps({"number": 3, "bits": 2}, each)[1]
+    if [words[i - 1] for i in steps[3:5]] != ["case", "case"] or timing.bit_problem({"number": 3, "bits": 2}, each):
+        problems.append(f"« la case 2 passe à 1 »: {[words[i] for i in steps]}")
+    if not timing.words_decide("BIT_VALUES") or timing.words_decide("LAMPS"):
+        problems.append("who corrects a drawing that follows the words")
     # the reviewer moved the steps and took their words off: put back
     from app.agent.agent005_educationqa import put_back
     moved = {"scene_id": "3", "connections": [], "text_overlay": {"title": "t"}, "entities": [
@@ -105,6 +129,31 @@ def main():
     end = {"parts": [{"picture": "symbol", "symbol": "0/5 V", "label": "0 V ou 5 V"}, {"picture": "switch", "label": "transistor"}, {"picture": "chip", "label": "microprocesseur"}]}
     if not timing.summary_problem_said(end, "Le carré est donc un microprocesseur, une grille de transistors.") or timing.summary_problem_said(end, "Des millions de transistors forment un microprocesseur."):
         problems.append("a closing picture said in another order passes, or a right one is refused")
+    # the closing picture: its sentence before the announcement, the next question when it is said, nothing still for more than 8 s, the same twice
+    from app.render import look
+    for said, following in (("Les cases 4 et 1 allumées donnent la somme : elles écrivent 5, et c'est la réponse. Chaque case est un bit, et la rangée donne le nombre en binaire. Prochaine vidéo : comment le processeur lit un programme.",
+                             "Comment le processeur lit un programme ?"),
+                            ("Les cases allumées font une somme dans une ville de millions de transistors, ouverts ou fermés. Dans la prochaine vidéo, nous verrons : comment écrire un nombre ?", "Comment écrire un nombre ?")):
+        last = {"connections": [], "entities": [{"id": "s", "type": "SUMMARY_FLOW", "position": [0, 0, 0], "initial_state": {"parts": [{"picture": "symbol", "symbol": "0101", "label": "cases allumées"}, {"picture": "symbol", "symbol": "5", "label": "la somme"}], "sentence": "x"}}],
+                "actions": [{"at": t, "action": "set_state", "target": "s", "state": {"step": k}} for k, t in ((1, 1), (2, 2), (3, 17))]}
+        seconds, runs = len(said.split()) / 2.6, []
+        for _ in (1, 2):
+            timing.on_the_words(last, said, seconds)
+            runs.append(json.dumps(last, sort_keys=True))
+        order = [a["state"]["step"] for a in sorted(last["actions"], key=lambda a: a["at"])]
+        if order != [1, 2, 3, 4] or last["entities"][0]["initial_state"].get("next") != following or runs[0] != runs[1]:
+            problems.append(f"the closing picture: steps {order}, next {last['entities'][0]['initial_state'].get('next')!r}, same twice: {runs[0] == runs[1]}")
+        if look.still_line("5", last, seconds + 0.6, seconds, look.estimated_words(said, seconds)):
+            problems.append("the closing picture stays still")
+    if not look.still_line("5", {**last, "actions": last["actions"][:1]}, 20, 19, look.estimated_words("un mot " * 25, 19)):
+        problems.append("a still screen is not seen before the voice")
+    bits = lambda sid, number, text: {"scene_id": sid, "narration_text": text, "show": {"piece": "BIT_VALUES", "state": {"number": number, "bits": 3}}}      # noqa: E731
+    lamp = {"scene_id": 1, "narration_text": "La lampe s'allume.", "show": {"piece": "TRANSISTOR_SWITCH", "state": {}}}
+    told = lambda *scenes: " ".join(show.series_problems(list(scenes), {}))      # noqa: E731
+    if "both write 3" not in told(lamp, bits(2, 3, "Chaque case est une lampe."), bits(3, 3, "x")) or "both write" in told(lamp, bits(2, 3, "Chaque case est une lampe."), bits(3, 5, "x")):
+        problems.append("the same number written twice passes, or two numbers are refused")
+    if "from a lamp to cases" not in told(lamp, bits(2, 3, "Deux cases valent 2 et 1.")) or "from a lamp to cases" in told(lamp, bits(2, 3, "Chaque case est une lampe.")):
+        problems.append("the lamps become cases without a word, or a right link is refused")
     scene = {"narration_text": "Quand vous ouvrez un ordinateur, vous découvrez une grande carte électronique et un petit carré métallique au centre. Mais qu'y a-t-il dedans ?",
              "film": {"shots": ["An open desktop computer on a desk.", "Close-up on the flat metallic square in the center of the board."],
                       "over": "Quand vous ouvrez un ordinateur, vous découvrez une grande carte électronique et un petit carré métallique au centre."}}

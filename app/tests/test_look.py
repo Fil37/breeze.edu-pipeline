@@ -54,6 +54,7 @@ def main():
     lines = look.said_lines("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", look.estimated_words("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", 8), 8)
     if len(lines) < 2 or lines[0][1] != lines[1][0] or lines[-1][1] != 8:
         problems.append(f"the voice cut in lines: {lines}")
+    problems += backup_problems(shots)
     live = os.environ.get("NEON_AI_GATEWAY_TOKEN") or look_key()
     if live:
         look.VERDICTS.clear()
@@ -64,6 +65,45 @@ def main():
     for p in problems:
         print("      problem:", p)
     return 1 if problems else 0
+
+
+def backup_problems(shots):
+    """Neon refuses: the backups in order, a weak one never for a paid voice, and an error when nobody could look."""
+    problems, asked, original = [], [], look.ask_backup
+    settings = {"voice_by_channel": {"free": {"edge": {"voice": "x"}}, "paid": {"voice_id": "y"}},
+                "look_backup": [{"model": "google:a", "paid_voice": False}, {"model": "bedrock:b", "paid_voice": False}]}
+
+    def refuse(content, model):
+        raise OSError("429")
+
+    def backup(down):
+        def make(name):
+            def ask(content, model):
+                asked.append(name)
+                if name in down:
+                    raise OSError("503")
+                return json.dumps({"pictures": [{"id": c["text"].split("\n")[0].split()[1], "sees": "x", "fault": None} for c in content[1:] if c["type"] == "text"]})
+            return ask
+        return make
+    key = os.environ.get("ELEVENLABS_API_KEY")
+    os.environ["ELEVENLABS_API_KEY"] = "test"
+    try:
+        for channel, down, paid, wanted in (("free", (), False, "google:a"), ("free", ("google:a",), False, "bedrock:b"), ("paid", (), False, None), ("paid", (), True, "google:a"),
+                                            ("free", ("google:a", "bedrock:b"), False, None)):
+            look.VERDICTS.clear()
+            asked.clear()
+            look.ask_backup, settings["look_backup"][0]["paid_voice"] = backup(down), paid
+            try:
+                by = look.judged_by(shots[:2], settings, channel, refuse)[1]
+            except RuntimeError:
+                by = None
+            if by != wanted or (channel == "paid" and not paid and asked):
+                problems.append(f"backup, {channel} voice, down {down}, allowed {paid}: {by}, expected {wanted} (asked {asked})")
+    finally:
+        look.ask_backup = original
+        look.VERDICTS.clear()
+        os.environ.pop("ELEVENLABS_API_KEY") if key is None else os.environ.update(ELEVENLABS_API_KEY=key)
+    return problems
 
 
 def look_key():

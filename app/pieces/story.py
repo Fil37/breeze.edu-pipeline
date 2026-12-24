@@ -514,6 +514,8 @@ def summary_problem(state):
     sentence = state.get("sentence")
     if sentence is not None and not (isinstance(sentence, str) and 0 < len(sentence) <= 90):
         return 'SUMMARY_FLOW "sentence": 90 characters at most'
+    if state.get("next") is not None and not (isinstance(state["next"], str) and 0 < len(state["next"]) <= 90):
+        return 'SUMMARY_FLOW "next": written by the program (app/pieces/timing.py), leave it out'
     return None
 
 
@@ -584,7 +586,9 @@ def summary_draw(state, width, height):
     D = Drawing(width, height)
     if _tall(width, height):                      # one under the other, each name beside its picture
         lines = textwrap.wrap(sentence, 30) if sentence else []
-        row = (height - 46 * len(lines) - 10) / len(parts)
+        coming = textwrap.wrap(state["next"], 34) if state.get("next") else []
+        foot = height - (40 * len(coming) + 52 if coming else 0)
+        row = (foot - 46 * len(lines) - 10) / len(parts)
         size = min(190, row - 40)
         for i, part in enumerate(parts):
             layer, y = D.layer(), row * i + size / 2 + 6
@@ -597,11 +601,15 @@ def summary_draw(state, width, height):
         if sentence:
             layer = D.layer()
             for k, line in enumerate(lines):
-                layer.text(width / 2, height - 12 - 46 * (len(lines) - 1 - k), line, size=38, c=PURPLE, bold=True)
+                layer.text(width / 2, foot - 12 - 46 * (len(lines) - 1 - k), line, size=38, c=PURPLE, bold=True)
+        if coming:
+            layer = D.layer()
+            layer.text(width / 2, foot + 38, "Prochaine vidéo", size=28, c="muted")
+            for k, line in enumerate(coming):
+                layer.text(width / 2, foot + 76 + 40 * k, line, size=34, c=ORANGE, bold=True)
         return D.out()
     slot = width / len(parts)
-    size = min(290, slot * 0.64)
-    y = 180
+    size, y = (min(250, slot * 0.64), 145) if state.get("next") else (min(290, slot * 0.64), 180)      # room for the next video's question
     for i, part in enumerate(parts):
         layer = D.layer()
         x = slot * (i + 0.5)
@@ -616,7 +624,9 @@ def summary_draw(state, width, height):
         # on two lines of about the same length: never a word alone on the second one
         lines = [sentence] if len(sentence) <= 52 else min((textwrap.wrap(sentence, w) for w in range(len(sentence) // 2, len(sentence))), key=lambda w: len(w) > 2)
         for k, line in enumerate(lines[:2]):
-            layer.text(width / 2, height - 110 + 62 * k + (30 if len(lines) == 1 else 0), line, size=48, c=PURPLE, bold=True)
+            layer.text(width / 2, height - (165 if state.get("next") else 110) + 58 * k + (30 if len(lines) == 1 else 0), line, size=48, c=PURPLE, bold=True)
+    if state.get("next"):
+        D.layer().text(width / 2, height - 22, f"Prochaine vidéo : {state['next']}", size=min(40, (width - 40) / (0.56 * (len(state["next"]) + 18))), c=ORANGE, bold=True)
     return D.out()
 
 

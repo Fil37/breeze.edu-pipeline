@@ -53,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app.agent as helpers
 from app import costs
 from app import run_supervision
-from app.pieces import choice
+from app.pieces import choice, timing
 from app.agent import skill_active
 from app.pieces.show import drawn_channel
 from app.render import look
@@ -276,7 +276,11 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         folder = os.path.join(INSTANCE_DIR, channel_id, "look")
         progress.start("agent005", revisions)
         try:
-            found = look.check(channel_id, folder)["problems"]
+            report = look.check(channel_id, folder)
+            found = report["problems"]
+            if report.get("model") and report["model"] != look.MODEL:      # said: another model than the usual one let these pictures through
+                log_status(run_id, "agent005", statuses["agent005"], f"the pictures were looked at by the backup {report['model']} ({report.get('not_by')})", channel_id)
+                print(f"  {channel_id}: the pictures were looked at by the backup {report['model']} ({report.get('not_by')})")
         except Exception as exc:                      # noqa: BLE001 - said in the report, never taken for « all right »
             why = f"the pictures were NOT looked at, stopped, no voice paid: {type(exc).__name__}: {str(exc)[:300]}"
             timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": why})
@@ -371,7 +375,10 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                 if too_dear("agent005"):
                     break
                 revisions, redraws = revisions + 1, redraws + 1
-                writer = any(f["to"] == "agent003" for f in seen)
+                # a piece whose steps follow the words: agent004 alone would draw the same again (three revisions paid for nothing, 2026-12-24)
+                pieces = {str(s.get("scene_id")): (s.get("show") or {}).get("piece")
+                          for s in (load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes", [])}
+                writer = any(f["to"] == "agent003" or timing.words_decide(pieces.get(str(f["scene_id"]))) for f in seen)
                 feedback = {"rejection_notes": "Each scene was drawn and looked at with the words said over it: this is what the viewer sees wrong. Change only these scenes.",
                             "blocking_issues": [{"scene_id": f["scene_id"], "text": f"vu à l'image : {f['text']}", "kind": "factual", "severity": "blocking"} for f in seen],
                             "revision": revisions, "tries": sent_back(seen)}

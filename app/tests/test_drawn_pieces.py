@@ -91,6 +91,8 @@ MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "objec
                                                "target": {"label": "Objectif", "value": 5000}, "unit": "€"}),
         "SUMMARY_FOUR": ("SUMMARY_FLOW", {"parts": [{"picture": "symbol", "symbol": "1,5×10⁹", "label": "zéros vérifiés"}, {"picture": "curve", "label": "la croissance"},
                                                     {"picture": "bars", "label": "les prix"}, {"picture": "symbol", "symbol": "€", "label": "le salaire"}]}),
+        "SUMMARY_NEXT": ("SUMMARY_FLOW", {"parts": [{"picture": "symbol", "symbol": "0101", "label": "cases 4 et 1 allumées"}, {"picture": "symbol", "symbol": "5", "label": "la somme"}],
+                                          "sentence": "Des millions d'interrupteurs miniatures font tous les calculs de la machine", "next": "Comment écrire un nombre avec des interrupteurs ?"}),
         "SURFACE_WAVE": ("SURFACE_3D", {"surface": "wave"}),
         "PRIME_BLOCKS_TEN": ("PRIME_BLOCKS", {"block": 100, "count": 10}),
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),

@@ -176,6 +176,15 @@ SAME_CUE_STEP = 0.4      # s between two actions on the same spoken words (as ag
 MOTIONS = ("move_along", "move")   # ... except moves after a move: things set moving on one cue go together
 
 
+def said_at(words, cue, start=0):
+    """Index of a cue in the words said. The voice read the normalized text (« 10x » was said « 10 x »), but a cue is cut anywhere: « à 1 l » of
+    « à 1, l'une après l'autre » is normalized « à 1 elle », was never found, and its picture came late (part 2, 2026-12-24): then as it is written."""
+    if not words or not cue:
+        return None
+    index = find_cue(words, normalize_text_for_tts(cue), start)
+    return find_cue(words, cue, start) if index is None else index
+
+
 def timeline(brief, voice_duration, planned_duration, spoken=None):
     """The brief's actions as plain data for the page. An action with a "cue" starts when the voice
     says its words (spoken: [(seconds, word)] from generate_voice; searched in the brief's order, so a
@@ -196,10 +205,10 @@ def timeline(brief, voice_duration, planned_duration, spoken=None):
         at = action.get("at")
         planned_at = round(float(at), 2) if isinstance(at, (int, float)) else None
         action["at"] = float(at) * scale if isinstance(at, (int, float)) else 0.0
-        cue = normalize_text_for_tts(action["cue"]) if isinstance(action.get("cue"), str) else None
-        index = find_cue(words, cue, position) if words else None     # the voice read the normalized text:
-        if index is None and words:                                   # "10x" was said "10 x"
-            index = find_cue(words, cue)
+        cue = action["cue"] if isinstance(action.get("cue"), str) else None
+        index = said_at(words, cue, position)
+        if index is None:
+            index = said_at(words, cue)
         if index is not None:
             together = last and last[2] in MOTIONS and action.get("action") in MOTIONS
             action["at"] = (last[1] if together else last[1] + SAME_CUE_STEP) if last and last[0] == index else words[index][0]
@@ -7231,7 +7240,7 @@ def plan_times(items, spoken, voice):
     words = [(at, word) for at, text in (spoken or []) for _, word in narration_words(text)]
     times, position = [], 0
     for i, (_, _, cue) in enumerate(items):
-        index = find_cue(words, normalize_text_for_tts(cue), position) if words and cue else None
+        index = said_at(words, cue, position)
         if index is not None:
             position = index + 1
             times.append(max(words[index][0], times[-1] + 0.3 if times else 0.0))

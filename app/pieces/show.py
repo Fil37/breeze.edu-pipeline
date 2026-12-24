@@ -202,6 +202,7 @@ scene SHOWS, now, with its values; the narration is then written on that picture
   a scene: more is another scene, with another picture. What moves on screen explains something, it never decorates.
 - No tic: "regardez" in {tic_max} scenes at most, a question as the last sentence in {tic_max} scenes at most; the other scenes end on
   what has just been observed.
+- A bit is the 0 or the 1, never the lamp or the case itself: « ce 0 ou ce 1 s'appelle un bit », not « une lampe s'appelle un bit ».
 - Never read a list of bits or digits aloud ("zéro zéro un un..."): the screen shows it, the voice says what to look at.
 - Say only what the piece really does, in its own order (its list line says it): never another step than the one on screen.
 - Keep one example from scene to scene when you can (the same word, the same circuit): the viewer follows it. But a scene never plays
@@ -391,6 +392,15 @@ def series_problems(scenes, part):
             problems.append(f"scene {scene.get('scene_id')}: SUMMARY_FLOW is the closing picture, in the last scene only: join the two, or show what happens here")
         if re.search(r"n[’']importe quel nombre", f"{text} {state.get('sentence') or ''}", re.I) and not re.search(r"assez d", text, re.I):
             problems.append(f"scene {scene.get('scene_id')}: « n'importe quel nombre »: only « avec assez de cases »: say it (and leave it out of the picture's sentence), or say « un nombre »")
+    rows = [(str(s.get("scene_id")), (shown(s) or ("", {}))[1].get("number"), str(s.get("narration_text") or "")) for s in scenes if (shown(s) or ("",))[0] == "BIT_VALUES"]
+    for k, (sid, number, _) in enumerate(rows):                    # 3 with two cases, then 3 with three (part 2, 2026-12-23)
+        twin = next((other for other, same, _ in rows[:k] if same == number), None)
+        if twin and number is not None:
+            problems.append(f"scenes {twin} and {sid} both write {number}: once in the video; join them, or write another number that shows something new")
+    before = [(shown(s) or ("",))[0] for s in scenes[:next((i for i, s in enumerate(scenes) if (shown(s) or ("",))[0] == "BIT_VALUES"), 0)]]
+    if rows and {"TRANSISTOR_SWITCH", "LAMPS"} & set(before) and not re.search(r"lampe|interrupteur|transistor", rows[0][2], re.I):
+        problems.append(f"scene {rows[0][0]}: the picture goes from a lamp to cases of 0 and 1 without a word: say first that each case is one of these lamps, "
+                        f"1 when it is lit, 0 when it is off")
     for sid in sorted({str(sid) for sid, _ in unsaid_words(scenes, part)}):
         lost = ", ".join(f"« {text} »" for at, text in unsaid_words(scenes, part) if str(at) == sid)
         problems.append(f"scene {sid}: its drawing writes {lost}, that the voice never says: the viewer is lost; say it, or choose another piece")

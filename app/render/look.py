@@ -12,6 +12,8 @@ import base64
 import json
 import os
 import sys
+import threading
+import time
 
 KINDS = {"wrong_thing": "the picture shows another thing than the one the voice names",
          "wrong_look": "a colour, a number, a shape or a state said is not the one on the picture",
@@ -48,6 +50,59 @@ def ask_model(content, model):
     from app.agent import checked_answer, require_env, tracked
     client = openai.OpenAI(base_url=require_env("NEON_AI_GATEWAY_BASE_URL").rstrip("/") + "/v1", api_key=require_env("NEON_AI_GATEWAY_TOKEN"), timeout=180, max_retries=1)
     return checked_answer(tracked(client.chat.completions.create(model=model, messages=[{"role": "user", "content": content}], max_tokens=16000), "neon", model), "neon")
+
+
+# When Neon refuses (its daily limit, 2026-12-23), settings "look_backup": in order, [{"model": "<provider>:<model>", "paid_voice": may it let a paid voice go}].
+# Measured on app/tests/look_cases: gemini-3-flash-preview 6 faults of 6, qwen3-vl 4 of 6 (never « 01 -> 5 »), neither refused a right picture.
+GOOGLE_GAP = 9.0                                       # seconds between two questions: the free access refuses faster
+GATE, LAST = threading.Lock(), [0.0]
+
+
+def ask_backup(wanted):
+    """ask(content, model) for a model of "look_backup": "google:..." (GEMINI_API_KEY, free) or "bedrock:..." (AWS_BEDROCK_ACCESS_KEY_ID)."""
+    provider, _, name = wanted.partition(":")
+
+    def ask(content, _model):
+        import openai
+        from app.agent import checked_answer, require_env, tracked
+        if provider == "google":
+            base, key = "https://generativelanguage.googleapis.com/v1beta/openai/", require_env("GEMINI_API_KEY")
+            with GATE:
+                time.sleep(max(0.0, LAST[0] + GOOGLE_GAP - time.time()))
+                LAST[0] = time.time()
+        elif provider == "bedrock":
+            base, key = f"https://bedrock-mantle.{os.environ.get('AWS_DEFAULT_REGION') or 'eu-north-1'}.api.aws/v1", require_env("AWS_BEDROCK_ACCESS_KEY_ID")
+        else:
+            raise ValueError(f"look_backup: unknown provider in {wanted!r}")
+        client = openai.OpenAI(base_url=base, api_key=key, timeout=120, max_retries=3)
+        return checked_answer(tracked(client.chat.completions.create(model=name, messages=[{"role": "user", "content": content}], max_tokens=8000), provider, name), provider)
+    return ask
+
+
+def free_voice(settings, channel_id):
+    """Whether this channel's voice costs nothing: edge-tts or Pocket chosen, or no ElevenLabs key (app/tts_manager.py)."""
+    voice = (settings.get("voice_by_channel") or {}).get(channel_id) or {}
+    return bool(voice.get("edge") or voice.get("pocket") or not os.environ.get("ELEVENLABS_API_KEY"))
+
+
+def judged_by(shots, settings, channel_id, ask=None):
+    """(the faults, the model that looked, why those before it did not): MODEL, else the first backup allowed that answers. Raises when none could look."""
+    try:
+        return judged(shots, ask), MODEL, ""
+    except Exception as exc:                           # noqa: BLE001 - said, and raised again below when nobody could look
+        reasons = [f"{MODEL}: {type(exc).__name__}: {str(exc)[:160]}"]
+    free = free_voice(settings, channel_id)
+    for backup in settings.get("look_backup") or []:
+        if not free and backup.get("paid_voice") is not True:
+            reasons.append(f"{backup['model']}: not good enough for a paid voice")
+            continue
+        try:
+            found = judged(shots, ask_backup(backup["model"]))
+            print(f"--- look: {' | '.join(reasons)}: {backup['model']} looked instead", file=sys.stderr, flush=True)
+            return found, backup["model"], " | ".join(reasons)
+        except Exception as exc:                       # noqa: BLE001
+            reasons.append(f"{backup['model']}: {type(exc).__name__}: {str(exc)[:160]}")
+    raise RuntimeError(" | ".join(reasons))
 
 
 def look(shots, model="gemini-3-8-flash", ask=None):
@@ -164,6 +219,7 @@ def pictures(channel_id, folder):
             with open(html, "w", encoding="utf-8") as f:
                 f.write(page_of.build_page(data))
             page_of.open_scene(page, html)
+            still = still_line(sid, scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, clear)
             lines = said_lines(said, spoken, seconds)
             for k, (start, end, words) in enumerate(lines):
                 image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), settled(max(start, end - 0.2), [e["at"] for e in data.get("events") or [] if isinstance(e.get("at"), (int, float))])
@@ -174,10 +230,21 @@ def pictures(channel_id, folder):
                 else:
                     page.evaluate(f"window.seek({at})")
                     page.screenshot(path=image, type="jpeg", quality=82, scale="css")
-                shots.append({"id": f"{sid}.{k + 1}", "scene_id": sid, "image": image, "says": words, "seconds": round(end - start, 2), "film": bool(clip and at < clear),
+                shots.append({"id": f"{sid}.{k + 1}", "scene_id": sid, "image": image, "says": words, "seconds": round(end - start, 2), "film": bool(clip and at < clear), "still": still if not k else None,
                               "before": lines[k - 1][2] if k else "", "after": lines[k + 1][2] if k + 1 < len(lines) else ""})
         browser.close()
     return shots
+
+
+def still_line(scene_id, brief, seconds, planned, spoken, clear=None):
+    """The renderer's « nothing new on screen » (app/render/quality.py), before the voice is paid: it came after it, and refused a finished video (2026-12-23)."""
+    from app.agent.agent010_html_renderer import timeline
+    from app.render import quality
+    times = [float(e["at"]) for e in timeline(brief, seconds, planned, spoken) if isinstance(e.get("at"), (int, float))]
+    if clear:
+        times = [t for t in times if t > clear] + [clear * k / 3 for k in range(4)]
+    start, end = quality.longest_still(times, seconds)
+    return quality.still_message(scene_id, start, end, quality.words_between(spoken, start, end)) if end - start > quality.STILL_SEC else None
 
 
 def settled(at, moments):
@@ -190,13 +257,14 @@ def settled(at, moments):
 
 
 def said_lines(said, spoken, seconds):
-    """[(start, end, words)]: the voice cut where it breathes, 5 words at least, so that a picture is judged on what is said over it."""
+    """[(start, end, words)]: the voice cut where it breathes, 5 words at least, so that a picture is judged on what is said over it.
+    Never at a colon: « il y a une valeur fixe : » was judged before « 1 à droite, 2 à gauche », the values it announces (2026-12-24)."""
     import re
     out, word = [], 0
     pieces, held = re.split(r"(?<=[.!?…;:,])\s+", said), ""
     for i, piece in enumerate(pieces):
         held = f"{held} {piece}".strip()
-        if (len(held.split()) >= 5 or held[-1:] in ".!?…") or i == len(pieces) - 1:
+        if ((len(held.split()) >= 5 and held[-1:] != ":") or held[-1:] in ".!?…") or i == len(pieces) - 1:
             n = len(re.findall(r"\w+", held))
             if n:
                 start = spoken[min(word, len(spoken) - 1)][0]
@@ -208,8 +276,11 @@ def said_lines(said, spoken, seconds):
 
 def check(channel_id, folder, ask=None):
     """{"checked", "pictures", "problems": [{"scene_id", "kind", "text", "to"}]}: `to` is the agent that can change it."""
+    from app.agent import SCHEMAS_DIR, load_json
     shots = pictures(channel_id, folder)
-    found = [{**f, "scene_id": f["id"].split(".")[0], "to": "agent003" if f["kind"] in SCRIPT_KINDS else "agent004"} for f in judged(shots, ask)]
+    faults, model, why = judged_by(shots, load_json(os.path.join(SCHEMAS_DIR, "settings.json")) or {}, channel_id, ask)
+    found = [{**f, "scene_id": f["id"].split(".")[0], "to": "agent003" if f["kind"] in SCRIPT_KINDS else "agent004"} for f in faults]
+    found += [{"id": s["id"], "scene_id": s["scene_id"], "kind": "still", "to": "agent004", "sees": "", "text": s["still"]} for s in shots if s.get("still")]
     run = []
     for shot in shots + [None]:                        # a screen nearly empty, line after line
         if shot and not shot["film"] and (not run or run[0]["scene_id"] == shot["scene_id"]) and empty(shot["image"]) < EMPTY_BELOW:
@@ -220,7 +291,7 @@ def check(channel_id, folder, ask=None):
             found.append({"id": run[0]["id"], "scene_id": run[0]["scene_id"], "kind": "empty", "to": "agent004", "sees": "",
                           "text": f"l'écran est presque vide pendant {sum(s['seconds'] for s in run):.0f} s, sur « {said[:200]} » : fais venir l'étape suivante plus tôt, ou montre autre chose"})
         run = [shot] if shot and not shot["film"] and empty(shot["image"]) < EMPTY_BELOW else []
-    report = {"checked": True, "model": MODEL, "pictures": [{k: s[k] for k in ("id", "says", "seconds")} | {"image": os.path.basename(s["image"])} for s in shots], "problems": found}
+    report = {"checked": True, "model": model, "not_by": why, "pictures": [{k: s[k] for k in ("id", "says", "seconds")} | {"image": os.path.basename(s["image"])} for s in shots], "problems": found}
     with open(os.path.join(folder, "look.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)
     return report

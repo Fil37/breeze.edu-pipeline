@@ -44,6 +44,8 @@ def find(words, n, start):
         if words[i:i + len(wanted)] == wanted and (n != 1 or (i and words[i - 1] in BEFORE_ONE)):
             if i + len(wanted) < len(words) and THINGS.match(words[i + len(wanted)]) and (i == 0 or words[i - 1] not in ("case", "lampe")):
                 continue
+            if n == 2 and i and words[i - 1] == "les":              # « toutes les deux à 0 »: both, not the case worth 2
+                continue
             if len(wanted) == 1 and i + 1 < len(words) and words[i + 1] in ("cent", "vingt", "vingts", "cents"):
                 continue
             return i
@@ -56,7 +58,9 @@ def bit_steps(state, narration):
     n, number = state.get("bits", 4), state["number"]
     worth = [2 ** (n - 1 - k) for k in range(n)]
     lit = [w for w in worth if number & w]
-    turned = next((i for i, w in enumerate(words) if SWITCHED.match(w) and all(find(words, x, i) is not None for x in lit)), None)
+    # « la case 2 passe à 1 »: the case is named just before its verb, « allumez la case 2 »: after
+    turned = next((i - (i > 0 and w.startswith("passe") and words[i - 1].isdigit()) for i, w in enumerate(words)
+                   if SWITCHED.match(w) and all(find(words, x, i) is not None for x in lit)), None)
     state, listed = dict(state), []
     for side, order in (("left", worth), ("right", worth[::-1])):       # « huit, quatre, deux et un », or from the right
         at, found = 0, []
@@ -74,15 +78,39 @@ def bit_steps(state, narration):
         i = find(words, w, at)
         steps.append(i)
         at = i + 1 if i is not None else at
+    steps = before_the_sum(words, steps)
     total = next((i for i in range(at, len(words)) if TOTAL.match(words[i])), None)
     if total is None:
         total = find(words, number, at)
     return state, [0, *listed, *steps, total]
 
 
+def before_the_sum(words, steps):
+    """« les deux lampes passent à 1, l'une après l'autre. On additionne : 2 plus 1 » (part 2, 2026-12-24): the worths are only named by the sum, and
+    the cases stayed at 0 for 8 s after the voice had lit them; three revisions of the drawing could not change it. They light on the last
+    « passent » or « s'allument » said before the sum, one after the other."""
+    if len(steps) < 2 or None in steps or any(words[i + 1:i + 2] != ["plus"] for i in steps[:-1]):
+        return steps
+    verb = next((i for i in range(steps[0] - 1, -1, -1) if re.match(r"(?:allum|passe)", words[i])), None)
+    if verb is None or steps[0] - verb < 6:           # said just before the sum: the sum lights them
+        return steps
+    return [verb + k for k in range(len(steps))]   # all lit by the end of « passent à 1 », not in the next clause
+
+
+def words_decide(piece):
+    """The steps of this piece are placed here, from the narration: drawn again with the same words, it comes back the same."""
+    return piece == "BIT_VALUES" or piece in STEP_WORDS
+
+
 def bit_problem(state, narration):
     """What the script is asked: each case lit named once, from left to right, after its worth; the drawing plays nothing else."""
-    if None not in bit_steps(state, narration)[1][1:-1]:
+    below = re.search(r"(?:\bsous (?:chac|chaque|les? |la |elles?|ces|cette)|en[- ]dessous|au[- ]dessous)[^.!?]*", str(narration or ""), re.I)
+    if below and re.search(r"valeur|vaut|valent|poids|nombre|chiffre", below[0], re.I):
+        return f"« {below[0].strip()[:60]} »: the drawing writes what each case is worth ABOVE it: say « au-dessus de chaque case »"
+    from app.models.visual_brief_schema import narration_words
+    words, steps = [w for _, w in narration_words(narration)], bit_steps(state, narration)[1][1:-1]
+    together = any(i is not None and re.match(r"(?:allum|passe)", words[i]) for i in steps)      # « les deux passent à 1, l'une après l'autre »: drawn neither way
+    if None not in steps and not together:
         return None
     lit = [str(2 ** k) for k in range(state.get("bits", 4) - 1, -1, -1) if state["number"] >> k & 1]
     return (f"the drawing lights the cases {' then '.join(lit)}, each ONCE and it stays lit, then the total {state['number']}: say exactly that, in this order "
@@ -166,6 +194,51 @@ def cue_at(words, i, narration):
     return cue
 
 
+ANNOUNCED = re.compile(r"\b(?:dans la )?prochaine (?:vidéo|partie)\b[^.?!]*?(?:verrons|voit|verra|découvrirons|:)\s*:?\s*(?P<what>[^.?!]+?)\s*[.?!]*\s*$", re.I)
+
+
+def closing(state, narration):
+    """(what the next video is about, the word that announces it, the word its sentence starts on); None for what the voice does not give.
+    The closing picture was whole after 4 s and nothing moved for 13 s more (part 2, 2026-12-23): its sentence waits for the last one said
+    before the announcement, and the next question is written when it is said."""
+    from app.models.visual_brief_schema import narration_words
+    text = str(narration or "")
+    m, words = ANNOUNCED.search(text), narration_words(text)
+    if not m or not words or len(m["what"]) > 80:
+        return None, None, None
+    index = lambda at: next((i for i, (k, _) in enumerate(words) if k >= at), len(words) - 1)      # noqa: E731
+    before = text[:m.start()].rstrip()
+    starts = [0] + [s.end() for s in re.finditer(r"[.!?…:]\s+", before)]
+    what = m["what"][0].upper() + m["what"][1:]
+    return what + (" ?" if re.match(r"(?:comment|pourquoi|qu|où|quand|combien|à quoi)", what, re.I) else ""), index(m.start()), index(starts[-1])
+
+
+def close_on_the_words(entity, brief, words, narration, duration):
+    """The closing picture's last two steps: its sentence, then the next video's question; in place, the same when done again."""
+    state = entity.get("initial_state") or {}
+    mine = lambda a: a.get("action") == "set_state" and a.get("target") == entity["id"]      # noqa: E731
+    step_of = lambda a: (a.get("state") or {}).get("step") if mine(a) else None               # noqa: E731
+    parts, length = len(state.get("parts") or []), max(len(str(narration or "")), 1)
+    what, announced, sentence = closing(state, narration)
+    if what is None or not parts:
+        return []
+    last = parts + bool(state.get("sentence"))
+    at = lambda i: round(float(duration) * words[i][0] / length, 2) if duration else None      # noqa: E731
+    drawn = [a for a in brief["actions"] if isinstance(step_of(a), int) and step_of(a) <= parts]
+    if state.get("sentence"):
+        found = [a for a in brief["actions"] if step_of(a) == last]
+        shown = max((a.get("at") or 0 for a in drawn), default=0)
+        if len(found) == 1 and duration:
+            if at(sentence) <= shown and (found[0].get("at") or 0) > at(announced) - 1.5:      # one sentence only: half way to the announcement, never after it
+                sentence = min(range(announced + 1), key=lambda i: abs(at(i) - (shown + at(announced)) / 2))
+            if at(sentence) > shown:
+                found[0].update(at=at(sentence), cue=cue_at(words, sentence, narration))
+    entity["initial_state"] = {**state, "next": what}
+    brief["actions"] = [a for a in brief["actions"] if step_of(a) != last + 1]
+    brief["actions"].append({"at": at(announced) if duration else 9.0, "action": "set_state", "target": entity["id"], "state": {"step": last + 1}, "cue": cue_at(words, announced, narration)})
+    return [f"{entity['id']}: the next video's question on « {words[announced][1]} »"]
+
+
 def on_the_words(brief, narration, duration=None):
     """`brief`: a dict (model_dump). The steps of BIT_VALUES, STEP_WORDS and SUMMARY_FLOW start on the words that say what they show. The other
     pieces keep the model's words: looking for the words they write lit a lamp on « le courant ne passe pas » (tried and removed, 2026-12-23)."""
@@ -213,6 +286,8 @@ def named_on_the_words(brief, words, narration, duration):
             if duration:
                 a["at"] = round(float(duration) * words[found[step]][0] / length, 2)
             moved.append(f"{entity['id']}: step {step} on « {a['cue']} »")
+        if entity["type"] == "SUMMARY_FLOW":
+            moved += close_on_the_words(entity, brief, words, narration, duration)
     alone = [e for e in brief["entities"] if e["type"] in STEP_WORDS or e["type"] in JUDGED or e["type"] == "SUMMARY_FLOW"]
     if len(alone) == 1 == len(brief["entities"]) and words:        # the scene's only picture is there from its first word, never an empty stage
         first = min((a for a in brief["actions"] if a.get("action") == "set_state" and (a.get("state") or {}).get("step")), key=lambda a: a.get("at") or 0, default=None)

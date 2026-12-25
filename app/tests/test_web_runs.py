@@ -85,6 +85,8 @@ def case_command():
     topic = [a for a in argv if a.startswith("--topic=")]
     if len(topic) != 1 or not topic[0].startswith("--topic=-rm les orbites") or len(topic[0]) != len("--topic=") + 200:
         problems.append(f"the topic: {topic}")
+    if 'name="skip" value="1">' not in client.get(f"/channel/{CHANNEL}").get_data(as_text=True):
+        problems.append("the skip box is not there, or ticked before the user chooses it (2026-12-25)")
     if "--skip-agents=agent008,agent009" not in argv:
         problems.append("publication and analytics not skipped when ticked")
     started[0].code = 0

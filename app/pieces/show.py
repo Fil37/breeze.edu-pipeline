@@ -21,12 +21,12 @@ import os
 import re
 import unicodedata
 
-from app.pieces import choice, daily, economics, electronics, german, maths, motion, numbers, physics, story, timing
+from app.pieces import choice, daily, economics, electronics, german, magnifier, maths, motion, numbers, physics, story, timing
 
 # the story's pieces (2026-12-15) carry the number theory; CONVERGENCE, MAGNITUDE_BARS and SUMMARY_FLOW serve every subject
 EVERY_SUBJECT = {k: story.PIECES[k] for k in ("CONVERGENCE", "MAGNITUDE_BARS", "SUMMARY_FLOW")}
 DOMAIN_PIECES = {"math": {**story.PIECES, **numbers.PIECES, **maths.PIECES},
-                 "physics_math": {**motion.PIECES, **physics.PIECES, **maths.PIECES, **EVERY_SUBJECT},
+                 "physics_math": {**motion.PIECES, **magnifier.PIECES, **physics.PIECES, **maths.PIECES, **EVERY_SUBJECT},
                  "electronics": {**electronics.PIECES, "SUMMARY_FLOW": story.PIECES["SUMMARY_FLOW"]},
                  "economics": {**daily.PIECES, **economics.PIECES, **EVERY_SUBJECT}, "language": german.PIECES}
 # the renderer's older worked-out drawings, chosen the same way (their values: agent004's STATES, checked by the schema)
@@ -52,9 +52,9 @@ INSTRUMENTS = {
 }
 # what a piece is for, as the script writer chooses it (its doc says the values)
 WHAT = {
-    **electronics.WHAT, **motion.WHAT, **daily.WHAT,
+    **electronics.WHAT, **motion.WHAT, **magnifier.WHAT, **daily.WHAT,
     "FIELD_LINES": "the field around charges, a magnet or a current: its lines, worked out",
-    "OPTICS": "light through a lens (an image, a magnifying glass) or bending from air into water",
+    "OPTICS": "light through a lens (its three rays and the image, for who knows them; a magnifying glass: MAGNIFIER) or bending from air into water",
     "GAS": "a gas in a cylinder: its particles, its pressure when it is heated or squeezed",
     "PV_CYCLE": "an engine's or a fridge's cycle, and the work it gives",
     "INTERFERENCE": "light through two slits: bright and dark fringes",
@@ -113,7 +113,7 @@ FORMULA_SCENES_MAX = 1      # a formula alone is a line of writing on black (3 o
 # a closing picture belongs to its subject: the grid of the primes stood for « c = 2 + 3 » (the check of the processor's part 3, 2026-12-24)
 CLOSING = {"primes": ("math",), "critical_line": ("math",), "switch": ("electronics",), "clock": ("electronics", "physics_math"), "lamp": ("electronics", "physics_math"), "chip": ("electronics",)}
 DREW_CURVE = {"RC_CHARGE", "AMPLIFIER", "BODE_PLOT", "SPECTRUM", BUILT}      # what a closing "curve" or "bars" recalls
-MODE_KEYS = ("operation", "gate", "mode", "field", "surface", "series", "table", "regular")
+MODE_KEYS = ("operation", "gate", "mode", "field", "surface", "series", "table", "regular", "kind")
 
 
 def picture(name, state):
@@ -398,8 +398,15 @@ def goes_on(show):
 def series_problems(scenes, part):
     """A part of a series (app/series.py), for a complete beginner: how it opens, its one question, the next part announced."""
     from app.pieces import placed
-    problems = [why for why in map(placed.too_long, scenes) if why] + placed.repeated_table(scenes)
+    problems = [why for why in map(placed.too_long, scenes) if why] + placed.repeated_table(scenes) + [why for why in map(placed.unsaid, scenes) if why]
     texts = [str(s.get("narration_text") or "").strip() for s in scenes]
+    glasses = [shown(s)[1] or {} for s in scenes if (shown(s) or ("",))[0] == "MAGNIFIER"]
+    if len({g.get("focal", 5) for g in glasses if g.get("kind") != "closer"}) > 1 or len({g.get("letter", "A") for g in glasses}) > 1:
+        problems.append("MAGNIFIER: the same glass (\"focal\") and the same \"letter\" in the whole video")
+    if isinstance(part, dict) and part.get("question") and texts and "?" not in texts[0]:
+        problems.append(f"scene {scenes[0].get('scene_id')}: the video's question is not asked: « {part['question']} », in the voice, before the drawing's steps or as the last sentence of this scene")
+    if glasses and any((shown(s) or ("",))[0] == "OPTICS" for s in scenes):
+        problems.append('OPTICS beside MAGNIFIER: its three rays and its formulas are not for a beginner: MAGNIFIER "real" (the letter itself has not changed), or leave the scene out')
     if scenes and (shown(scenes[0]) or ("",))[0] in ("TIMING_DIAGRAM", "TEXT_BITS", "CODE_RUN"):
         problems.append(f"scene {scenes[0].get('scene_id')}: a beginner's video does not open on a curve or a code: a thing of daily life, or the example's simplest picture")
     for scene in scenes:

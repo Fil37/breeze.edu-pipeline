@@ -88,7 +88,8 @@ def cues(answer, scene, steps):
     return found, None
 
 
-AMOUNT = re.compile(r"\d[\d \u202f\xa0]*(?:,\d+)?(?: ?(?:€|%))?")
+UNITS = {"cm": r"cm|centim", "mm": r"mm|millim", "fois": r"fois"}      # « cinq millimètres » is not « 5 cm » (the magnifier's run of 2026-12-25)
+AMOUNT = re.compile(r"\d[\d \u202f\xa0]*(?:,\d+)?(?: ?(?:€|%|(?:cm|mm|fois)\b))?")
 
 
 def first_said(words, text, before, start=0):
@@ -98,6 +99,8 @@ def first_said(words, text, before, start=0):
     plain = lambda s: {" ".join(m.replace("\u202f", " ").replace("\xa0", " ").split()) for m in AMOUNT.findall(s)}      # noqa: E731
     spoken, places = [w for _, w in words], []
     for number in plain(text) - plain(before):
+        unit = next((u for u in UNITS if number.endswith(u)), None)
+        number = number.removesuffix(unit).strip() if unit else number
         digits, _, decimals = re.sub(r"[ €%]", "", number).partition(",")
         if decimals:
             forms = [[digits, decimals]]
@@ -106,10 +109,35 @@ def first_said(words, text, before, start=0):
         for form in forms:
             for i in range(start, len(spoken) - len(form) + 1):
                 after = spoken[i + len(form):i + len(form) + 1]
+                if unit and not (after and re.match(UNITS[unit], after[0])):
+                    continue
                 if spoken[i:i + len(form)] == form and not ("€" in number and after == ["pour"]) and not (after and after[0].isdigit() and len(after[0]) == 3):
                     places.append(i)
                     break
     return min(places, default=None)
+
+
+def unsaid(scene):
+    """Why this text cannot go with its drawing: a figure the drawing writes is never said, or None. The writer chose three distances and spoke of one
+    (the magnifier's run of 2026-12-25): the steps had no words to come on, and the run stopped after the script. Only the drawings that tell their own
+    steps ("says"): the others also write the graduations of their axes, that nobody reads aloud."""
+    from app.models.visual_brief_schema import narration_words
+    from app.pieces import DRAWN, show
+    name, state = show.shown(scene) or ("", {})
+    if name not in DRAWN or DRAWN[name].problem(state) or not DRAWN[name].draw(state, *DRAWN[name].size).get("says"):
+        return None
+    steps, words, missing, before = steps_of(scene), narration_words(str(scene.get("narration_text") or "")), [], ""
+    for n, text in enumerate(steps):
+        if name == "TAX_BRACKETS" and text.startswith("the whole tax"):           # said in the next scene, written there (cues)
+            break
+        for figure in dict.fromkeys(" ".join(m.replace("\u202f", " ").replace("\xa0", " ").split()) for m in AMOUNT.findall(text)):
+            if first_said(words, figure, before) is None and first_said(words, figure, "") is None:
+                missing.append(f"« {figure} » (step {n + 1})")
+        before += " " + text
+    if not missing:
+        return None
+    return (f"scene {scene.get('scene_id')}: {name} writes {', '.join(missing)}, the voice never says it: tell the drawing's steps in their order, one short sentence each, with "
+            "its figures and their units: " + " / ".join(f"{n}. {t}" for n, t in enumerate(steps, 1)) + "; or choose values the voice does say")
 
 
 def brief(scene, answer, found):

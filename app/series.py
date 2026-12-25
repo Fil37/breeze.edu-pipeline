@@ -96,7 +96,7 @@ def same_drawing(planned):
 
 
 def plan(research, age, domain, most=MAX_PARTS, ask=None):
-    """The subject split for a beginner, or None: it holds in one video. Asked once more when the answer does not hold."""
+    """The subject split for a beginner, in 1 to `most` parts. Asked once more when the answer does not hold."""
     from app.agent import llm_call, parse_llm_json
     from app.pieces.show import ready_names
     ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
@@ -111,12 +111,13 @@ def plan(research, age, domain, most=MAX_PARTS, ask=None):
         problems = plan_problems(planned, most, ready)
     if problems:
         raise ValueError("the series plan does not hold: " + "; ".join(problems)[:300])
-    return planned if len(planned["parts"]) > 1 else None
+    return planned                          # one part too: the same rules for a beginner, ready drawings only (2026-12-25: such a subject fell back on the old long video)
 
 
 def label(series, index):
     """A part's topic, how a finished run is recognised: « Le processeur (2/5) · Comment une machine additionne ? »."""
-    return f"{series['subject']} ({index + 1}/{len(series['parts'])}) · {series['parts'][index]['question']}"
+    place = f" ({index + 1}/{len(series['parts'])})" if len(series["parts"]) > 1 else ""
+    return f"{series['subject']}{place} · {series['parts'][index]['question']}"
 
 
 def _path(channel_id):
@@ -171,9 +172,11 @@ def outline_problems(outline, ready):
     problems = [f"beat {n}: no drawing is named {name!r}: take one of the list, or leave the beat out" for n, name in enumerate(pictures, 1) if name not in ready]
     from app.pieces.show import CONTINUED
     problems += [f"{name} in {pictures.count(name)} beats (2 at most): the idea is already shown, leave a beat out" for name in sorted(set(map(str, pictures)))
-                 if pictures.count(name) > (3 if name in CONTINUED else 2)]
+                 if pictures.count(name) > (3 if name in CONTINUED or name == "MAGNIFIER" else 2)]        # its three kinds are three pictures
     if "TABLE" in pictures and "TAX_BRACKETS" in pictures and "SUMMARY_FLOW" in ready:     # the writer was asked three times for what the plan imposed on it
         problems.append("TABLE after TAX_BRACKETS writes again the same amounts: SUMMARY_FLOW for the last beat")
+    if "MAGNIFIER" in pictures and "OPTICS" in pictures:
+        problems.append("OPTICS beside MAGNIFIER: rays and formulas a beginner cannot read: MAGNIFIER, its three pictures, then SUMMARY_FLOW")
     if not SCENES[0] <= len(beats) <= SCENES[1]:
         problems.append(f"{len(beats)} beats: {SCENES[0]} to {SCENES[1]}, as few as the idea needs")
     return problems
@@ -198,7 +201,8 @@ def enabled(settings):
 def _facts_of(part):
     known = "; ".join(f"« {k['idea']} »" for k in part.get("known") or []) or "nothing yet: this is the first video"
     words = ", ".join(part.get("new_words") or []) or "none"
-    return (f"THIS VIDEO IS PART {part['part']} OF {part['of']} of the series « {part['subject']} ». It answers ONE question: « {part['question']} ».\n"
+    place = f"THIS VIDEO IS PART {part['part']} OF {part['of']} of the series" if part["of"] > 1 else "THIS VIDEO IS ALONE, there is no other part, on the subject"
+    return (f"{place} « {part['subject']} ». It answers ONE question: « {part['question']} ».\n"
             f"The one idea: {part['idea']}\nThe one example: {part['example']}\nDaily life: {part.get('analogy') or 'none'}\n"
             f"New words allowed (each shown, then named): {words}\nAlready explained in the earlier parts: {known}\n"
             + (f"RESERVED to the other parts, no scene and no example on them: {' | '.join(part['others'])}\n" if part.get("others") else ""))
@@ -209,7 +213,7 @@ def outline_note(research, ready=None):
     if not part:
         return ""
     ending = (f"then the next part's question, « {part['next_question']} »" if part.get("next_question")
-              else "then the whole path of the series in one picture: this is its last part")
+              else "then the whole path of the series in one picture: this is its last part" if part["of"] > 1 else "in one picture: nothing is announced after it")
     return ("\n" + _facts_of(part) + f"Give {SCENES[0]} beats, {SCENES[1]} at most when the example really has more steps, as few as the idea needs, ALL on that one idea (a beat that answers a false belief, or says what the thing is not, is another subject: leave it out); the rest of the research belongs to the other parts: leave it out.\n"
             "These rules come before the ones above: no beat on a misconception. The viewer is a complete beginner. The beats go in small steps on the same example: 1. a thing everybody knows, and the question"
             + ("" if part["part"] == 1 else " (one short reminder of the part before)") + "; 2. the simplest case possible, seen slowly; "
@@ -217,7 +221,7 @@ def outline_note(research, ready=None):
             "Each beat is ONE picture of the list, that no other beat shows; the same one comes back only with other values (more cases, a bigger number), "
             "never to repeat it. A beat no picture of the list can show is left out, as are dates, records and names.\n"
             f'"scene_count_target": the number of beats, {SCENES[0]} to {SCENES[1]}.\n'
-            + (f"THE DRAWINGS THAT EXIST, no other will be made. Also answer \"pictures\": one exact name of this list for each beat, in order, the same one in two beats at most (TAX_BRACKETS in three when each beat fills the next tank)"
+            + (f"THE DRAWINGS THAT EXIST, no other will be made. Also answer \"pictures\": one exact name of this list for each beat, in order, the same one in two beats at most (MAGNIFIER and TAX_BRACKETS in three, MAGNIFIER with another \"kind\" each time, TAX_BRACKETS when each beat fills the next tank)"
                + (f" (this part was planned with {', '.join(part['shows'])})" if part.get("shows") else "") + f":\n{_listed(ready)}\n" if ready else ""))
 
 
@@ -238,12 +242,12 @@ def script_rules(outline):
 - No calculation, no ohm, no milliamp unless the one idea is that calculation: what is SEEN proves it (the lamp lights, the case fills).
 - One question in the whole video, the one of scene 1: the other scenes end on what was just seen.
 - Short sentences, 45 words a scene about, calm: time to look.
-- The same piece may come back once, its values changed (never TRANSISTOR_SWITCH: once in the video): first the smallest case, then the full example. A third time bores: another picture. Only TAX_BRACKETS
+- The same piece may come back once, its values changed (never TRANSISTOR_SWITCH: once in the video): first the smallest case, then the full example. A third time bores: another picture (MAGNIFIER with another "kind" is another picture). Only TAX_BRACKETS
   may take three scenes, one income poured further each time ("already" one more than the scene before): the last one fills the last tank and shows the whole tax.
 - A TABLE comes row after row: the voice says its rows in their order, the total last, never the total first; its bounds leave no gap (« de 11 601 à 29 579 », then
   « à partir de 29 580 »). A drawing that already wrote every amount and the total needs no table after it: close on the drawing, or on SUMMARY_FLOW.
 - Only the pieces of the list: nothing is built for this video. An idea already shown by one scene does not get a second one.
-- The last scene is short (45 words at most): it says the idea in one or two simple sentences{", then announces the next video, with the words « prochaine vidéo »: « " + part["next_question"] + " »" if part.get("next_question") else ", and recalls the path of the series"}.
+- The last scene is short (45 words at most): it says the idea in one or two simple sentences{", then announces the next video, with the words « prochaine vidéo »: « " + part["next_question"] + " »" if part.get("next_question") else ", and recalls the path of the series" if part["of"] > 1 else ", and announces nothing"}.
 """)
 
 
@@ -254,13 +258,13 @@ def qa_note(script):
     return ("\n\n7. " + _facts_of(part) + "   It is for a COMPLETE BEGINNER. Read it as one: report as \"factual\", with reject_to \"agent003\", a text starting with « débutant : », "
             "only for a scene where that person is lost: a technical word neither new here, nor explained earlier, nor shown; a step missing between two sentences; "
             "a second idea opened, above all one RESERVED to another part. What the other parts explain is not missing here. "
-            "The last scene announces the next video, or recalls the path of the series: asked for, neither a second idea nor an unfinished end. Lower \"simplicity\" for it.")
+            "The last scene announces the next video, or recalls the path of the series (nothing when the video is alone): asked for, neither a second idea nor an unfinished end. Lower \"simplicity\" for it.")
 
 
 def title(text, script, most=TITLE_MAX):
     """The YouTube title with its place in the series, at the end: « Comment une machine lit « 2 » ? (1/4) »."""
     part = (script or {}).get("series")
-    if not part:
+    if not part or part["of"] == 1:
         return str(text)[:most].strip()
     place = f" ({part['part']}/{part['of']})"
     text = re.sub(rf"\s*\(?\b{part['part']}\s*/\s*{part['of']}\b\)?", "", str(text)).strip(" |·-–")      # « … | Microprocesseurs 1/6 (1/6) »

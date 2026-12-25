@@ -133,6 +133,7 @@ class ComponentType(str, Enum):
     DEPTH_PRESSURE = "DEPTH_PRESSURE"
     FLOAT = "FLOAT"
     HEAT_FLOW = "HEAT_FLOW"
+    MAGNIFIER = "MAGNIFIER"
     AMOUNT_SPLIT = "AMOUNT_SPLIT"
     BASKET = "BASKET"
     LOAN = "LOAN"

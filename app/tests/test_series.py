@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import app.agent as agent                    # noqa: E402
 from app import series                       # noqa: E402
-from app.pieces import show                  # noqa: E402
+from app.pieces import placed, show          # noqa: E402
 
 PART = lambda q, words=("bit",): {"question": q, "idea": f"idée de {q}", "example": "2 + 3", "analogy": "", "new_words": list(words), "shows": ["BIT_VALUES"]}   # noqa: E731
 PLAN = {"subject": "Le processeur", "parts": [PART("Comment écrire 5 avec des 0 et des 1 ?"), PART("Comment additionner ?"), PART("Qui donne les ordres ?")]}
@@ -37,8 +37,14 @@ def case_plan():
     got = series.plan(RESEARCH, "16+", "electronics", ask=lambda p: (asked.append(p), answers[len(asked) - 1])[1])
     if got != PLAN or len(asked) != 2 or "new words at most" not in asked[1] or "same question" not in asked[1]:
         problems.append("three new words and a repeated question are not sent back")
-    if series.plan(RESEARCH, "16+", "electronics", ask=lambda p: {"subject": "x", "parts": [PART("a")]}) is not None:
-        problems.append("one idea still makes a series")
+    alone = series.plan(RESEARCH, "16+", "electronics", ask=lambda p: {"subject": "x", "parts": [PART("a")]})
+    if not alone:
+        problems.append("a subject in one video is left without the rules for a beginner")
+    else:
+        part = series.part_research({**alone, "research": RESEARCH}, 0)
+        told = series.outline_note(part) + series.script_rules(part) + series.qa_note(part)
+        if "(1/1)" in part["concept"] + series.title("Un titre", part) or "PART 1 OF 1" in told or "THIS VIDEO IS ALONE" not in told or "recalls the path of the series}" in told:
+            problems.append("a video alone is presented as a part of a series")
     try:
         series.plan(RESEARCH, "16+", "electronics", ask=lambda p: {"parts": []})
         problems.append("an empty plan passes")
@@ -162,7 +168,6 @@ def case_ready_drawings():
         problems.append("a built drawing passes in a part of a series")
 
     # a ready drawing is put on the voice, word for word, by the program (the tax run of 2026-12-24)
-    from app.pieces import placed
     tax = {"scene_id": "1", "duration_sec": 12, "narration_text": "Voici 30 000 euros à taxer. Les premiers euros coulent dans le premier bac : onze mille six cents euros. À zéro pour cent, cela fait zéro euro d'impôt.",
            "show": {"piece": "TAX_BRACKETS", "state": {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "filled": 1}}}
     replies = [{"scenes": [{"scene_id": "1", "title": "Le premier bac", "steps": ["Voici", "l'argent se verse", "onze mille", "zéro euro"]}]}, {"scenes": [{"scene_id": "1", "title": "Le premier bac", "steps": ["Voici", "Les premiers euros coulent", "dans le premier", "bac"]}]}]
@@ -234,6 +239,13 @@ def case_one_idea():
     filmed = lambda shot: show.film_problem({**scene("Un deux trois quatre cinq six sept huit. Neuf.", "CHIP_ZOOM", {}), "film": {"shots": [shot], "over": "Un deux trois quatre cinq six sept huit."}}, True) or ""      # noqa: E731
     if "taken off" in filmed("A desktop tower with its side open") or "take one thing off" not in filmed("A hand lifting the cooling fan off the tower"):
         problems.append("a film that uncovers something passes")
+    glass = lambda text, **state: placed.unsaid(scene(text, "MAGNIFIER", {"kind": "glass", "focal": 5, **state})) or ""      # noqa: E731
+    right = "À 25 centimètres, la lettre est petite. Avec la loupe, à cinq centimètres, la lumière se plie. On la voit nette, cinq fois plus grande."
+    if glass(right) or "« 25 cm »" not in glass("La lettre de 25 millimètres est là. À 5 cm, on la voit 5 fois plus grande.") or "« 5 fois »" not in glass("À 25 cm puis à 5 cm."):
+        problems.append(f"a figure its drawing writes and the voice never says (or says in another unit) passes, or a right text is sent back: {glass(right)}")
+    two = [scene(right, "MAGNIFIER", {"kind": "glass", "focal": 5}), scene(right, "MAGNIFIER", {"kind": "real", "focal": 10})]
+    if "the same glass" not in " ".join(show.series_problems(two, {})) or "question is not asked" not in " ".join(show.series_problems(two, {"question": "Pourquoi ?"})):
+        problems.append("two different glasses in one video, or a video that never asks its question, pass")
     menu = show.show_menu("electronics")
     if "2 0 V on" not in menu and "2 the command at 0 V" not in menu:
         problems.append("the script's list does not say what the drawings do, step by step")

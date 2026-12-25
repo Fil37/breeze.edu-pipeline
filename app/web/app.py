@@ -13,7 +13,7 @@ only thing this interface changes, by POSTs checked against the "csrf" cookie: a
 which does not change the agent's health), an approval decided (a publication goes up only then, by agent008's
 handler), skill activations proposed, and a run started.
 Runs from the site (2026-11-21): a channel's page starts the orchestrator for that channel (an optional topic, or an
-episode id; publication and analytics skipped unless unticked), in the background, one run at a time (none while a
+episode id; publication and analytics run unless « skip » is ticked), in the background, one run at a time (none while a
 real run is going: the socle's busy_runs, or a run this site started still alive); its output goes to
 app/instance/web_runs/<name>.log, read at /runs/<name>/log as plain text, the secrets of .env removed."""
 

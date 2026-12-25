@@ -2835,6 +2835,7 @@ function buildLayers(ent, z, s, p) {
       } else if (it.k === "text") {
         node = txt(g, it.x, it.y, it.parts ? "" : it.s, it.anchor);
         Object.assign(node.style, {fontSize: `${it.size}px`, fill: it.c, fontWeight: it.bold ? 700 : 500});
+        if (it.op != null) node.style.opacity = it.op;
         if (it.halo === false) { node.style.stroke = "none"; node.style.strokeWidth = 0; }
         for (const [part, colour] of it.parts || []) {        // a text in colours (a stem and its ending)
           const span = sv("tspan", {}, node); span.textContent = part; span.style.fill = colour;

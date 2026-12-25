@@ -46,6 +46,8 @@ Answer with JSON only:
 def part_line(script):
     """What the title of a part of a series is about: its own question, not the whole subject."""
     part = script.get("series")
+    if part and part["of"] == 1:
+        return f"This video's title is about its question, « {part['question']} »."
     return (f"This video is part {part['part']} of {part['of']} of « {part['subject']} »: its title is about its own question, « {part['question']} », "
             "never the whole subject.") if part else ""
 

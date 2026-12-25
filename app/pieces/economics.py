@@ -202,20 +202,32 @@ def tax_draw(state, width, height):
     euros = lambda v: money(round(v), unit) if v >= 100 or not v else money(v, unit)      # noqa: E731
     zero = f"0 {unit}"
     full = max([r[3] for r in reached[:-1]] + [1.25 * reached[-1][3]])      # the last one keeps room over its money: no end
+    tall = height > 0.8 * width                       # the phone: narrower tanks, their texts on two lines, larger for the drawing's size
     top, floor, left, right = 150, height - 165, 50, width - (390 if state.get("rates") else 50)
+    if tall:
+        top, floor, left, right = 190, height - (270 if state.get("rates") else 175), 0, width
     gap = (right - left) / n
-    wide, k, X = min(250, gap * 0.74), (floor - top) / full, lambda i: left + gap * (i + 0.5)      # noqa: E731
-    colours, big = (GREEN, BLUE, ORANGE, RED, PURPLE, "#06B6D4", "#EC4899"), 30 if n <= 4 else 22
+    wide, k, X = min(250, gap * (0.8 if tall else 0.74)), (floor - top) / full, lambda i: left + gap * (i + 0.5)      # noqa: E731
+    colours, big = (GREEN, BLUE, ORANGE, RED, PURPLE, "#06B6D4", "#EC4899"), (30 if n <= 3 else 24 if n == 4 else 19) if tall else 30 if n <= 4 else 22
+    small = (27 if n <= 3 else 23 if n == 4 else 19) if tall else 24 if n <= 4 else 17
     empty = D.layer()
     edge_l, edge_r = X(0) - wide / 2, max(X(n - 1) + wide / 2, X(0) - wide / 2 + 700)
+    if tall:
+        edge_l = min(edge_l, 20)
     says = ["the empty tanks with their rates, and the income to pour"]
     empty.text(edge_l, 46, f"{euros(income)} à taxer", size=34, c="accent", anchor="start", bold=True)
     for i, (low, high, rate, part, _) in enumerate(reached):
         x, open_ = X(i), i == n - 1                                  # the last one reached is not full: open at the top
         y = floor - k * (part if not open_ else max(1.25 * part, 0.62 * full))
         empty.path([(x - wide / 2, y), (x - wide / 2, floor), (x + wide / 2, floor), (x + wide / 2, y)], c="muted", w=5, draw=False)
-        empty.text(x, y - 20, f"{fr(rate, 3)} %", size=big + 6, c=colours[i], bold=True)
-        empty.text(x, floor + 44, f"au-delà de {euros(low)}" if open_ and i else f"jusqu'à {euros(high)}" if high < math.inf else "tout", size=24 if n <= 4 else 17, c="text")
+        low_tank = not open_ and k * part <= 70                       # its amount is written over it: the rate goes above
+        empty.text(x, y - 20 - (big * 1.3 if low_tank else 0), f"{fr(rate, 3)} %", size=big + 6, c=colours[i], bold=True)
+        first, second = ("au-delà de", euros(low)) if open_ and i else ("jusqu'à", euros(high)) if high < math.inf else ("tout", "")
+        if tall:
+            empty.text(x, floor + 34, first, size=small, c="text")
+            empty.text(x, floor + 34 + small * 1.15, second, size=small, c="text")
+        else:
+            empty.text(x, floor + 44, f"{first} {second}".strip(), size=small, c="text")
     _, already, filled = _tanks(state)
     for i, (low, high, rate, part, tax) in enumerate(reached[:filled]):
         layer, x, h = empty if i < already else D.layer(), X(i), max(6, k * part)
@@ -227,13 +239,17 @@ def tax_draw(state, width, height):
         if i:                                                     # what goes over the tank before falls in this one (« aucun débordement visible », twice)
             brim, land = floor - k * reached[i - 1][3], floor - h
             edge = X(i - 1) + wide / 2
-            peak, inlet = min(brim, floor - k * (part if i < n - 1 else max(1.25 * part, 0.62 * full))) - 14, x - wide / 2 + 22
+            peak, inlet = min(brim, floor - k * (part if i < n - 1 else max(1.25 * part, 0.62 * full))) - 14, x - wide / 2 + min(22, wide * 0.1)
             layer.path([(edge - 26, brim - 4), (edge - 6, peak), (inlet - 10, peak), (inlet, peak + 14), (inlet, max(land - 6, peak + 30))], c=colours[i], w=7, draw=False)
         inside = h > 70
         amount = layer if i < already else D.layer()              # each when the voice says it: with the money, « impôt : 1 978 € » came 8 s early
         amount.text(x, floor - h / 2 + 10 if inside else floor - h - 16, euros(part), size=big, c="#FFFFFF" if inside else colours[i], bold=True)
         due = layer if i < already else D.layer()
-        due.text(x, height - 40, f"impôt : {euros(tax) if tax else zero}", size=big - 2, c=colours[i], bold=True)
+        if tall:
+            due.text(x, floor + 118, "impôt", size=small, c=colours[i], bold=True)
+            due.text(x, floor + 118 + big * 1.15, euros(tax) if tax else zero, size=big, c=colours[i], bold=True)
+        else:
+            due.text(x, height - 40, f"impôt : {euros(tax) if tax else zero}", size=big - 2, c=colours[i], bold=True)
         if i >= already:
             says += [f"the money pours into tank number {'one two three four five'.split()[i]}, nothing written yet", f"the amount poured in it: {euros(part)}", f"its tax: impôt : {euros(tax) if tax else zero}"]
     marginal = next(rate for low, high, rate, _, _ in rows if low <= income < high)
@@ -242,11 +258,15 @@ def tax_draw(state, width, height):
         return D.out(tax=round(total, 2), average=round(average, 3), marginal=marginal, says=says)
     end, x = D.layer(), width - 350
     says.append(f"the whole tax: {euros(total) if total else zero}")
-    end.text(edge_r, 46, f"Impôt en tout : {euros(total) if total else zero}", size=34, c="accent", anchor="end", bold=True)
+    end.text(edge_l if tall else edge_r, 96 if tall else 46, f"Impôt en tout : {euros(total) if total else zero}", size=34, c="accent", anchor="start" if tall else "end", bold=True)
     if state.get("rates"):
         last = D.layer()
         says.append("the marginal rate and the average one")
         for m, (name, value, colour) in enumerate((("Taux marginal", marginal, RED), ("Taux moyen", average, GREEN))):
+            if tall:
+                last.text(width * (0.25 + 0.5 * m), height - 62, name, size=27, c="text", bold=True)
+                last.text(width * (0.25 + 0.5 * m), height - 18, f"{fr(value, 3)} %", size=38, c=colour, bold=True)
+                continue
             last.text(x, 410 + 90 * m, name, size=26, c="text", anchor="start", bold=True)
             last.text(x, 452 + 90 * m, f"{fr(value, 3)} %", size=38, c=colour, anchor="start", bold=True)
     return D.out(tax=round(total, 2), average=round(average, 3), marginal=marginal, says=says)
@@ -431,7 +451,7 @@ EXCHANGE_DOC = ('{"step": n} the first n layers: 1 the amount, 2 the rate and th
 
 PIECES = {
     "MARKET": Piece((1500, 720), market_problem, market_draw, MARKET_DOC),
-    "TAX_BRACKETS": Piece((1500, 680), tax_problem, tax_draw, TAX_DOC),
+    "TAX_BRACKETS": Piece((1500, 680), tax_problem, tax_draw, TAX_DOC, (640, 690)),
     "BREAK_EVEN": Piece((1500, 680), break_even_problem, break_even_draw, BREAK_EVEN_DOC),
     "COMPOUND": Piece((1500, 660), compound_problem, compound_draw, COMPOUND_DOC),
     "EXCHANGE": Piece((1400, 520), exchange_problem, exchange_draw, EXCHANGE_DOC),

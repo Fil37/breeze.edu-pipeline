@@ -574,30 +574,42 @@ def _picture(layer, part, x, y, size):
         for k, share in enumerate((0.35, 0.55, 0.75, 0.95)):
             layer.rect(x - half + size * (0.06 + 0.24 * k), y + half - size * share, size * 0.17, size * share, fill=BLUE, c=BLUE, sw=0, rx=5)
     else:
-        layer.rect(x - half * 0.95, y - half * 0.72, size * 0.95, size * 0.72, fill="card", c=BLUE, sw=5, rx=24)
-        symbol = part["symbol"].strip()
-        layer.text(x, y + size * 0.13, symbol, size=min(size * 0.42, size * 0.78 / (0.6 * len(symbol))), c=BLUE, bold=True)["halo"] = False
+        symbol, wide = part["symbol"].strip(), part.get("wide") or size * 0.95
+        letters = max(len(symbol), part.get("letters") or 0)                    # amounts side by side: all of one size (« 0 € » was twice « 1 978 € »)
+        high = part.get("high") or size * 0.72
+        big = min(high * 0.62 if part.get("high") else size * 0.42, wide * 0.82 / (0.6 * letters))
+        layer.rect(x - wide / 2, y - high / 2, wide, high, fill="card", c=BLUE, sw=5, rx=24)
+        layer.text(x, y + big * 0.35, symbol, size=big, c=BLUE, bold=True)["halo"] = False
 
 
 def summary_draw(state, width, height):
     parts, sentence = state["parts"], state.get("sentence")
     parts = [{**p, "closes": k + 1 if p["picture"] == "switch" and n is not None and n["picture"] == "lamp" and not n.get("apart") else None}
              for k, (p, n) in enumerate(zip(parts, parts[1:] + [None]))]
+    amounts = all(p["picture"] == "symbol" for p in parts) and max(len(p["symbol"].strip()) for p in parts)
+    if amounts and amounts > 2:
+        parts = [{**p, "letters": amounts} for p in parts]
     D = Drawing(width, height)
     if _tall(width, height):                      # one under the other, each name beside its picture
+        middle, beside = 150, 280
+        if amounts and amounts > 2:               # a wide box for each amount: in a small square, « 1 978 € » could not be read on the phone
+            parts, middle, beside = [{**p, "wide": 270} for p in parts], 145, 310
         lines = textwrap.wrap(sentence, 30) if sentence else []
         coming = textwrap.wrap(state["next"], 34) if state.get("next") else []
         foot = height - (40 * len(coming) + 52 if coming else 0)
         row = (foot - 46 * len(lines) - 10) / len(parts)
         size = min(190, row - 40)
+        if amounts and amounts > 2:
+            size = min(100, row - 28)             # the height of its box
+            parts = [{**p, "high": size} for p in parts]
         for i, part in enumerate(parts):
             layer, y = D.layer(), row * i + size / 2 + 6
             if i and not part.get("apart"):
-                layer.line(150, y - row + size / 2 + 6, 150, y - size / 2 - 8, c="muted", w=5, arrow=True, draw=True)
+                layer.line(middle, y - row + size / 2 + 6, middle, y - size / 2 - 8, c="muted", w=5, arrow=True, draw=True)
             if i and parts[i - 1]["closes"]:
                 layer.line(150 - size * 0.225, y - row, 150 + size / 2, y - row, c=GREEN, w=9)
-            _picture(layer, part, 150, y, size)
-            layer.text(280, y + 14, part["label"], size=min(40, (width - 300) / (0.56 * len(part["label"]))), bold=True, anchor="start")
+            _picture(layer, part, middle, y, size)
+            layer.text(beside, y + 14, part["label"], size=min(40, (width - beside - 20) / (0.56 * len(part["label"]))), bold=True, anchor="start")
         if sentence:
             layer = D.layer()
             for k, line in enumerate(lines):

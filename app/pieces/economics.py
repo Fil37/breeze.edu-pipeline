@@ -7,13 +7,14 @@ COMPOUND (compound interest year by year), EXCHANGE (an amount converted, the ra
 
 import math
 
+from app.pieces import economics_tall as phone
 from app.pieces.draw import (BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, check_numbers, fr, money, number,
                              short_text)
 
 
 def _unit(state, key="unit", default="€"):
     v = state.get(key)
-    return str(v)[:8] if isinstance(v, str) and v.strip() else default
+    return str(v)[:8 if key == "unit" else 16] if isinstance(v, str) and v.strip() else default        # « abonnements » was written « abonneme »
 
 
 # ---- MARKET: demand P = d0 - d1 Q, supply P = s0 + s1 Q (P up, Q across, as economists draw them)
@@ -63,10 +64,11 @@ def market_draw(state, width, height):
     moved = "supply" if state.get("tax") else state.get("shifted", "supply")
     qmax = d0 / d1
     pmax = d0 * 1.15 + max(shift, 0)
-    plot = Plot((110, 70, width - 300, height - 90), (0, qmax * 1.05), (0, pmax))
+    tall = phone.is_tall(width, height)               # the phone: the curves on the whole width, what they give under them
+    plot = Plot((84, 70, width - 30, height - 270) if tall else (110, 70, width - 300, height - 90), (0, qmax * 1.05), (0, pmax))
     D = Drawing(width, height)
     base = D.layer()
-    plot.axes(base, f"Quantité{(' (' + qunit + ')') if qunit else ''}", f"Prix ({unit})")
+    plot.axes(base, f"Quantité{(' (' + qunit + ')') if qunit else ''}", f"Prix ({unit})", below=100 if tall else 66)
     if state.get("product"):
         base.text(width - 20, 40, state["product"], size=28, c="muted", anchor="end", bold=True)
     demand = lambda x: d0 - d1 * x
@@ -131,7 +133,10 @@ def market_draw(state, width, height):
                 summary.append(f"{gap} de {fr(b - a, 3, qunit)}")
     out = D.layer()
     for i, line in enumerate(summary):
-        out.text(width - 270, height * 0.42 + 40 * i, line, size=23, c="text", anchor="start", bold=i == 0)
+        if tall:
+            out.text(10, height - 116 + 40 * i, line, size=phone.fit(line, 29, width - 20), c="text", anchor="start", bold=i == 0)
+        else:
+            out.text(width - 270, height * 0.42 + 40 * i, line, size=23, c="text", anchor="start", bold=i == 0)
     return D.out(price=round(p, 4), quantity=round(q, 4))
 
 
@@ -299,10 +304,12 @@ def break_even_draw(state, width, height):
     qunit = _unit(state, "quantity_unit", "")
     q0 = F / (p - v)
     qmax = max(q0 * 2, (state.get("at") or 0) * 1.15)
-    plot = Plot((130, 70, width - 320, height - 100), (0, qmax), (0, p * qmax * 1.05))
+    tall = phone.is_tall(width, height)
+    plot = Plot((92, 70, width - 30, height - 280) if tall else (130, 70, width - 320, height - 100), (0, qmax), (0, p * qmax * 1.05))
+    tx, ty = (10, height - 278) if tall else (width - 290, 0)        # the result: beside the curves, under them on the phone
     D = Drawing(width, height)
     base = D.layer()
-    plot.axes(base, f"Quantité vendue{(' (' + qunit + ')') if qunit else ''}", f"Montant ({unit})", xfmt=lambda x: fr(x, 3), yfmt=lambda y: fr(y, 3))
+    plot.axes(base, f"Quantité vendue{(' (' + qunit + ')') if qunit else ''}", f"Montant ({unit})", xfmt=lambda x: fr(x, 3), yfmt=lambda y: fr(y, 3), below=100 if tall else 66)
     fixed = D.layer()
     fixed.line(*plot.P(0, F), *plot.P(qmax, F), c="muted", w=3, dash=True)
     fixed.text(plot.X(qmax), plot.Y(F) - 12, f"Coûts fixes {money(F, unit)}", size=22, c="muted", anchor="end")
@@ -324,18 +331,21 @@ def break_even_draw(state, width, height):
     point.line(x, y, x, plot.Y(0), c="accent", w=2, dash=True)
     point.circle(x, y, 12, fill="accent", c="card")
     point.text(x, plot.Y(0) + 58, fr(q0, 3, qunit), size=22, c="accent", bold=True)
-    point.text(width - 290, 140, "Seuil de rentabilité", size=26, c="accent", anchor="start", bold=True)
-    point.text(width - 290, 182, f"Q = {money(F, unit)} ÷ ({money(p, unit)} − {money(v, unit)})", size=21, c="text", anchor="start")
-    point.text(width - 290, 220, f"Q = {fr(q0, 3, qunit)}", size=24, c="text", anchor="start", bold=True)
+    point.text(tx, ty + 140, "Seuil de rentabilité", size=30 if tall else 26, c="accent", anchor="start", bold=True)
+    point.text(tx, ty + 182, f"Q = {money(F, unit)} ÷ ({money(p, unit)} − {money(v, unit)})", size=28 if tall else 21, c="text", anchor="start")
+    point.text(tx, ty + 220, f"Q = {fr(q0, 3, qunit)}", size=30 if tall else 24, c="text", anchor="start", bold=True)
     if state.get("at"):
         at = state["at"]
         profit = p * at - F - v * at
         lay = D.layer()
         xa = plot.X(at)
         lay.line(xa, plot.Y(F + v * at), xa, plot.Y(p * at), c=GREEN if profit >= 0 else RED, w=6)
-        lay.text(width - 290, 290, f"À {fr(at, 3, qunit)} :", size=22, c="text", anchor="start")
-        lay.text(width - 290, 328, f"{'Bénéfice' if profit >= 0 else 'Perte'} {money(abs(profit), unit)}", size=24,
-                 c=GREEN if profit >= 0 else RED, anchor="start", bold=True)
+        result = f"{'Bénéfice' if profit >= 0 else 'Perte'} {money(abs(profit), unit)}"
+        if tall:
+            lay.text(tx, ty + 264, f"À {fr(at, 3, qunit)} : {result}", size=phone.fit(f"À {fr(at, 3, qunit)} : {result}", 30, width - 20), c=GREEN if profit >= 0 else RED, anchor="start", bold=True)
+        else:
+            lay.text(tx, 290, f"À {fr(at, 3, qunit)} :", size=22, c="text", anchor="start")
+            lay.text(tx, 328, result, size=24, c=GREEN if profit >= 0 else RED, anchor="start", bold=True)
     return D.out(break_even=round(q0, 4))
 
 
@@ -372,7 +382,9 @@ def compound_draw(state, width, height):
     rows, unit = compound_numbers(state), _unit(state)
     years = len(rows)
     top = max(max(v for v, _ in rows), state["start"]) * 1.12
-    plot = Plot((130, 80, width - 330, height - 100), (0, years + 1), (0, top))
+    tall = phone.is_tall(width, height)
+    plot = Plot((92, 70, width - 30, height - 240) if tall else (130, 80, width - 330, height - 100), (0, years + 1), (0, top))
+    tx, ty, more = (10, height - 246, 1.35) if tall else (width - 290, 0, 1)
     D = Drawing(width, height)
     base = D.layer()
     plot.axes(base, "Années", f"Valeur ({unit})", xfmt=lambda x: fr(x, 2), yfmt=lambda y: fr(y, 3))
@@ -388,14 +400,14 @@ def compound_draw(state, width, height):
                 layer.rect(x - bar / 2, plot.Y(value), bar, plot.Y(paid) - plot.Y(value), fill=GREEN, c=GREEN, sw=0, rx=2)
     end = D.layer()
     value, paid = rows[-1]
-    end.rect(width - 290, 110, 26, 26, fill=BLUE, c=BLUE, sw=0, rx=4)
-    end.text(width - 272, 132, f"Versé : {money(paid, unit)}", size=22, c="text", anchor="start")
-    end.rect(width - 290, 152, 26, 26, fill=GREEN, c=GREEN, sw=0, rx=4)
-    end.text(width - 272, 174, f"Intérêts : {money(value - paid, unit)}", size=22, c="text", anchor="start")
-    end.text(width - 290, 232, f"Après {years} ans : {money(value, unit)}", size=25, c="text", anchor="start", bold=True)
+    end.rect(tx, ty + 110, 26, 26, fill=BLUE, c=BLUE, sw=0, rx=4)
+    end.text(tx + 36 if tall else tx + 18, ty + 132, f"Versé : {money(paid, unit)}", size=22 * more, c="text", anchor="start")
+    end.rect(tx, ty + 152, 26, 26, fill=GREEN, c=GREEN, sw=0, rx=4)
+    end.text(tx + 36 if tall else tx + 18, ty + 174, f"Intérêts : {money(value - paid, unit)}", size=22 * more, c="text", anchor="start")
+    end.text(tx, ty + (214 if tall else 232), f"Après {years} ans : {money(value, unit)}", size=25 * more, c="text", anchor="start", bold=True)
     if state["rate"] > 0:
         double = math.log(2) / math.log(1 + state["rate"] / 100)
-        end.text(width - 290, 274, f"Doublement en {fr(double, 2)} ans", size=22, c="muted", anchor="start")
+        end.text(width - 10 if tall else tx, ty + (132 if tall else 274), f"Doublement en {fr(double, 2)} ans", size=20 if tall else 22, c="muted", anchor="end" if tall else "start")
     return D.out(final=round(value, 2))
 
 
@@ -416,6 +428,8 @@ def exchange_problem(state):
 
 
 def exchange_draw(state, width, height):
+    if phone.is_tall(width, height):
+        return phone.exchange(state, width, height)
     a, rate, src, dst = state["amount"], state["rate"], state["from"], state["to"]
     D = Drawing(width, height)
     mid = height / 2 - 30
@@ -450,9 +464,9 @@ EXCHANGE_DOC = ('{"step": n} the first n layers: 1 the amount, 2 the rate and th
 
 
 PIECES = {
-    "MARKET": Piece((1500, 720), market_problem, market_draw, MARKET_DOC),
+    "MARKET": Piece((1500, 720), market_problem, market_draw, MARKET_DOC, (640, 720)),
     "TAX_BRACKETS": Piece((1500, 680), tax_problem, tax_draw, TAX_DOC, (640, 690)),
-    "BREAK_EVEN": Piece((1500, 680), break_even_problem, break_even_draw, BREAK_EVEN_DOC),
-    "COMPOUND": Piece((1500, 660), compound_problem, compound_draw, COMPOUND_DOC),
-    "EXCHANGE": Piece((1400, 520), exchange_problem, exchange_draw, EXCHANGE_DOC),
+    "BREAK_EVEN": Piece((1500, 680), break_even_problem, break_even_draw, BREAK_EVEN_DOC, (640, 720)),
+    "COMPOUND": Piece((1500, 660), compound_problem, compound_draw, COMPOUND_DOC, (640, 680)),
+    "EXCHANGE": Piece((1400, 520), exchange_problem, exchange_draw, EXCHANGE_DOC, (640, 650)),
 }

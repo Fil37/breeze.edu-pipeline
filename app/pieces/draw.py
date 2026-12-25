@@ -175,12 +175,12 @@ class Plot:
     def P(self, x, y):
         return self.X(x), self.Y(y)
 
-    def axes(self, layer, xlabel, ylabel, ticks=True, xfmt=None, yfmt=None):
+    def axes(self, layer, xlabel, ylabel, ticks=True, xfmt=None, yfmt=None, below=66):
         x0, y0, x1, y1 = self.box
         ox, oy = self.X(max(self.xr[0], 0)), self.Y(max(self.yr[0], 0))
         layer.line(x0 - 10, oy, x1 + 24, oy, c="ink", w=3, arrow=True)
         layer.line(ox, y1 + 10, ox, y0 - 24, c="ink", w=3, arrow=True)
-        layer.text(x1 + 20, oy + 66, xlabel, size=24, c="muted", anchor="end")
+        layer.text(x1 + 20, oy + below, xlabel, size=24, c="muted", anchor="end")
         layer.text(ox + 14, y0 - 30, ylabel, size=24, c="muted", anchor="start")
         if not ticks:
             return

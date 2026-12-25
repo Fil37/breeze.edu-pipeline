@@ -281,8 +281,8 @@ def case_pages(only=None):
 
 
 # Only shrunk to the phone's width until now (texts of 10 to 20 px on 1080): to compose in height one by one. A new piece is not added here.
-NOT_FOR_PHONE = set("""CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE FLOAT HEAT_FLOW AMOUNT_SPLIT BASKET LOAN PERCENT_STEPS MEAN_MEDIAN LOAN_MONEY MARKET
-BREAK_EVEN COMPOUND EXCHANGE FIELD_LINES OPTICS GAS PV_CYCLE INTERFERENCE DOPPLER ATOM_SPECTRUM POLYGON COMPLEX_PLANE MATRIX VECTOR_FIELD SURFACE_3D
+NOT_FOR_PHONE = set("""CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE FLOAT HEAT_FLOW 
+FIELD_LINES OPTICS GAS PV_CYCLE INTERFERENCE DOPPLER ATOM_SPECTRUM POLYGON COMPLEX_PLANE MATRIX VECTOR_FIELD SURFACE_3D
 PRIME_BLOCKS DECLENSION CONJUGATION VOCAB_CARD""".split())
 
 
@@ -291,9 +291,12 @@ def case_phone():
     from app.pieces import DRAWN
     problems = [f"{name}: no composition for the phone (Piece.tall)" for name, piece in DRAWN.items() if not piece.tall and name not in NOT_FOR_PHONE]
     problems += [f"{name}: composed for the phone, take it out of NOT_FOR_PHONE" for name in NOT_FOR_PHONE if name not in DRAWN or DRAWN[name].tall]
-    for name, state in EXAMPLES.items():
+    for name, state in list(EXAMPLES.items()) + list(MORE.values()):
         piece = DRAWN[name]
         if piece.tall:
+            wide, tall = (len(piece.draw(state, *size)["layers"]) for size in (piece.size, piece.tall))
+            if wide != tall:
+                problems.append(f"{name}: {wide} steps wide, {tall} on the phone: the voice would not say what is shown")
             sizes = [i["size"] * 1000 / piece.tall[0] for layer in piece.draw(state, *piece.tall)["layers"] for i in layer["items"] if i["k"] == "text"]
             if sizes and min(sizes) < 26:
                 problems.append(f"{name}: a text of {min(sizes):.0f} px on the phone (26 at least)")

@@ -7,6 +7,7 @@ creates. The figures are worked out here; the ones given (rates, contributions, 
 import math
 
 from app.pieces import draw
+from app.pieces import economics_tall as phone
 from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, check_numbers, fr, number, short_text
 
 
@@ -42,6 +43,8 @@ def split_problem(state):
 
 
 def split_draw(state, width, height):
+    if phone.is_tall(width, height):
+        return phone.split(state, width, height, money, unit_of(state))
     parts, unit, take = state["parts"], unit_of(state), state.get("mode", "take") == "take"
     total = state["total"] if take else sum(p["value"] for p in parts)
     D, x0, k = Drawing(width, height), 400, (width - 660) / total
@@ -97,6 +100,9 @@ def basket_problem(state):
 
 def basket_draw(state, width, height):
     unit, years, item, D = unit_of(state), state.get("years", [0, 5, 10]), state.get("item") or "paniers", Drawing(width, height)
+    if phone.is_tall(width, height):
+        cash, prices = [state["money"] * (1 + state.get("raise", 0) / 100) ** y for y in years], [state["price"] * (1 + state["rate"] / 100) ** y for y in years]
+        return phone.basket(state, width, height, money, unit, [round(c / p, 4) for c, p in zip(cash, prices)], [round(p, 4) for p in prices], cash, years, item)
     gap, counts, prices = (height - 110) / len(years), [], []
     for i, year in enumerate(years):
         cash = state["money"] * (1 + state.get("raise", 0) / 100) ** year
@@ -147,6 +153,8 @@ def loan_problem(state):
 
 def loan_draw(state, width, height):
     unit, (pay, years), D = unit_of(state), loan_numbers(state), Drawing(width, height)
+    if phone.is_tall(width, height):
+        return phone.loan(state, width, height, money, unit, pay, years)
     x0, base, tall, step = 60, height - 90, height - 230, (width - 560) / len(years)
     k, bar = tall / (pay * 12), max(8, step * 0.74)
     first = D.layer()
@@ -188,6 +196,8 @@ def percent_draw(state, width, height):
     unit, values, D = unit_of(state), [state["start"]], Drawing(width, height)
     for c in state["changes"]:
         values.append(values[-1] * (1 + c / 100))
+    if phone.is_tall(width, height):
+        return phone.percent(state, width, height, money, unit, values)
     n, base = len(values), height - 90
     gap, k = (width - 120) / n, (height - 280) / max(values)
     w, X = min(200, gap * 0.5), lambda i: 60 + gap * (i + 0.5)      # noqa: E731
@@ -226,6 +236,8 @@ def mean_problem(state):
 
 
 def mean_draw(state, width, height):
+    if phone.is_tall(width, height):
+        return phone.mean(state, width, height, money, unit_of(state))
     unit, before, D = unit_of(state), sorted(state["values"]), Drawing(width, height)
     after = [*before, state["newcomer"]]
     gap = (width - 160) / len(after)
@@ -276,6 +288,8 @@ def bank_problem(state):
 
 def bank_draw(state, width, height):
     amount, who, D = money(state["amount"], unit_of(state)), state.get("name") or "Léa", Drawing(width, height)
+    if phone.is_tall(width, height):
+        return phone.bank(state, width, height, amount, who, "0 €" if unit_of(state) == "€" else f"0 {unit_of(state)}")
     boxes, y, w = D.layer(), 110, (width - 180) / 2
     for i, name in enumerate(("Ce qu'on doit à la banque", "Les comptes des clients")):
         x = 60 + (w + 60) * i
@@ -302,12 +316,12 @@ BANK_DOC = ('{"step": n} the first n layers: 1 the bank\'s two columns, 2 the lo
             'rules that limit it are said, not drawn)')
 
 PIECES = {
-    "AMOUNT_SPLIT": Piece((1500, 640), split_problem, split_draw, SPLIT_DOC),
-    "BASKET": Piece((1500, 640), basket_problem, basket_draw, BASKET_DOC),
-    "LOAN": Piece((1500, 660), loan_problem, loan_draw, LOAN_DOC),
-    "PERCENT_STEPS": Piece((1500, 660), percent_problem, percent_draw, PERCENT_DOC),
-    "MEAN_MEDIAN": Piece((1500, 740), mean_problem, mean_draw, MEAN_DOC),
-    "LOAN_MONEY": Piece((1500, 560), bank_problem, bank_draw, BANK_DOC),
+    "AMOUNT_SPLIT": Piece((1500, 640), split_problem, split_draw, SPLIT_DOC, (640, 680)),
+    "BASKET": Piece((1500, 640), basket_problem, basket_draw, BASKET_DOC, (640, 660)),
+    "LOAN": Piece((1500, 660), loan_problem, loan_draw, LOAN_DOC, (640, 680)),
+    "PERCENT_STEPS": Piece((1500, 660), percent_problem, percent_draw, PERCENT_DOC, (640, 640)),
+    "MEAN_MEDIAN": Piece((1500, 740), mean_problem, mean_draw, MEAN_DOC, (640, 760)),
+    "LOAN_MONEY": Piece((1500, 560), bank_problem, bank_draw, BANK_DOC, (640, 540)),
 }
 WHAT = {
     "AMOUNT_SPLIT": "an amount taken apart or built up, part by part: a payslip from gross to net, what a price is made of, the value added at each stage",

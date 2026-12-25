@@ -347,9 +347,10 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     feedback["tries"] = sent_back(feedback["blocking_issues"])
                 sent = (f"feedback transmis ({len(feedback['blocking_issues'])} blocking issues)" if feedback
                         else "no feedback (no explicit reject_to)")
-                print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)}: {sent}")
+                asked = "; ".join(f"scene {i.get('scene_id')}: {i.get('text')}" for i in (feedback or {}).get("blocking_issues") or [])[:900]
+                print(f"  {channel_id}: revision {revisions} -> {' + '.join(redo)}: {sent}" + (f": {asked}" if asked else ""), flush=True)      # why, kept: qa.json is written over by the next round
                 log_status(run_id, "agent005", "revision_needed",
-                           f"revision {revisions} -> {reject_to}: {sent}: {qa.get('rejection_notes', '')}", channel_id)
+                           f"revision {revisions} -> {reject_to}: {sent}: {asked or qa.get('rejection_notes', '')}", channel_id)
                 if feedback:
                     os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
                 try:

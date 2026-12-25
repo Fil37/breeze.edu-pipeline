@@ -188,6 +188,18 @@ def case_ready_drawings():
     on = {**tax, "narration_text": "On continue de verser : 17 979 euros vont dans le deuxième bac. Cela fait mille neuf cent soixante-dix-huit euros d'impôt.", "show": {"piece": "TAX_BRACKETS", "state": {**tax["show"]["state"], "already": 1, "filled": 2}}}
     if placed.cues({"steps": ["On continue", "17 979 euros", "vont dans", "deuxième bac"]}, on, placed.steps_of(on))[0] != [0, 1, 4, 14]:
         problems.append("the tank waits while the voice pours, or an amount comes before it is said")
+    lens = {"scene_id": "3", "duration_sec": 12, "narration_text": "Sur le papier, la lettre mesure 4 millimètres. À travers la loupe, vous la voyez 5 fois plus grande. Pourtant, sur la feuille, elle fait toujours 4 millimètres.",
+            "show": {"piece": "MAGNIFIER", "state": {"kind": "real", "focal": 5, "size": 4}}}
+    early, right = ({"steps": ["Sur le papier", words, "Pourtant"]} for words in ("la lettre mesure", "À travers la loupe"))      # given too early: brought to its clause
+    if any(placed.cues(given, lens, placed.steps_of(lens))[0] != [0, 8, 19] for given in (early, right)):
+        problems.append(f"the drawing comes after the clause that speaks of it: {placed.cues({'steps': ['Sur le papier', 'À travers la loupe', 'Pourtant']}, lens, placed.steps_of(lens))}")
+    glass = {**lens, "narration_text": "Plaçons une loupe à 5 centimètres de la lettre. La lumière se plie. Vous la voyez 5 fois plus grande qu'à 25 centimètres.", "show": {"piece": "MAGNIFIER", "state": {"kind": "glass", "focal": 5}}}
+    if "drawing's order" not in (placed.unsaid(glass) or "") or placed.unsaid(lens):
+        problems.append(f"steps told in another order pass: {placed.unsaid(glass)} / {placed.unsaid(lens)}")
+    film = {"narration_text": "Une loupe grossit-elle l'objet ou son image ? Observons cette lettre A imprimée. À 50 centimètres, elle paraît petite.",
+            "show": {"piece": "MAGNIFIER", "sees": "Une lettre vue de plus en plus près"}, "film": {"shots": ["A person reading a book"], "over": "Une loupe grossit-elle l'objet ou son image ? Observons cette lettre A imprimée."}}
+    if show.film_fitted(film)["film"]["over"] != "Une loupe grossit-elle l'objet ou son image ?":
+        problems.append(f"the film hides the drawing the voice points at: {show.film_fitted(film)['film']['over']}")
     if placed.too_long(tax) or not placed.too_long({**tax, "narration_text": "mot " * 120}):
         problems.append("a voice longer than its drawing passes")
     return report("6. only ready drawings, put on the voice by the program", problems)

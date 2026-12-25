@@ -292,6 +292,16 @@ FILM_WORDS = (6, 32)       # said over the opening film: 10 seconds of picture a
 SHOT_WORDS = 8              # the words one shot needs
 
 
+POINTS_AT = re.compile(r"\b(?:voici|voilà|observ(?:ez|ons)|regard(?:ez|ons)|prenons|prenez)\b", re.I)
+
+
+def shows_drawing(sentence, scene):
+    """Whether this sentence points at the thing the scene's drawing shows (its "sees"): it is said over the drawing, not over the film."""
+    seen = set(WORD.findall(_plain(str((scene.get("show") or {}).get("sees") or ""))))
+    pointed = POINTS_AT.search(sentence)
+    return bool(pointed) and bool(seen & set(WORD.findall(_plain(sentence[pointed.end():]))))
+
+
 def film_fitted(scene):
     """The scene, its film said over whole sentences only, as many as fit: a passage 5 words too long lost its film without a word
     (part 1 of the series, 2026-12-22: « on retire le ventilateur » over a still chip)."""
@@ -305,6 +315,10 @@ def film_fitted(scene):
     kept, count = [], 0
     for sentence in sentences[:-1][:wanted]:   # the last one is for the drawing
         size = len(sentence.split())
+        if shows_drawing(sentence, scene):     # the drawing is under the film: « observons cette lettre A » over a woman reading (2 revisions, 2026-12-25)
+            if not kept:
+                return {**scene, "film": {**film, "over": ""}}
+            break
         if kept and count + size > FILM_WORDS[1]:
             break
         kept.append(sentence)

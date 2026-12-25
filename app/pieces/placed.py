@@ -80,7 +80,9 @@ def cues(answer, scene, steps):
         before = " ".join(steps[:n])                   # said twice: the time after the step before, if there is one (nothing moved for 8.6 s)
         said = first_said(words, steps[n], before, found[n - 1] + 1)
         said = first_said(words, steps[n], before) if said is None else said
-        found[n] = max(found[n - 1] + 1, said if said is not None and (said - found[n] > EARLY_WORDS or tax) else found[n])
+        if said is not None and not tax:               # from the start of the clause that says it: held until « 5 fois », the magnifier came after « à travers
+            said = clause(scene["narration_text"], words, said)          # la loupe, vous la voyez », and three revisions were paid for it (2026-12-25)
+        found[n] = max(found[n - 1] + 1, said if said is not None and (said - found[n] > (EARLY_WORDS if tax else 0) or tax) else found[n])
     if tax and steps[-1].startswith("the whole tax") and first_said(words, steps[-1], "") is None:       # said in the next scene: written there
         found.pop()
     if found[-1] >= len(words):
@@ -90,6 +92,13 @@ def cues(answer, scene, steps):
 
 UNITS = {"cm": r"cm|centim", "mm": r"mm|millim", "fois": r"fois"}      # « cinq millimètres » is not « 5 cm » (the magnifier's run of 2026-12-25)
 AMOUNT = re.compile(r"\d[\d \u202f\xa0]*(?:,\d+)?(?: ?(?:€|%|(?:cm|mm|fois)\b))?")
+
+
+def clause(text, words, i):
+    """Index of the first word of the clause that holds word i (after a . ! ? : or ;)."""
+    while i and not re.search(r"[.!?:;…]", text[words[i - 1][0]:words[i][0]]):
+        i -= 1
+    return i
 
 
 def first_said(words, text, before, start=0):
@@ -135,6 +144,16 @@ def unsaid(scene):
                 missing.append(f"« {figure} » (step {n + 1})")
         before += " " + text
     if not missing:
+        if name == "TAX_BRACKETS":
+            return None
+        places, before = [], ""                        # said, but not in the drawing's order: a figure is on screen long before its words
+        for n, text in enumerate(steps):
+            at = first_said(words, text, before, places[-1][0] if places else 0)
+            if at is None and first_said(words, text, before) is not None:
+                return (f"scene {scene.get('scene_id')}: {name}'s step {n + 1} ({text}) is told before step {places[-1][1]}: tell the steps in the drawing's order: "
+                        + " / ".join(f"{k}. {t}" for k, t in enumerate(steps, 1)))
+            places += [(at, n + 1)] if at is not None else []
+            before += " " + text
         return None
     return (f"scene {scene.get('scene_id')}: {name} writes {', '.join(missing)}, the voice never says it: tell the drawing's steps in their order, one short sentence each, with "
             "its figures and their units: " + " / ".join(f"{n}. {t}" for n, t in enumerate(steps, 1)) + "; or choose values the voice does say")

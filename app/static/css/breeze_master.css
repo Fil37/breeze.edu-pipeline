@@ -504,3 +504,32 @@ input[type=file]::file-selector-button:hover { color: var(--accent); border-colo
 /* A run in progress: its line (step, time elapsed and left) and its Cancel button, side by side */
 .live-run { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
 .live-run p { margin: 0; }
+/* the run in progress (partials/run_block.html): its share done, its steps, its times */
+.live-run { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); }
+.live-run [data-live-block] { flex: 1 1 100%; min-width: 0; }
+.live-run form { margin-left: auto; }
+.run-head { display: flex; align-items: center; gap: 16px; }
+.run-pct { font-family: var(--font-display); font-size: 2.4rem; font-weight: 700; line-height: 1; color: var(--run); font-variant-numeric: tabular-nums; }
+.run-pct small { font-size: 1.1rem; }
+.run-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.run-bar { display: block; width: 100%; height: 12px; margin: 14px 0; border: 0; border-radius: 6px; overflow: hidden; appearance: none; background: var(--run-soft); }
+.run-bar::-webkit-progress-bar { background: var(--run-soft); }
+.run-bar::-webkit-progress-value { background: var(--run); border-radius: 6px; }
+.run-bar::-moz-progress-bar { background: var(--run); border-radius: 6px; }
+.run-bar.over::-webkit-progress-value { background: var(--warn); }
+.run-bar.over::-moz-progress-bar { background: var(--warn); }
+.run-steps { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.run-steps li { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; font-size: .82rem; color: var(--muted); }
+.run-steps i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border-strong); font-style: normal; font-weight: 700; font-size: .78rem; }
+.run-steps .done i { background: var(--good); border-color: var(--good); color: var(--panel); }
+.run-steps .now { color: var(--text); font-weight: 700; }
+.run-steps .now i { border-color: var(--run); color: var(--run); background: var(--run-soft); }
+.run-steps .skipped { opacity: .65; }
+.run-steps small { font-weight: 500; font-variant-numeric: tabular-nums; }
+.live-run .run-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; color: var(--muted); }
+.run-facts b { color: var(--text); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .run-steps { grid-template-columns: 1fr; gap: 6px; }
+  .run-steps li { flex-direction: row; text-align: left; gap: 10px; font-size: .95rem; }
+  .run-steps small { margin-left: auto; }
+}

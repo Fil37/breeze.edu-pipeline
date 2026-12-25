@@ -20,7 +20,7 @@
     {% if run_message == 'not-cancelled' %}<p class="alert">{{ _('The run could not be stopped:') }} {{ run_why or '' }}</p>{% endif %}
     {% if live %}
     <div class="live-run" data-progress="{{ url_for('run_progress_view', channel_id=route.channel_id) }}">
-      <p><span class="badge running">{{ _('In progress') }}</span> <span class="prose" data-live-text>{{ live_text }}</span></p>
+      <div data-live-block>{% include "partials/run_block.html" %}</div>
       <form method="post" action="{{ url_for('run_cancel') }}" data-once>
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="channel" value="{{ route.channel_id }}">

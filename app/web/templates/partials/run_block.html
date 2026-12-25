@@ -1,0 +1,18 @@
+{% from "breeze_icons.html" import icon %}{# A run in progress: its share done, its steps, its time. Drawn at the page's load, then again by /runs/progress every 5 s (breeze.js).
+   No style attribute: the page's Content-Security-Policy refuses them; the bar is a <progress>. #}
+<div class="run-head">
+  <span class="run-pct">{{ live.percent }}<small>&nbsp;%</small></span>
+  <div class="run-what"><b>{{ _('Step') }} {{ live.position }}/{{ live.steps | length }} : {{ live.step }}{% if live.revision %} <span class="chip">{{ _('revision') }} {{ live.revision }}</span>{% endif %}</b>
+    {% if live.topic %}<span class="muted" lang="fr">{{ live.topic }}</span>{% endif %}</div>
+</div>
+<progress class="run-bar{{ ' over' if live.over }}" max="100" value="{{ live.percent }}" aria-label="{{ _('In progress') }}">{{ live.percent }} %</progress>
+<ol class="run-steps">
+  {% for s in live.steps %}
+  <li class="{{ s.state }}"{% if s.state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if s.state == 'done' %}{{ icon('check') }}{% elif s.state == 'skipped' %}–{% else %}{{ loop.index }}{% endif %}</i><span>{{ s.name }}</span>
+    <small>{% if s.state == 'skipped' %}{{ _('skipped') }}{% elif s.spent %}{{ s.spent }}{% elif s.usual %}≈ {{ s.usual }}{% endif %}</small></li>
+  {% endfor %}
+</ol>
+<p class="run-facts"><span>{{ _('Elapsed') }} <b>{{ live.elapsed_text }}</b></span>
+  <span>{{ _('Left') }} <b>{{ live.left_text }}</b></span>
+  {% if live.ends %}<span>{{ _('Ends around') }} <b>{{ live.ends }}</b></span>{% endif %}
+  {% if live.cost is not none %}<span>{{ _('Spent so far') }} <b>{{ live.cost }}</b></span>{% endif %}</p>

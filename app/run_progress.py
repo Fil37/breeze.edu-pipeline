@@ -21,7 +21,7 @@ import statistics
 import time
 
 PIPELINE = ("agent001", "agent002", "agent003", "agent004", "agent005", "agent010", "agent007", "agent008")
-HISTORY_RUNS = 10            # the last runs of the channel an agent's usual time is taken from
+HISTORY_RUNS = 5             # the last runs of the channel an agent's usual time is taken from
 ORCHESTRATOR = "agent000_breeze.py"
 STALE_SEC = 6 * 3600         # a progress file left 'running' by a process that is gone is not shown as running
 
@@ -130,6 +130,29 @@ def estimate(progress, usual, now=None):
         left += max(0.0, rest)
     return {"elapsed": round(now - float(progress.get("started_at") or now)), "left": round(left), "current": current,
             "over": over, "basis": len(usual), "revision": progress.get("revision", 0)}
+
+
+def steps(progress, usual, now=None):
+    """[{agent, state: done | now | next | skipped, spent, usual}] of the pipeline, in order. A revision goes back: the steps after the one at work are to
+    come again, whatever they already took."""
+    now, current, spent = now or time.time(), progress.get("current"), dict(progress.get("spent") or {})
+    skip = set(progress.get("skip") or [])
+    if current and progress.get("current_since"):
+        spent[current] = spent.get(current, 0) + max(0.0, now - float(progress["current_since"]))
+    at = PIPELINE.index(current) if current in PIPELINE else max((PIPELINE.index(a) + 1 for a in spent if a in PIPELINE), default=0)
+    return [{"agent": a, "spent": spent.get(a), "usual": usual.get(a),
+             "state": "skipped" if a in skip else "now" if a == current else "done" if i < at else "next"} for i, a in enumerate(PIPELINE)]
+
+
+def percent(progress, usual, now=None):
+    """0 to 99: the time spent over the time expected in all; without any usual time, the steps done. 100 only when the run is over."""
+    now, guess = now or time.time(), estimate(progress, usual, now)
+    if guess:
+        share = guess["elapsed"] / max(1, guess["elapsed"] + guess["left"])
+    else:
+        rows = [s for s in steps(progress, usual, now) if s["state"] != "skipped"]
+        share = sum(s["state"] == "done" for s in rows) / max(1, len(rows))
+    return max(0, min(99, int(100 * share)))
 
 
 def is_orchestrator(pid, proc_dir="/proc"):

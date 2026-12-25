@@ -66,8 +66,16 @@ def case_estimate():
         con.commit()
         con.close()
         usual = run_progress.usual_times(db, "c")
-        if usual != {"agent004": 650.0}:          # the last 10 (200..1100): median 650; skipped and other channels out
+        if usual != {"agent004": 900.0}:          # the last 5 (700..1100): median 900 (older runs were made another way); skipped and other channels out
             problems.append(f"usual times: {usual}")
+    going = {"state": "running", "started_at": now - 300, "current": "agent004", "current_since": now - 50, "spent": {"agent001": 40, "agent004": 100, "agent005": 30},
+             "skip": ["agent008"], "revision": 1}
+    states = [s["state"] for s in run_progress.steps(going, {}, now)]
+    if states != ["done", "done", "done", "now", "next", "next", "next", "skipped"]:          # sent back to the storyboard: the check comes again
+        problems.append(f"the steps after a revision: {states}")
+    half, late = run_progress.percent(going, {"agent004": 450}, now), run_progress.percent(going, {"agent004": 10}, now)
+    if half != 50 or late != 99 or run_progress.percent(going, {}, now) != 42:
+        problems.append(f"the share done: {half} (50), {late} (99, never 100 before the end), {run_progress.percent(going, {}, now)} (3 steps of 7)")
     return report("1. time left: usual time per agent minus what this run spent, skipped ones left out", problems)
 
 
@@ -211,12 +219,15 @@ def case_site():
         try:
             client = web.app.test_client()
             html = client.get(f"/channel/{quoted}").get_data(as_text=True)
-            for want in ("Cancel the run", 'action="/runs/cancel"', "data-progress", "storyboard", "left"):
+            for want in ("Cancel the run", 'action="/runs/cancel"', "data-progress", "storyboard", "Left"):
                 if want not in html:
                     problems.append(f"the page does not show {want!r}")
             body = client.get(f"/runs/progress/{quoted}").get_json()
             if not body.get("running") or "storyboard" not in body.get("text", "") or "1 " not in body.get("text", ""):
                 problems.append(f"/runs/progress: {body}")
+            block = body.get("html", "")
+            if block.count("<li") != 8 or 'aria-current="step"' not in block or "<progress" not in block or "style=" in block or "<progress" not in html:
+                problems.append(f"the block of the run, on the page and refreshed: {block[:300]}")
             if client.post("/runs/cancel", data={"channel": channel, "csrf": "forged"}).status_code != 400 or cancelled:
                 problems.append("a cancel without the CSRF token")
             token = client.get_cookie("csrf").value

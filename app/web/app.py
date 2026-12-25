@@ -224,6 +224,7 @@ FRENCH = {
     "no history yet for an estimate": "pas encore d'historique pour estimer", "In progress": "En cours",
     "research": "recherche", "simplification": "simplification", "script": "script", "storyboard": "storyboard",
     "quality check": "contrôle qualité", "rendering": "rendu", "metadata": "métadonnées", "publication": "publication",
+    "Step": "Étape", "Elapsed": "Écoulé", "Left": "Restant", "Ends around": "Fin vers", "Spent so far": "Dépensé",
     "starting": "démarrage", "on channel": "sur la chaîne", "no run in progress": "aucun run en cours",
     "the run's process is gone": "le processus du run n'existe plus",
     "the run does not lead its process group": "le run a été lancé depuis un terminal : Ctrl-C l'arrête",
@@ -553,7 +554,32 @@ def run_live(channel_id):
     elapsed = round(time.time() - float(progress.get("started_at") or time.time()))
     return {"channel": channel_id, "step": translate(AGENT_STEPS.get(current, "starting")), "agent": current,
             "elapsed": elapsed, "left": guess and guess["left"], "over": bool(guess and guess["over"]),
-            "revision": progress.get("revision", 0), "estimated": guess is not None}
+            "revision": progress.get("revision", 0), "estimated": guess is not None, **live_block(channel_id, progress, guess, db, elapsed)}
+
+
+def duration_text(seconds):
+    return f"{round(seconds)} s" if seconds < 60 else f"{round(seconds / 60)} min"
+
+
+def live_block(channel_id, progress, guess, db, elapsed):
+    """What the block of a run shows (partials/run_block.html): its share done, its steps, its times, its cost."""
+    usual = run_progress.usual_times(db, channel_id)
+    steps = [{"name": translate(AGENT_STEPS[s["agent"]]), "state": s["state"], "spent": duration_text(s["spent"]) if s["spent"] and s["state"] != "next" else None,
+              "usual": duration_text(s["usual"]) if s["usual"] else None} for s in run_progress.steps(progress, usual)]
+    left = guess["left"] if guess else None
+    if left is None:
+        left_text = translate("no history yet for an estimate")
+    else:
+        left_text = translate("longer than usual") if guess["over"] and not left else f"{translate('about')} {duration_text(left)}"
+    costs_file = os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id, "costs.json")
+    cost = None
+    if os.path.isfile(costs_file) and os.path.getmtime(costs_file) >= float(progress.get("started_at") or 0):       # else the run before's
+        total = ((page.load_json(costs_file) or {}).get("total") or {}).get("cost")
+        cost = f"{total:.2f} $".replace(".", ",") if isinstance(total, (int, float)) else None
+    return {"steps": steps, "position": next((i for i, s in enumerate(steps, 1) if s["state"] == "now"), min(len(steps), 1 + sum(s["state"] == "done" for s in steps))),
+            "percent": run_progress.percent(progress, usual), "elapsed_text": duration_text(elapsed), "left_text": left_text, "cost": cost,
+            "ends": time.strftime("%H:%M", time.localtime(time.time() + left)) if left else None,
+            "topic": next((r.get("topic") for r in web_runs() if r.get("pid") == progress.get("pid") and r["state"] == "running"), None)}
 
 
 def live_text(live):
@@ -577,7 +603,7 @@ def run_progress_view(channel_id):
     if channel_id not in {r["channel_id"] for r in page.routes()}:
         abort(404)
     live = run_live(channel_id)
-    body = {"running": bool(live), **({"text": live_text(live)} if live else {})}
+    body = {"running": bool(live), **({"text": live_text(live), "html": render_template("partials/run_block.html", live=live)} if live else {})}
     return app.response_class(json.dumps(body, ensure_ascii=False), mimetype="application/json",
                               headers={"Cache-Control": "no-store"})
 

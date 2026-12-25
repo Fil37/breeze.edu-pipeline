@@ -34,6 +34,7 @@ For each picture, in this order:
 {kinds}
 What is NOT a fault: a schematic drawing in place of a real thing (a blue square for a chip, a switch for a transistor, green for « on »); a thing named in BEFORE or
 AFTER only; the title; a general sentence, a question or an announcement of the next video, which need no picture of their own; a detail you would have drawn otherwise;
+a scale, a list or a set of which only the part this example reaches is drawn;
 a label that is on screen a little before it is said. When you hesitate, there is no fault.
 A label under a photo of a THING proves nothing: the photo itself must be that thing, alone or clearly the main one. Never judge WHO a person is: a human checked the portraits.
 "severe": true when a beginner is misled (he learns something false, takes one thing for another), or when the very thing this line is about is not on the picture, or the action it announces

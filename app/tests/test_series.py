@@ -19,7 +19,7 @@ import app.agent as agent                    # noqa: E402
 from app import series                       # noqa: E402
 from app.pieces import show                  # noqa: E402
 
-PART = lambda q, words=("bit",): {"question": q, "idea": f"idée de {q}", "example": "2 + 3", "analogy": "", "new_words": list(words)}   # noqa: E731
+PART = lambda q, words=("bit",): {"question": q, "idea": f"idée de {q}", "example": "2 + 3", "analogy": "", "new_words": list(words), "shows": ["BIT_VALUES"]}   # noqa: E731
 PLAN = {"subject": "Le processeur", "parts": [PART("Comment écrire 5 avec des 0 et des 1 ?"), PART("Comment additionner ?"), PART("Qui donne les ordres ?")]}
 RESEARCH = {"concept": "le processeur", "facts": [{"fact": "f", "source": "s"}], "novelty": {"verdict": "new"}}
 
@@ -137,6 +137,57 @@ def case_pieces():
     return report("4. a piece may grow, never replay; opening, questions, next part, one supply", problems)
 
 
+def case_ready_drawings():
+    """The Moon's run and the processor's part 3 (2026-12-24): only ready drawings."""
+    problems, ready = [], show.ready_names("economics")
+    if not {"TAX_BRACKETS", "PERCENT_STEPS", "AMOUNT_SPLIT"} <= set(ready) or "BUILT" in ready:
+        problems.append(f"the drawings offered: {sorted(ready)}")
+    named = lambda *shows: {"subject": "x", "parts": [{**PART("a"), "shows": list(shows)}, {**PART("b"), "shows": ["TAX_BRACKETS"]}]}      # noqa: E731
+    if series.plan_problems(named("TAX_BRACKETS"), ready=ready) or not series.plan_problems(named("DRAGON"), ready=ready) or not series.plan_problems(named(), ready=ready):
+        problems.append("a part planned with a drawing that does not exist, or none")
+    if not series.same_drawing(named("TAX_BRACKETS")) or series.same_drawing(named("LOAN")):
+        problems.append("two parts on one drawing are not asked to be joined")
+    good = {"learning_outline": ["a", "b", "c"], "pictures": ["AMOUNT_SPLIT", "TAX_BRACKETS", "SUMMARY_FLOW"]}
+    if series.outline_problems(good, ready) or not series.outline_problems({**good, "pictures": ["AMOUNT_SPLIT", "BUILT", "TAX_BRACKETS"]}, ready) \
+            or not series.outline_problems({"learning_outline": ["a"] * 4, "pictures": ["TAX_BRACKETS"] * 4}, ready) or not series.outline_problems({**good, "pictures": None}, ready):
+        problems.append("the outline's pictures are not checked")
+    if "BUILT" in show.show_rules("economics", built=False) or "\n- TAX_BRACKETS:" not in series.outline_note({"series": {**PART("a"), "subject": "x", "part": 1, "of": 2}}, ready):
+        problems.append("a built drawing is still offered, or the list is not given")
+    scene = lambda n, piece: {"scene_id": n, "narration_text": "mot " * 30, "duration_sec": 12, "show": {"piece": piece, "state": {}}}      # noqa: E731
+    closing = scene(1, "SUMMARY_FLOW")
+    closing["show"]["state"] = {"parts": [{"picture": "primes", "label": "c = 2 + 3"}, {"picture": "symbol", "symbol": "5", "label": "résultat"}]}
+    if "not of this subject" not in " ".join(show.show_problems([closing], "electronics")) or "not of this subject" in " ".join(show.show_problems([closing], "math")):
+        problems.append("the grid of the primes closes a video on code")
+    if not show.undrawable([scene(1, "BUILT")], "economics", built=False):
+        problems.append("a built drawing passes in a part of a series")
+
+    # a ready drawing is put on the voice, word for word, by the program (the tax run of 2026-12-24)
+    from app.pieces import placed
+    tax = {"scene_id": "1", "duration_sec": 12, "narration_text": "Voici 30 000 euros à taxer. Les premiers euros coulent dans le premier bac : onze mille six cents euros. À zéro pour cent, cela fait zéro euro d'impôt.",
+           "show": {"piece": "TAX_BRACKETS", "state": {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "filled": 1}}}
+    replies = [{"scenes": [{"scene_id": "1", "title": "Le premier bac", "steps": ["Voici", "l'argent se verse", "onze mille", "zéro euro"]}]}, {"scenes": [{"scene_id": "1", "title": "Le premier bac", "steps": ["Voici", "Les premiers euros coulent", "dans le premier", "bac"]}]}]
+    asked = []
+    out = placed.place([tax, scene(2, "PHOTO")], lambda p: (asked.append(p), replies[len(asked) - 1])[1])
+    acts = out["1"].model_dump(mode="json")["actions"] if "1" in out else []
+    if set(out) != {"1"} or len(asked) != 2 or [a["state"]["step"] for a in acts] != [1, 2, 3, 4] or not 3 < acts[1]["at"] < 5 or not acts[2]["cue"].startswith("onze mille") or not acts[3]["cue"].startswith("zéro euro") or "11 600 €" not in asked[0]:
+        problems.append(f"the steps are not put on their words: {acts}")
+    table = {"scene_id": 2, "narration_text": "x", "show": {"piece": "TABLE", "state": {"columns": ["a", "b"], "rows": [["11 600 €", "0 €"], ["17 979 €", "1 978 €"], ["421 €", "126 €"]]}}}
+    whole = {**tax, "show": {"piece": "TAX_BRACKETS", "state": {**tax["show"]["state"], "filled": 3}}}
+    if not placed.repeated_table([whole, table]) or placed.repeated_table([scene(1, "PHOTO"), table]):
+        problems.append("a table that repeats the drawing before it passes, or a new one does not")
+    if "11 600 €" not in str(placed.told(tax, {"visual_brief": out["1"].model_dump(mode="json")})["what appears"][2]):
+        problems.append("the reviewer is not told what the step shows")
+    from app.pieces import show as shows
+    if not shows.goes_on(("TAX_BRACKETS", {"already": 1})) or shows.goes_on(("TAX_BRACKETS", {"filled": 1})) or shows.goes_on(("LAMPS", {"already": 1})):
+        problems.append("a drawing that goes on is taken for a repeated one, or the reverse")
+    on = {**tax, "narration_text": "On continue de verser : 17 979 euros vont dans le deuxième bac. Cela fait mille neuf cent soixante-dix-huit euros d'impôt.", "show": {"piece": "TAX_BRACKETS", "state": {**tax["show"]["state"], "already": 1, "filled": 2}}}
+    if placed.cues({"steps": ["On continue", "17 979 euros", "vont dans", "deuxième bac"]}, on, placed.steps_of(on))[0] != [0, 1, 4, 14]:
+        problems.append("the tank waits while the voice pours, or an amount comes before it is said")
+    if placed.too_long(tax) or not placed.too_long({**tax, "narration_text": "mot " * 120}):
+        problems.append("a voice longer than its drawing passes")
+    return report("6. only ready drawings, put on the voice by the program", problems)
+
+
 def case_one_idea():
     """Part 1 on the processor lost the user on a second idea (the disk, « 50 43 51 »), 2026-12-22."""
     problems = []
@@ -190,4 +241,4 @@ def case_one_idea():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if all([case_plan(), case_file(), case_told(), case_pieces(), case_one_idea()]) else 1)
+    sys.exit(0 if all([case_plan(), case_file(), case_told(), case_pieces(), case_one_idea(), case_ready_drawings()]) else 1)

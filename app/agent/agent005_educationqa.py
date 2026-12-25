@@ -256,6 +256,7 @@ DEMO_CHECK = """
    machine code). Check that the voice says the same values, and that a sum, a count or a general sentence is true (4 cases write 0 to
    15, not « n'importe quel nombre »).
    What the pieces draw: {drawn}
+   A scale or a list drawn only as far as the example reaches is right (« à partir de 29 580 € » without the next bracket): never an issue.
    BIT_VALUES with "worths" in its state: step 1 the empty cases, then one step for each case's worth WRITTEN over it as the voice says it
    (nothing lights), then the cases that light, last the total. The program places its steps on the voice: never patch nor report them.
    An action you add to a piece has its "cue", the words of the voice it starts on.
@@ -313,7 +314,7 @@ def picture_of_the_script(blocking, script):
 
 # ---------------------------------------------------------------- LLM patches
 
-def apply_patches(briefs, patches, corrections, applied=None):
+def apply_patches(briefs, patches, corrections, applied=None, placed=()):
     """Apply the LLM's patches, each only if the brief still validates afterwards. Consecutive
     set_initial_state patches on one scene are first tried together and checked once (turning a
     curve's "func" into "x_func" + "y_func", then the anchor of the body on it from "x" to "t", goes
@@ -336,6 +337,9 @@ def apply_patches(briefs, patches, corrections, applied=None):
             patch = patches[group[0]] = {**patch, "index": next((k for k, a in enumerate(briefs[scene_id]["actions"]) if a == wanted), -1)}
         if scene_id not in briefs:
             corrections.append(f"dropped patch for unknown scene {scene_id!r}")
+            return False
+        if scene_id in placed and patch.get("op") != "set_overlay":       # a formula over it, its steps moved: the drawing is ready, only its words can change
+            corrections.append(f"scene {scene_id}: dropped patch {patch.get('op')!r}: a ready drawing is not retouched")
             return False
         if patch.get("op") == "remove_action" and isinstance(patch.get("index"), int) \
                 and 0 <= patch["index"] < len(briefs[scene_id]["actions"]) \
@@ -853,6 +857,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
 
     route = find_route(routes, channel_id) or {}
     domains = DOMAIN_GROUPS.get(route.get("domain"), list(DOMAIN_RULES))
+    from app.pieces import placed
+    words_of = {str(s.get("scene_id")): s for s in script.get("scenes") or []}
+    told_as = {i: {**placed.told(words_of[i], s), **film_note(s)} for s in storyboard["scenes"] if s.get("placed") and (i := str(s["visual_brief"]["scene_id"])) in words_of}
     prompt = PROMPT.format(rules="\n\n".join(DOMAIN_RULES[d] for d in domains),
                            research=json.dumps({**research, **({"computed": [{"example": c["compute_id"], "inputs": c["inputs"],
                                                                                 "result": c["result"]["show"]} for c in script["computed"]]}
@@ -860,7 +867,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                            script=json.dumps(script.get("scenes"), ensure_ascii=False),
                            plan=json.dumps([{"scene_id": p.get("scene_id"), "text": p.get("text")}
                                             for p in (script.get("plan") or {}).get("parts") or []], ensure_ascii=False),
-                           storyboard=json.dumps([{**briefs[str(scene["visual_brief"]["scene_id"])],
+                           storyboard=json.dumps([told_as.get(str(scene["visual_brief"]["scene_id"])) or {**briefs[str(scene["visual_brief"]["scene_id"])],
                                                    **film_note(scene)}
                                                   for scene in storyboard["scenes"]], ensure_ascii=False),
                            vocabulary=VOCABULARY, initial_keys=", ".join(INITIAL_STATE_KEYS), actions=", ".join(ACTIONS))
@@ -875,7 +882,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     read = {str(s.get("scene_id")): scene_mark(s.get("narration_text"), briefs[str(s.get("scene_id"))]) for s in script["scenes"] if str(s.get("scene_id")) in briefs}
     # 1. The LLM's corrections, each validated; 2. the circuit rules, enforced by code.
     corrections, layout_conflicts, applied = [], [], {}
-    apply_patches(briefs, answer.get("patches"), corrections, applied)
+    apply_patches(briefs, answer.get("patches"), corrections, applied,
+                  {str(s["visual_brief"]["scene_id"]) for s in storyboard["scenes"] if s.get("placed")})
     from_patches = len(corrections)
     if drawn_channel(channel_id):               # the reviewer's patches took the steps off their words (part 2, 2026-12-23): put back
         told = {str(s.get("scene_id")): s for s in script["scenes"]}

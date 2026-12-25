@@ -50,7 +50,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import numpy as np
 from pydantic import TypeAdapter, ValidationError
 
-from app.agent import channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
+from app.agent import ask_json, channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app import channel_profiles, costs, provenance, story_contract
 from app.linear_system import linear_equations
 from app.language_examples import QUESTION_WORDS, SUBORDINATORS, foreign_quotes, order_problem, tokens
@@ -286,8 +286,10 @@ STATES = {
     ComponentType.FREE_BODY: '{"step": n} the first n forces, {"axes": true}, {"project": true} components, {"sum": true} the '
                              'resultant and a = ΣF/m (worked out), {"move": true}; initial_state {"body": "block", "mass": 2, '
                              '"incline": 30, "forces": [{"name": "Poids", "symbol": "P", "x": 0, "y": -19.6}, ...]} (N, y up)',
-    ComponentType.KINEMATICS: '{"go": true}, {"strobe": true}, {"vectors": true} v and a, {"graphs": true} x(t) v(t); '
-                              'initial_state {"kind": "projectile" | "uniform" | "accelerated" | "free_fall", "v0": [10, 5], "a": 2}',
+    ComponentType.KINEMATICS: '{"go": true}, {"strobe": true}, {"vectors": true} v and a, {"components": true} instead of it: its advance (always the same) and its fall (growing), two arrows, '
+                              '{"graphs": true} x(t) v(t); initial_state {"kind": "projectile" | "uniform" | "accelerated" | "free_fall", "v0": [10, 5], "a": 2, '
+                              'optional "height": 1.5 (m above the ground it falls to; with it "v0": [5, 0] is thrown STRAIGHT AHEAD), "beside": true (the same ball '
+                              'let go at the same time next to it: both land together)}; the ball moves, its fall and its speed are worked out: never add one yourself',
     ComponentType.COLLISION: '{"go": true}, {"balance": true} momentum and energy before / after (worked out); initial_state '
                              '{"m1": 2, "v1": 5, "m2": 3, "v2": -2, "type": "elastic" | "inelastic"}',
     ComponentType.OSCILLATOR: '{"go": true}, {"energy": true}, {"graph": true} x(t), {"period": true} (worked out: a pendulum\'s exact '
@@ -542,7 +544,8 @@ def piece_problems(order, briefs):
                 if says and says.search(str(f.initial_state.get("latex") or "")):
                     errors.append(f"scene {scene_id}: {f.id} repeats what {piece.id} already writes beside it: "
                                   f"remove it, or show something the piece does not")
-            used.setdefault(picture(piece.type.value, piece.initial_state), []).append(scene_id)
+            if not goes_on((piece.type.value, piece.initial_state)):
+                used.setdefault(picture(piece.type.value, piece.initial_state), []).append(scene_id)
         mark = [(p.type.value, json.dumps(p.initial_state, sort_keys=True)) for p in pieces]
         if mark == previous:
             errors.append(f"scene {scene_id}: the same {pieces[0].type.value} as the scene before, unchanged: show "
@@ -562,7 +565,8 @@ def piece_problems(order, briefs):
 
 
 from app.pieces import choice, timing   # noqa: E402
-from app.pieces.show import BUILT, PIECE_SCENES_MAX, drawn_channel, picture, shown   # noqa: E402  (the theme draws: chalk)
+from app.pieces.placed import place   # noqa: E402
+from app.pieces.show import BUILT, PIECE_SCENES_MAX, drawn_channel, goes_on, picture, shown   # noqa: E402  (the theme draws: chalk)
 TIMELINE_SCENES_MAX = 2     # dates are said; 6 timelines in 12 scenes (trial 3) is a history lesson
 
 
@@ -2981,16 +2985,16 @@ def focus_problem(brief):
 PANEL_TEMPLATES = ("comparison", "myth_reveal")
 
 
-TRANSITIONS = ("cut", "fade", "push_left", "push_right", "wipe", "zoom_through")   # agent010's entrances (enterBy)
+TRANSITIONS = ("cut", "fade", "push_left", "push_right", "push_up", "wipe", "curtain", "diagonal")   # agent010's entrances (enterBy)
 
 
 def choose_transitions(order, templates, briefs):
     """{scene_id: "transition_in"}, by what the scene does (roadmap P1.8; every scene was "fade" until 2026-12-05):
     the first fades in; a scene the camera brings in (a zoom from the scene before, its own zoom_out) is a cut;
-    a comparison or a myth uncovered left to right (wipe); a focus from close up (zoom_through); the others go
-    on, pushed in from the right, or fade when the scene before was pushed (never the same entrance twice running
-    where another fits)."""
-    chosen, before = {}, None
+    a drawing that goes on from the scene before too, nothing moves; a comparison or a myth uncovered left to right (wipe);
+    the others take the entrances in turn. Never a zoom: one scene in two came in that way, « agaçant » (the user, 2026-12-25)."""
+    chosen, before, turn = {}, None, 0
+    kinds = ("push_left", "curtain", "push_up", "diagonal", "fade", "wipe")
     for n, scene_id in enumerate(order):
         brief = briefs.get(scene_id)
         acts = lambda b: [a.get("action") for a in (b.actions if b is not None else []) if isinstance(a, dict)]
@@ -2998,14 +3002,14 @@ def choose_transitions(order, templates, briefs):
         template = templates.get(scene_id)
         if n == 0:
             kind = "fade"
-        elif zoomed or "zoom_out" in actions:
+        elif zoomed or "zoom_out" in actions or (brief is not None and any(goes_on((e.type.value, e.initial_state)) for e in brief.entities)):
             kind = "cut"
         elif template in PANEL_TEMPLATES:
             kind = "wipe" if before != "wipe" else "push_left"
-        elif template in ("focus", "analogy_fullscreen"):
-            kind = "zoom_through" if before != "zoom_through" else "fade"
         else:
-            kind = "push_left" if before != "push_left" else "fade"
+            turn += kinds[turn % len(kinds)] == before
+            kind = kinds[turn % len(kinds)]
+            turn += 1
         chosen[scene_id] = before = kind
     return chosen
 
@@ -4220,6 +4224,8 @@ def kept_scenes(previous, scenes_for_prompt):
         except (ValidationError, KeyError, TypeError):
             continue
         kept[scene["scene_id"]] = old
+    if len(kept) == len(scenes_for_prompt) < len(scenes):      # the refused scene was left out, nothing else changed: the last one alone is asked again
+        kept.popitem()
     return kept if len(kept) < len(scenes_for_prompt) else {}
 
 
@@ -4406,13 +4412,29 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     kept_briefs = {i: (SceneVisualBrief.model_validate(old["visual_brief"]),
                        {"layout_template": old.get("layout_template"), "panel_titles": old.get("panel_titles"),
                         "footage": old.get("footage")}) for i, old in kept.items()}
+    placed = {}
+    if drawn_channel(channel_id) and script.get("series"):       # the ready drawings: put on the voice by the program (app/pieces/placed.py)
+        notes = "".join(f"Seen on the last pictures, scene {i.get('scene_id')}: {i.get('text')}\n" for i in ((json.loads(os.environ.get(QA_FEEDBACK_ENV) or "null") or {}).get("blocking_issues") or []))
+        try:
+            placed = place([s for s in scenes_for_prompt if s["scene_id"] not in kept], lambda prompt: ask_json(llm_call, prompt), notes)
+            placed = {i: steps_on_words(b, next(s["narration_text"] for s in scenes_for_prompt if s["scene_id"] == i),
+                                        next(s["duration_sec"] for s in scenes_for_prompt if s["scene_id"] == i)) for i, b in placed.items()}
+        except (RuntimeError, ValueError) as exc:
+            return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
+        print(f"--- {AGENT}: ready drawings put on the voice: scene(s) {', '.join(placed) or 'none'}", file=sys.stderr, flush=True)
+        kept_briefs.update({i: (b, {"layout_template": "focus"}) for i, b in placed.items()})
     try:
-        briefs, layouts, attempts, coherence_left, layout_left = ask_for_storyboard(
-            scenes_for_prompt, qa_section, None if renderer == "skip" else measure,
-            (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS and not drawn_channel(channel_id),   # its hook is a piece
-            (find_route(routes, channel_id) or {}).get("domain"),
-            (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
-            banned_visuals(settings, channel_id), kept_briefs, drawn_channel(channel_id))
+        if placed and len(kept_briefs) == len(scenes_for_prompt):            # nothing left to draw
+            briefs = {s["scene_id"]: kept_briefs[s["scene_id"]][0] for s in scenes_for_prompt}
+            layouts, attempts, layout_left = {i: fields for i, (_, fields) in kept_briefs.items()}, 1, []
+            coherence_left = [] if renderer == "skip" else measure(list(briefs), briefs, dict.fromkeys(briefs, "focus"), {}, {s["scene_id"]: s["duration_sec"] for s in scenes_for_prompt})
+        else:
+            briefs, layouts, attempts, coherence_left, layout_left = ask_for_storyboard(
+                scenes_for_prompt, qa_section, None if renderer == "skip" else measure,
+                (find_route(routes, channel_id) or {}).get("domain") in FOOTAGE_DOMAINS and not drawn_channel(channel_id),   # its hook is a piece
+                (find_route(routes, channel_id) or {}).get("domain"),
+                (script["episode"]["wrong_example"], script["episode"]["right_example"]) if script.get("episode") else None,
+                banned_visuals(settings, channel_id), kept_briefs, drawn_channel(channel_id))
     except RuntimeError as exc:
         return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
     order = [s["scene_id"] for s in scenes_for_prompt]
@@ -4421,6 +4443,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     eligible = fitting(eligible, briefs)
     templates, forced = force_layouts(order, proposed, eligible, needs_circuit(briefs), briefs)
     templates.update({i: old.get("layout_template") for i, old in kept.items()})     # a kept scene stays as it was
+    templates.update(dict.fromkeys(placed, "focus"))
     layout_report = {"allowed": {i: eligible[i] for i in order}, "proposed": proposed, "final": templates,
                      "forced": forced, "problems_left": layout_problems(order, templates, eligible, needs_circuit(briefs))}
     log_layouts(layout_report, layout_left)
@@ -4448,6 +4471,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             "layout_template": templates[str(scene["scene_id"])],
             **panel_titles(layouts.get(str(scene["scene_id"])), templates[str(scene["scene_id"])]),
             **((opening if str(scene["scene_id"]) == order[0] else {}) if drawn_channel(channel_id) else scene_footage(str(scene["scene_id"]), order, layouts.get(str(scene["scene_id"])))),
+            **({"placed": True} if str(scene["scene_id"]) in placed else {}),      # the reviewer may change its title, nothing else (agent005)
             "aspect_ratio": "16:9",  # YouTube landscape; the only platform enabled at launch
             "transition_in": transitions[str(scene["scene_id"])],
             "transition_out": "cut",

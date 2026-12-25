@@ -871,7 +871,14 @@ def phys_data(kind, state):
                              else f"ΣF = {figure(r, 1)} N  →  a = ΣF / m = {figure(r / m, 2)} m/s²"))
     elif kind == "KINEMATICS":
         k, (vx, vy), g, a = state.get("kind", "projectile"), state.get("v0", [10, 5]), float(state.get("g", 9.8)), float(state.get("a", 2))
-        if k == "projectile":
+        height = float(state.get("height", 0) or 0) if k in ("projectile", "free_fall") else 0.0
+        if height:                                     # down to the ground from there (the Moon's run of 2026-12-24: a ball thrown straight ahead)
+            vx, vy = (0.0, 0.0) if k == "free_fall" else (vx, vy)
+            T = (vy + math.sqrt(vy * vy + 2 * g * height)) / g
+            fall = "√(2h / g)" if not vy else "(v₀y + √(v₀y² + 2gh)) / g"
+            out["text"] = (f"h = {figure(height, 2)} m : t = {fall} = {figure(T, 2)} s · "
+                           + (f"avance = v₀ × t = {figure(vx * T, 1)} m" if vx else f"v = g t = {figure(g * T, 1)} m/s au sol"))
+        elif k == "projectile":
             T = 2 * vy / g
             out["text"] = (f"t = 2 v₀y / g = {figure(T, 2)} s · portée = v₀x × t = {figure(vx * T, 1)} m · "
                            f"h max = v₀y² / (2g) = {figure(vy * vy / (2 * g), 1)} m")
@@ -884,7 +891,7 @@ def phys_data(kind, state):
         else:
             T = 4.0
             out["text"] = f"Vitesse constante {figure(vx, 1)} m/s : x = v t = {figure(vx, 1)} × 4 = {figure(vx * T, 1)} m en 4 s"
-        out.update(motion=k, vx=vx, vy=vy, g=g, a=a, T=T)
+        out.update(motion=k, vx=vx, vy=vy, g=g, a=a, T=T, h=height, beside=bool(state.get("beside")) and height > 0)
     elif kind == "COLLISION":
         m1, v1, m2, v2 = (float(state[k]) for k in ("m1", "v1", "m2", "v2"))
         if state.get("type", "elastic") == "elastic":
@@ -1926,6 +1933,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
   #footage { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #footage-shade { position:absolute; inset:0; background:linear-gradient(180deg, rgba(2, 6, 23, .62) 0%, rgba(2, 6, 23, .2) 40%, rgba(2, 6, 23, .2) 70%, rgba(2, 6, 23, .5) 100%); }
   .on-footage #title, .on-footage #subtitle { color:#F8FAFC; text-shadow:0 2px 18px rgba(0, 0, 0, .7); }   /* the panels end above the subtitles */
+  .previous { position:absolute; inset:0; width:100%; height:100%; z-index:40; pointer-events:none; }
   #fade { position:absolute; inset:0; z-index:50; background:var(--bg); opacity:0; pointer-events:none; }
   #progress { position:absolute; top:34px; right:40px; display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
   #progress .count { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:22px; font-weight:600; color:var(--muted); letter-spacing:1px; }
@@ -2784,7 +2792,7 @@ function buildLayers(ent, z, s, p) {
     }
     return markers[color];
   };
-  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = []; p.blinks = [];
+  p.layers = []; p.draws = []; p.slides = []; p.gases = []; p.waves = []; p.morphs = []; p.turns = []; p.blinks = []; p.anims = [];
   p.camera = sv("g", {}, s);
   z.layers.forEach((L, i) => {
     const g = sv("g", {opacity: 0}, p.camera), layer = {g, fade_after: L.fade_after, hide: L.hide, whole: L.items.some(it => it.k === "rings")};
@@ -2833,6 +2841,14 @@ function buildLayers(ent, z, s, p) {
         }
       } else if (it.k === "image") {
         node = sv("image", {x: it.x, y: it.y, width: it.w, height: it.h, href: it.href || ""}, g);
+      } else if (it.k === "anim") {      // a shape that moves by itself, its places worked out in Python (draw.py anim)
+        const first = Object.fromEntries(Object.entries(it.moves).map(([key, values]) => [key, values[0]])), at = key => first[key] ?? it[key];
+        if (it.shape === "circle") node = sv("circle", {cx: at("cx"), cy: at("cy"), r: at("r"), "stroke-width": it.w ?? 0}, g);
+        else if (it.shape === "rect") node = sv("rect", {x: at("x"), y: at("y"), width: at("width") ?? it.w, height: at("height") ?? it.h, rx: it.rx ?? 0, "stroke-width": it.sw ?? 0}, g);
+        else if (it.shape === "line") { node = sv("line", {x1: at("x1"), y1: at("y1"), x2: at("x2"), y2: at("y2"), ...stroke}, g); if (it.arrow) node.setAttribute("marker-end", marker(it.c)); }
+        else { node = txt(g, at("x"), at("y"), it.s, it.anchor || "middle"); Object.assign(node.style, {fontSize: `${it.size}px`, fontWeight: it.bold ? 700 : 500, fill: it.c, stroke: "none"}); }
+        if (it.shape === "circle" || it.shape === "rect") { node.style.fill = it.fill; node.style.stroke = it.c; }
+        p.anims.push({node, it, layer: it.with ?? i});
       } else if (it.k === "particles") {
         const [bx, by, bw, bh] = it.box, dots = it.dots.map(d => { const c = sv("circle", {r: it.r}, g); c.style.fill = it.c; return c; });
         p.gases.push({it, dots, bx, by, bw, bh});
@@ -2868,35 +2884,23 @@ function layerAt(e, i) {
   const from = k > 0 ? Math.max(given[k - 1].state.step, 0) : 0;     // the layers already in before that set_state
   return at + Math.max(0, i - from) * LAYER_JUMP;
 }
-// What is drawn so far fills the stage: the camera is close on the first layers and backs off as the others come. 25 pieces of 43 had
-// a step under 30 % of their canvas (one small chip and an empty screen for 13 s, the real part 1, 2026-12-23): one rule for all of them.
-const CAMERA_MAX = 1.75, CAMERA_PAD = 26;
-function layerShots(z, p) {
-  const boxes = p.layers.map(L => {
-    if (L.whole) return [0, 0, z.width, z.height];
-    const b = L.g.getBBox(); return b.width || b.height ? [b.x, b.y, b.x + b.width, b.y + b.height] : null;
-  });
-  return p.layers.map((_, i) => {
-    const seen = boxes.filter((b, j) => b && j <= i && !(p.layers[j].hide && Number.isInteger(p.layers[j].fade_after) && p.layers[j].fade_after <= i));
-    if (!seen.length) return {k: 1, x: 0, y: 0};
-    const x0 = Math.min(...seen.map(b => b[0])) - CAMERA_PAD, y0 = Math.min(...seen.map(b => b[1])) - CAMERA_PAD;
-    const x1 = Math.max(...seen.map(b => b[2])) + CAMERA_PAD, y1 = Math.max(...seen.map(b => b[3])) + CAMERA_PAD;
-    const k = Math.min(CAMERA_MAX, z.width / (x1 - x0), z.height / (y1 - y0));
-    if (k < 1.12) return {k: 1, x: x1 - x0 < 0.6 * z.width ? z.width / 2 - (x0 + x1) / 2 : 0, y: 0};     // nearly full: as it was drawn, in the middle
-    return {k, x: z.width / 2 - k * (x0 + x1) / 2, y: z.height / 2 - k * (y0 + y1) / 2};
-  });
+// One frame for the whole scene: everything the drawing will show, centred and as large as it fits, from its first step to its last. Until
+// 2026-12-25 the view came close on the first step and backed off at each one: a zoom at every sentence, in every video (the user: « agaçant »).
+const FRAME_MAX = 1.75, FRAME_PAD = 26;
+function layerFrame(z, p) {
+  if (p.layers.some(L => L.whole)) return {k: 1, x: 0, y: 0};
+  const seen = p.layers.map(L => L.g.getBBox()).filter(b => b.width || b.height);
+  if (!seen.length) return {k: 1, x: 0, y: 0};
+  const x0 = Math.min(...seen.map(b => b.x)) - FRAME_PAD, y0 = Math.min(...seen.map(b => b.y)) - FRAME_PAD;
+  const x1 = Math.max(...seen.map(b => b.x + b.width)) + FRAME_PAD, y1 = Math.max(...seen.map(b => b.y + b.height)) + FRAME_PAD;
+  const k = Math.min(FRAME_MAX, z.width / (x1 - x0), z.height / (y1 - y0));
+  if (k < 1.12) return {k: 1, x: x1 - x0 < 0.6 * z.width ? z.width / 2 - (x0 + x1) / 2 : 0, y: 0};     // nearly full: as it was drawn, in the middle
+  return {k, x: z.width / 2 - k * (x0 + x1) / 2, y: z.height / 2 - k * (y0 + y1) / 2};
 }
 function seekLayers(e, t, z, p, ease) {
   const ks = p.layers.map((L, i) => ease(layerAt(e, i)));
-  p.shots = p.shots || layerShots(z, p);
-  if (p.shots.length) {
-    let shot = p.shots[0];
-    for (let i = 1; i < p.shots.length; i++) {
-      const u = easeInOut(ease(layerAt(e, i) - 0.15, 0.7)), next = p.shots[i];
-      if (u > 0) shot = {k: shot.k + (next.k - shot.k) * u, x: shot.x + (next.x - shot.x) * u, y: shot.y + (next.y - shot.y) * u};
-    }
-    p.camera.setAttribute("transform", `translate(${shot.x} ${shot.y}) scale(${shot.k})`);
-  }
+  if (D.hold && layerAt(e, 0) < 0.2) ks[0] = 1;          // the scene goes on from the one before, or is uncovered: its first step is already there
+  if (!p.frame) { p.frame = layerFrame(z, p); p.camera.setAttribute("transform", `translate(${p.frame.x} ${p.frame.y}) scale(${p.frame.k})`); }
   p.layers.forEach((L, i) => {
     const faded = Number.isInteger(L.fade_after) && ks[L.fade_after] !== undefined ? ks[L.fade_after] : 0;
     L.g.setAttribute("opacity", ks[i] * (1 - (L.hide ? 1 : 0.72) * faded));
@@ -2923,6 +2927,14 @@ function seekLayers(e, t, z, p, ease) {
   for (const m of p.morphs) {          // from its first shape to its second, over 1.4 s once its layer is in
     const k = easeInOut(ease(layerAt(e, m.layer) + 0.3, 1.4));
     m.node.setAttribute("d", m.it.a.map((q, j) => `${j ? "L" : "M"}${(q[0] + (m.it.b[j][0] - q[0]) * k).toFixed(1)} ${(q[1] + (m.it.b[j][1] - q[1]) * k).toFixed(1)}`).join(" ") + (m.it.close ? " Z" : ""));
+  }
+  for (const a of p.anims) {
+    const at = layerAt(e, a.layer) + a.it.delay, raw = isFinite(at) ? Math.max(0, (t - at) / a.it.span) : 0;
+    const u = a.it.loop ? raw % 1 : Math.min(1, raw);
+    for (const [key, values] of Object.entries(a.it.moves)) {
+      const f = u * (values.length - 1), j = Math.min(Math.floor(f), values.length - 2);
+      a.node.setAttribute(key, values[j] + (values[j + 1] - values[j]) * (f - j));
+    }
   }
   const bounce = (v, L) => { const m = ((v % (2 * L)) + 2 * L) % (2 * L); return m > L ? 2 * L - m : m; };
   for (const gas of p.gases) gas.it.dots.forEach((d, j) => {
@@ -3724,7 +3736,9 @@ function buildPhys(ent) {
     if (!z.balanced) arrowSvg(p.sum, cx, cy, cx + z.sum[0] * z.scale, cy - z.sum[1] * z.scale, "#EF4444", 7);
     txt(p.sum, z.width / 2, z.height - 16, z.sum_text, "middle");
   } else if (z.kind === "KINEMATICS") {
-    const left = 80, bottom = z.height - 70, w = 760, h = z.height - 160, T = z.T;
+    // its x(t) and v(t) never asked for: the motion takes their place too (half the screen stayed empty, 2026-12-24)
+    const graphs = D.events.some(ev => ev.target === ent.id && ev.state && typeof ev.state === "object" && "graphs" in ev.state);
+    const left = 80, bottom = z.height - 70, w = graphs ? 760 : z.width - 160, h = z.height - 160, T = z.T;
     const pos = tt => z.motion === "projectile" ? [z.vx * tt, z.vy * tt - z.g * tt * tt / 2]
                     : z.motion === "free_fall" ? [0, -z.g * tt * tt / 2]
                     : z.motion === "accelerated" ? [z.vx * tt + z.a * tt * tt / 2, 0] : [z.vx * tt, 0];
@@ -3733,14 +3747,20 @@ function buildPhys(ent) {
     const pts = Array.from({length: 41}, (_, i) => pos(T * i / 40));
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs) || 1, y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
-    const k = Math.min(w / ((x1 - x0) || 1), h / ((y1 - y0) || 1)), base = z.motion === "free_fall" ? left + w / 2 : left;
+    const k = Math.min(w / ((x1 - x0) || 1), h / ((y1 - y0) || 1)), base = z.motion === "free_fall" ? left + w / 2 : left + Math.max(0, w - (x1 - x0) * k) / 2;     // a tall throw: in the middle
     const X = q => base + (q[0] - x0) * (z.motion === "free_fall" ? 0 : k), Y = q => bottom - (q[1] - y0) * k - (z.motion === "free_fall" ? 0 : 0);
     p.pos = pos; p.vel = vel; p.X = X; p.Y = Y; p.k = Math.min(k, 30);
     sv("line", {x1: left - 20, y1: bottom, x2: left + w + 20, y2: bottom, stroke: "var(--muted)", "stroke-width": 3}, s);
     sv("path", {d: "M" + pts.map(q => `${X(q).toFixed(1)} ${Y(q).toFixed(1)}`).join(" L"), fill: "none", stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "6 8"}, s);
     p.ghosts = Array.from({length: 8}, (_, i) => sv("circle", {cx: X(pos(T * (i + 1) / 9)), cy: Y(pos(T * (i + 1) / 9)), r: 12, fill: "var(--accent)", opacity: 0}, s));
+    if (z.h) {                                     // where it starts from, and the ground it falls to
+      sv("line", {x1: base - 44, y1: Y([0, 0]), x2: base - 44, y2: bottom, stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "6 6"}, s);
+      txt(s, base - 56, (Y([0, 0]) + bottom) / 2, "h", "end", "note"); }
+    if (z.beside) {                                // the same ball let go at the same time: level with the other one all the way down
+      p.level = sv("line", {stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "4 8"}, s);
+      p.twin = sv("circle", {r: 16, fill: "#3B82F6", stroke: "#BFDBFE", "stroke-width": 3}, s); }
     p.dot = sv("circle", {r: 16, fill: "#F59E0B", stroke: "#FDE68A", "stroke-width": 3}, s);
-    p.vecs = sv("g", {opacity: 0}, s);
+    p.vecs = sv("g", {opacity: 0}, s); p.parts = sv("g", {opacity: 0}, s);
     // the graphs on the right: x(t) and v(t)
     p.graphs = sv("g", {opacity: 0}, s);
     const gx = left + w + 80, gw = z.width - gx - 30, gh = (z.height - 170) / 2;
@@ -3753,7 +3773,7 @@ function buildPhys(ent) {
     p.gv = sv("path", {d: "", fill: "none", stroke: "#22C55E", "stroke-width": 4}, p.graphs);
     const speeds = Array.from({length: 41}, (_, i) => Math.hypot(...vel(T * i / 40)));
     p.vmax = Math.max(...speeds, 1e-9); p.xmax = Math.max(...pts.map(q => Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1])), 1e-9);
-    txt(s, (left + left + w) / 2, z.height - 16, z.text, "middle", "note");
+    txt(s, (left + left + w) / 2, z.height - 16, z.text, "middle", "note").style.fontSize = graphs ? "" : "30px";
   } else if (z.kind === "COLLISION") {
     const r1 = 30 + 18 * Math.sqrt(z.m1), r2 = 30 + 18 * Math.sqrt(z.m2), y = 190;
     sv("line", {x1: 40, y1: y + Math.max(r1, r2) + 4, x2: z.width - 40, y2: y + Math.max(r1, r2) + 4, stroke: "var(--muted)", "stroke-width": 3}, s);
@@ -3835,11 +3855,16 @@ function seekPhys(e, t) {
     const go = physStart(e), slow = z.T / PHYS_RUN, tt = go === null || t < go ? 0 : Math.min((t - go) * slow, z.T);
     const q = p.pos(tt), v = p.vel(tt);
     p.dot.setAttribute("cx", p.X(q)); p.dot.setAttribute("cy", p.Y(q));
+    if (p.twin) { p.twin.setAttribute("cx", p.X([0, 0])); p.twin.setAttribute("cy", p.Y(q));
+      for (const [k, v] of [["x1", p.X([0, 0])], ["x2", p.X(q)], ["y1", p.Y(q)], ["y2", p.Y(q)]]) p.level.setAttribute(k, v); }
     const strobe = stateTime(e, "strobe");
     p.ghosts.forEach((g, i) => g.setAttribute("opacity", strobe !== null && t >= strobe && tt >= z.T * (i + 1) / 9 ? 0.45 : 0));
     p.vecs.replaceChildren(); p.vecs.setAttribute("opacity", shownFrom(e, "vectors", t));
     const vk = 120 / p.vmax, ak = z.motion === "uniform" ? 0 : 70 / Math.max(z.g, Math.abs(z.a), 1e-9);
     arrowSvg(p.vecs, p.X(q), p.Y(q), p.X(q) + v[0] * vk, p.Y(q) - v[1] * vk, "#22C55E", 5);
+    p.parts.replaceChildren(); p.parts.setAttribute("opacity", tt < z.T ? shownFrom(e, "components", t) : 0);      // its advance, its fall: two arrows, while it flies
+    if (Math.abs(v[0]) > 1e-9) arrowSvg(p.parts, p.X(q), p.Y(q), p.X(q) + v[0] * vk, p.Y(q), "#F59E0B", 5);
+    if (Math.abs(v[1]) * vk > 8) arrowSvg(p.parts, p.X(q), p.Y(q), p.X(q), p.Y(q) - v[1] * vk, "#EF4444", 5);
     const acc = z.motion === "projectile" || z.motion === "free_fall" ? [0, -z.g] : z.motion === "accelerated" ? [z.a, 0] : [0, 0];
     if (ak) arrowSvg(p.vecs, p.X(q), p.Y(q), p.X(q) + acc[0] * ak, p.Y(q) - acc[1] * ak, "#EF4444", 5);
     p.graphs.setAttribute("opacity", shownFrom(e, "graphs", t));
@@ -6468,20 +6493,48 @@ function seekEmphasis(e, t) {
 const ZOOM_SEC = 1.6, ZOOM_MAX = 7, ARRIVE_SEC = 1.2;
 // How the scene comes in (agent004's "transition_in", D.transition): the drawing only (titles, subtitles and the
 // background stay), over TRANSITION_SEC: "fade", "push_left" (from the right, the story going on), "push_right",
-// "wipe" (uncovered left to right behind an accent line: a comparison), "zoom_through" (from close up, out to the
-// whole), "cut" (none). The scenes are cut end to end: each one's entrance is the transition.
-const TRANSITION_SEC = 0.7, TRANSITIONS = ["fade", "push_left", "push_right", "wipe", "zoom_through"];
-const TRANSITION = TRANSITIONS.includes(D.transition) ? D.transition : null;
+// "wipe" (uncovered left to right behind an accent line: a comparison), "push_up" (from below), "curtain" (opens from the
+// middle), "diagonal" (uncovered corner to corner), "cut" (none). Never a zoom ("zoom_through" of the older storyboards is a
+// "curtain"). D.previous, the last picture of the scene before, leaves as this one comes: never an empty screen between two.
+const TRANSITION_SEC = 0.7, TRANSITIONS = ["fade", "push_left", "push_right", "push_up", "wipe", "curtain", "diagonal"];
+const TRANSITION = D.transition === "zoom_through" ? "curtain" : TRANSITIONS.includes(D.transition) ? D.transition : null;
+const PREVIOUS = [];
+function buildPrevious() {
+  if (!D.previous || !TRANSITION) return;
+  for (let i = 0; i < (TRANSITION === "curtain" ? 2 : 1); i++) {
+    const image = el("img", "previous"); image.src = D.previous; stage.append(image); PREVIOUS.push(image);
+  }
+}
+function seekPrevious(t) {
+  if (!PREVIOUS.length) return;
+  const p = easeInOut(progress(t, 0, TRANSITION_SEC)), [a, b] = PREVIOUS, s = a.style;
+  for (const image of PREVIOUS) image.style.display = p < 1 ? "" : "none";
+  if (TRANSITION === "fade") s.opacity = 1 - p;
+  if (TRANSITION === "push_left") s.transform = `translateX(${-100 * p}%)`;
+  if (TRANSITION === "push_right") s.transform = `translateX(${100 * p}%)`;
+  if (TRANSITION === "push_up") s.transform = `translateY(${-100 * p}%)`;
+  if (TRANSITION === "wipe") s.clipPath = `inset(0 0 0 ${100 * p}%)`;
+  if (TRANSITION === "diagonal") s.clipPath = `polygon(${200 * p}% 0, 200% 0, 200% 100%, ${200 * p - 100}% 100%)`;
+  if (TRANSITION === "curtain") {
+    s.clipPath = "inset(0 50% 0 0)"; b.style.clipPath = "inset(0 0 0 50%)";
+    s.transform = `translateX(${-50 * p}%)`; b.style.transform = `translateX(${50 * p}%)`;
+  }
+}
 let WIPE_EDGE = null;
 function enterBy(kind, t) {
   const p = easeInOut(progress(t, 0, TRANSITION_SEC));
   if (p >= 1) return ["", 1, ""];
+  if (PREVIOUS.length) {                   // this scene is whole under the picture of the one before; pushed, it follows it
+    const from = {push_left: `translateX(${(1 - p) * D.width}px)`, push_right: `translateX(${-(1 - p) * D.width}px)`, push_up: `translateY(${(1 - p) * D.height}px)`}[kind];
+    return [from || "", 1, ""];
+  }
   if (kind === "fade") return ["", p, ""];
+  if (kind === "push_up") return [`translateY(${(1 - p) * D.height * 0.45}px)`, Math.min(1, 0.15 + p), ""];
+  if (kind === "curtain") return ["", 1, `inset(0 ${(1 - p) * 50}% 0 ${(1 - p) * 50}%)`];
+  if (kind === "diagonal") return ["", 1, `polygon(0 0, ${200 * p}% 0, ${200 * p - 100}% 100%, 0 100%)`];
   if (kind === "push_left") return [`translateX(${(1 - p) * D.width * 0.45}px)`, Math.min(1, 0.15 + p), ""];
   if (kind === "push_right") return [`translateX(${-(1 - p) * D.width * 0.45}px)`, Math.min(1, 0.15 + p), ""];
-  if (kind === "wipe") return ["", 1, `inset(0 ${(1 - p) * 100}% 0 0)`];
-  const k = 1 + 0.35 * (1 - p);           // zoom_through: from close up, out to the whole
-  return [`translate(${D.width / 2 * (1 - k)}px, ${D.height / 2 * (1 - k)}px) scale(${k})`, Math.min(1, 0.1 + 1.2 * p), ""];
+  return ["", 1, `inset(0 ${(1 - p) * 100}% 0 0)`];       // wipe
 }
 let WORLD = null, CAMERA = [];
 function buildCamera() {
@@ -6541,6 +6594,7 @@ function seekCamera(t) {
   } else if (TRANSITION) {
     [transform, opacity, clip] = enterBy(TRANSITION, t);
   }
+  seekPrevious(t);
   WORLD.style.transform = transform;
   WORLD.style.opacity = opacity;
   WORLD.style.clipPath = clip;
@@ -6964,7 +7018,8 @@ const TL = window.gsap ? gsap.timeline({paused: true, defaults: {ease: "power3.o
 function entrance(e) {
   if (e.ann) return [{autoAlpha: 0, x: e.ann.end[0] < e.ann.tail[0] ? 36 : -36}, {autoAlpha: 1, x: 0, duration: 0.6}];
   if (e.data.type === "TEX_FORMULA") return [{autoAlpha: 0, y: 22}, {autoAlpha: 1, y: 0, duration: 0.7, ease: "power2.out"}];
-  return [{autoAlpha: 0, scale: 0.86, y: 18}, {autoAlpha: 1, scale: 1, y: 0, duration: 0.8, ease: "back.out(1.7)"}];
+  if (D.hold && e.spawn < 0.2) return [{autoAlpha: 1}, {autoAlpha: 1, duration: 0.01}];
+  return [{autoAlpha: 0, y: 26}, {autoAlpha: 1, y: 0, duration: 0.6}];         // it rises in, never grows: no zoom (2026-12-25)
 }
 function buildTimeline() {
   if (!TL) return;
@@ -6987,6 +7042,7 @@ document.fonts.ready.then(() => {
     stage.append(FILM);
     if (D.portrait) Object.assign(FILM.style, {inset: "auto", left: 0, top: "330px", width: `${D.portrait.width}px`, height: "1000px"});
   }
+  buildPrevious();
   buildTimeline();
   window.seek(0); hideCoveredTicks(); window.sceneReady = true;
 });
@@ -7159,6 +7215,14 @@ def cached_visual(page, html_path, duration, visual_path, cache_dir=None, extra=
     with open(meta, "w", encoding="utf-8") as f:
         json.dump({"layout_conflicts": conflicts, "duration": duration}, f)
     return conflicts, False
+
+
+def last_picture(visual_path):
+    """The last frame of a scene's picture track, as a data: URI for the next page; None when it cannot be read (the scene then comes in alone)."""
+    done = subprocess.run(["ffmpeg", "-v", "error", "-sseof", "-0.3", "-i", visual_path, "-update", "1", "-q:v", "2", "-f", "image2pipe", "-c:v", "mjpeg", "-"],
+                          capture_output=True, timeout=60)
+    frames = done.stdout.split(b"\xff\xd8\xff")
+    return "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + frames[-1]).decode() if len(frames) > 1 else None
 
 
 def prune_visuals(cache_dir, used):
@@ -7516,14 +7580,24 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                 try:
                     tall_path = os.path.join(temp_dir, job["name"] + "_portrait.html")
                     with open(tall_path, "w", encoding="utf-8") as f:
-                        f.write(build_page(portrait_data(data)))
+                        f.write(build_page(portrait_data(entrance(job, data, True))))
                     job["visual_portrait"] = os.path.join(temp_dir, job["name"] + "_portrait_visual.mp4")
                     cached_visual(tall, tall_path, job["total"], job["visual_portrait"], cache_dir,
                                   film_mark(job["entry"].get("footage")), used)
+                    last[True] = job["visual_portrait"]
                 except Exception as exc:                 # noqa: BLE001 - the horizontal video goes on
                     portrait_ok = False
                     warnings.append(f"vertical version not made: {job['name']}: {exc}"[:300])
             number = 0
+            last = {}                   # the last picture of the scene before, wide and tall: it leaves as the next one comes
+
+            def entrance(job, data, tall_one=False):
+                """How the scene comes in: over the last picture of the one before; "cut", it goes on from it."""
+                before = last.get(tall_one)
+                kind = job["scene"].get("transition_in")
+                if job.get("footage") or data.get("arrive") or not before:
+                    return data
+                return {**data, "hold": True, **({"previous": last_picture(before)} if kind != "cut" else {})}
             zoomed_in = False           # a TUNNEL zooms in the first time only, not again in later scenes
             arrive = False              # the scene before ended on a zoom_in: this one (its inside) arrives from it
             for job in jobs:
@@ -7540,6 +7614,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                         job["entry"]["layout_conflicts"], reused = cached_visual(page, html_path, job["total"], job["visual"],
                                                                                  cache_dir, "", used)
                         job["entry"]["reused_visual"] = reused
+                        last[False] = job["visual"]
                         draw_portrait(job, data)
                         arrive = False
                         continue
@@ -7585,12 +7660,13 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                     elif plan and number > PLAN_AFTER:     # where this scene is in the plan
                         data["progress"] = {"current": number - PLAN_AFTER, "total": total_chapters - PLAN_AFTER}
                     with open(html_path, "w", encoding="utf-8") as f:
-                        f.write(build_page(data))
+                        f.write(build_page(entrance(job, data)))
                     job["sounds"] = [(ev["at"], SCENE_SOUNDS[ev.get("action")]) for ev in data.get("events", [])
                                      if ev.get("action") in SCENE_SOUNDS and is_number(ev.get("at"))]
                     conflicts, reused = cached_visual(page, html_path, job["total"], job["visual"], cache_dir,
                                                       film_mark(job["entry"].get("footage")), used)
                     job["entry"]["reused_visual"] = reused
+                    last[False] = job["visual"]
                     draw_portrait(job, data)
                     job["entry"]["layout_conflicts"] = conflicts
                     if conflicts:
@@ -7598,6 +7674,7 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                 except Exception as exc:     # page error, browser crash...: error screen, keep going
                     print(f"--- {AGENT}: {job['name']} rendered as an error screen: {exc}", file=sys.stderr)
                     warnings.append(f"{job['name']}: {exc}")
+                    last.clear()
                     job["entry"].update(status="error_screen", error=str(exc))
                     make_error_visual(f"{job['name']}\n{exc}", job["total"], job["visual"])
                     if portrait_ok:                      # an error screen has no vertical twin: no vertical video
@@ -7618,7 +7695,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
         beds = []
         if sound and (sound.get("music") or sound.get("effects")):
             events = [(job["entry"]["start_sec"] + at, kind) for job in jobs for at, kind in job.get("sounds", [])]
-            events += [(job["entry"]["start_sec"] - 0.3, "whoosh") for job in jobs[1:]]   # a scene gives way to the next
+            events += [(job["entry"]["start_sec"] - 0.3, "whoosh") for job in jobs[1:]
+                       if (job.get("scene") or {}).get("transition_in") != "cut"]   # a scene gives way to the next
             sound["made"], beds = soundtrack(start, events, sound.get("channel"), os.path.join(temp_dir, "music.wav"),
                                              os.path.join(temp_dir, "effects.wav"), sound.get("music"), sound.get("effects"),
                                              sound.get("style"))

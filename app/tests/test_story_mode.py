@@ -16,7 +16,9 @@ Prints PASS or FAIL per case.
   .venv/bin/python app/tests/test_story_mode.py
 """
 
+import contextlib
 import inspect
+import io
 import json
 import os
 import sys
@@ -102,6 +104,41 @@ def case_ground():
     return report("2a. agent001.ground: rewritten from the live pages, the timeline in story mode", problems)
 
 
+def case_drift():
+    """The physics run of 2026-12-24: a subject on pressure became a study of the cornea's cells."""
+    problems = []
+    gather = lambda query, **kw: {"queried_at": "t", "queries": [query], "pages": [dict(PAGE)], "error": None}
+    draft = {"concept": "La pression de l'eau augmente avec la profondeur", "facts": []}
+    eye, water = {"concept": "Les cellules de la cornée", "facts": []}, {"concept": "La pression de l'eau", "facts": []}
+    off, good = {"in_field": False, "same_subject": False, "reason": "biologie"}, {"in_field": True, "same_subject": True, "reason": ""}
+
+    def ground(answers, topic=None, domain="physics_math"):
+        asked, left = [], iter(answers)
+
+        def ask(prompt):
+            asked.append(prompt)
+            answer = next(left)
+            if isinstance(answer, Exception):
+                raise answer
+            return dict(answer)
+        with contextlib.redirect_stderr(io.StringIO()):
+            return (*agent001.ground(dict(draft), topic, False, gather=gather, ask=ask, domain=domain), asked)
+    research, dossier, asked = ground([eye, off, water, good])
+    if research["concept"] != water["concept"] or dossier.get("error") or research.get("chosen_concept") != draft["concept"] \
+            or "biologie" not in asked[2] or draft["concept"] not in asked[2]:
+        problems.append(f"a drift should be asked again, told why: {research}, {dossier.get('error')}")
+    research, dossier, _ = ground([eye, off, eye, off])
+    if research["concept"] != draft["concept"] or "another subject" not in str(dossier.get("error")):
+        problems.append(f"a second drift should keep the subject chosen: {research}")
+    if ground([water, good])[0]["concept"] != water["concept"] or len(ground([water, good])[2]) != 2:
+        problems.append("a rewrite on the subject should pass at once")
+    if ground([water, RuntimeError("down")])[0]["concept"] != water["concept"]:
+        problems.append("a check that cannot run should not stop the research")
+    if len(ground([water, {**good, "in_field": False}], topic="La pression")[2]) != 2:
+        problems.append("a subject the user imposes was refused for being outside the field")
+    return report("2c. agent001.drift: the subject stays the one chosen", problems)
+
+
 def case_agent001_run():
     problems = []
     saved, rows = {}, []
@@ -111,7 +148,8 @@ def case_agent001_run():
                     json.dumps({"concept": "L'hypothèse de Riemann", "misconceptions": ["x"], "facts": [],
                                 "sources": [{"title": PAGE["title"], "url": PAGE["url"]},
                                             {"title": "Zêta", "url": "https://fr.wikipedia.org/wiki/Zeta"}],
-                                "timeline": TIMELINE, "story_hook": {"text": "h", "source": PAGE["url"]}})])
+                                "timeline": TIMELINE, "story_hook": {"text": "h", "source": PAGE["url"]}}),
+                    json.dumps({"in_field": True, "same_subject": True, "reason": ""})])
     with tempfile.TemporaryDirectory() as folder:
         stubs = {"channel_dir": lambda c: folder, "load_json": lambda p: None, "past_topics": lambda c: [],
                  "llm_call": lambda prompt, model=None, difficult=False: next(answers), "save_json": lambda p, d: saved.update(d),
@@ -346,5 +384,5 @@ def case_spacing():
 
 
 if __name__ == "__main__":
-    results = [case_contract(), case_refused(), case_script_file(), case_spacing(), case_web_research(), case_ground(), case_agent001_run(), case_downstream(), case_wiring()]
+    results = [case_contract(), case_refused(), case_script_file(), case_spacing(), case_web_research(), case_ground(), case_drift(), case_agent001_run(), case_downstream(), case_wiring()]
     sys.exit(0 if all(results) else 1)

@@ -26,6 +26,12 @@ from app.pieces import DRAWN, german                                    # noqa: 
 OUT = os.path.join(ROOT, "app", "media", "test_drawn")
 
 EXAMPLES = {
+    "CANNON": {"speeds": [4, 6]}, "PUSH": {"kind": "masses", "force": 20, "masses": [5, 20], "time": 2}, "ENERGY_TRACK": {"height": 10, "second": 6, "lost": 20},
+    "DEPTH_PRESSURE": {"depths": [0, 10, 20]}, "FLOAT": {"objects": [{"label": "Bois", "density": 600}, {"label": "Acier", "density": 7850}]},
+    "HEAT_FLOW": {"hot": 80, "cold": 20, "hot_name": "Café", "cold_name": "Lait"},
+    "AMOUNT_SPLIT": {"total": 2500, "whole": "Salaire brut", "parts": [{"label": "Cotisations", "value": 550}, {"label": "Impôt", "value": 60}], "left": "Net versé"},
+    "BASKET": {"money": 100, "price": 20, "item": "paniers", "rate": 5, "years": [0, 5, 10]}, "LOAN": {"amount": 10000, "rate": 5, "years": 5},
+    "PERCENT_STEPS": {"start": 100, "changes": [20, -20]}, "MEAN_MEDIAN": {"values": [1500, 1700, 1800, 2000, 2500], "newcomer": 100000}, "LOAN_MONEY": {"amount": 10000, "name": "Léa"},
     "TRANSISTOR_SWITCH": {}, "HAIR_SCALE": {}, "POWER_CUT": {"text": "2+3"}, "CHIP_ZOOM": {"switches": 96}, "BIT_VALUES": {"number": 13, "bits": 4}, "TEXT_BITS": {"text": "Salut"}, "CODE_RUN": {"a": 200, "b": 55}, "GATE_SWITCHES": {"gate": "or"}, "BINARY_ADD": {"a": 200, "b": 55},
     "CLOCK_RACE": {"chips": [{"mhz": 400, "per_tick": 4}, {"mhz": 1000, "per_tick": 1}]},
     "LED_RESISTOR": {"voltage": 5, "led": 2, "resistors": [47, 220, 1000]}, "LAMPS": {"voltage": 12, "ohms": 24, "count": 3},
@@ -65,7 +71,14 @@ EXAMPLES = {
                              {"word": "Katze", "gender": "f", "plural": "Katzen", "translation": "le chat", "icon": "cat"},
                              {"word": "Haus", "gender": "n", "plural": "Häuser", "translation": "la maison", "icon": "house"}]},
 }
-MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "object": 20, "height": 3}),
+MORE = {"PUSH_INERTIA": ("PUSH", {"kind": "inertia", "speed": 3, "surfaces": [["Tapis", 0.4], ["Parquet", 0.2]]}),
+        "PUSH_REACTION": ("PUSH", {"kind": "reaction", "masses": [40, 80], "force": 80, "time": 0.5}),
+        "TAX_FIRST": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "filled": 1}),
+        "TAX_NEXT": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "already": 1}),
+        "TAX_RATES": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "unit": "€", "rates": True}),
+        "SPLIT_ADD": ("AMOUNT_SPLIT", {"mode": "add", "whole": "Prix du pain", "parts": [{"label": "Le blé", "value": 0.2}, {"label": "La farine", "value": 0.3}, {"label": "Le boulanger", "value": 0.7}]}),
+        "BASKET_RAISE": ("BASKET", {"money": 100, "price": 20, "rate": 2, "raise": 3, "years": [0, 10]}), "LOAN_LONG": ("LOAN", {"amount": 200000, "rate": 3.5, "years": 25}),
+        "OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "object": 20, "height": 3}),
         "OPTICS_LOUPE": ("OPTICS", {"kind": "converging", "focal": 10, "object": 6, "height": 2}),
         "OPTICS_SNELL": ("OPTICS", {"kind": "refraction", "n1": 1.0, "n2": 1.33, "angle": 40, "media": ["Air", "Eau"]}),
         "OPTICS_TOTAL": ("OPTICS", {"kind": "refraction", "n1": 1.5, "n2": 1.0, "angle": 50, "media": ["Verre", "Air"]}),
@@ -98,7 +111,11 @@ MORE = {"OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "objec
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
         "CONJUGATION_ARBEITEN": ("CONJUGATION", {"verb": "arbeiten"}),
         "CONJUGATION_PERFEKT": ("CONJUGATION", {"verb": "gehen", "tense": "perfekt", "auxiliary": "sein", "participle": "gegangen"})}
-WRONG = {"TRANSISTOR_SWITCH": {"voltage": 3}, "HAIR_SCALE": {"wide": 3}, "CHIP_ZOOM": {"switches": 7}, "BIT_VALUES": {"number": 16, "bits": 4}, "POWER_CUT": {"text": "a b"}, "TEXT_BITS": {"text": "été"}, "CODE_RUN": {"a": 300}, "LED_RESISTOR": {"voltage": 1}, "LAMPS": {"count": 9}, "RC_CHARGE": {"c": 5},
+WRONG = {"CANNON": {"speeds": [9]}, "PUSH": {"kind": "masses", "force": 5, "masses": [1, 500]}, "ENERGY_TRACK": {"height": 10, "second": 9, "lost": 30},
+         "DEPTH_PRESSURE": {"depths": [10, 0]}, "FLOAT": {"objects": []}, "HEAT_FLOW": {"hot": 20, "cold": 80}, "AMOUNT_SPLIT": {"total": 100, "whole": "x", "parts": [{"label": "a", "value": 100}]},
+         "BASKET": {"money": 1000, "price": 1, "rate": 5}, "LOAN": {"amount": 1000, "rate": 0, "years": 2}, "PERCENT_STEPS": {"start": 100, "changes": [0]},
+         "MEAN_MEDIAN": {"values": [1, 2], "newcomer": 5}, "LOAN_MONEY": {"amount": 0},
+         "TRANSISTOR_SWITCH": {"voltage": 3}, "HAIR_SCALE": {"wide": 3}, "CHIP_ZOOM": {"switches": 7}, "BIT_VALUES": {"number": 16, "bits": 4}, "POWER_CUT": {"text": "a b"}, "TEXT_BITS": {"text": "été"}, "CODE_RUN": {"a": 300}, "LED_RESISTOR": {"voltage": 1}, "LAMPS": {"count": 9}, "RC_CHARGE": {"c": 5},
          "MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"brackets": [[100, 5]], "income": 5},
          "BREAK_EVEN": {"fixed": 10, "variable": 9, "price": 5}, "COMPOUND": {"start": 0, "rate": 5, "years": 3},
          "EXCHANGE": {"amount": 1, "rate": 1}, "FIELD_LINES": {"charges": [{"q": 0, "x": 0, "y": 0}]},
@@ -172,6 +189,14 @@ def figures():
               ("nehmen", ["".join(x) for x in german.present("nehmen")[0]], ["nehme", "nimmst", "nimmt", "nehmen", "nehmt", "nehmen"]),
               ("öffnen", ["".join(x) for x in german.present("öffnen")[0]], ["öffne", "öffnest", "öffnet", "öffnen", "öffnet", "öffnen"]),
               ("lernen", ["".join(x) for x in german.present("lernen")[0]], ["lerne", "lernst", "lernt", "lernen", "lernt", "lernen"]),
+              # by hand: √(398600 / 7371); 20 N on 5 kg and 20 kg for 2 s; √(2 × 9.8 × 10 × 0.8..); the annuity formula; 100 / (20 × 1.05¹⁰)
+              ("round the Earth (km/s)", D["CANNON"]["turn"], 7.354), ("4 and 6 km/s land, then the turn", D["CANNON"]["falls"], [True, True, False]),
+              ("20 N on 5 and 20 kg", D["PUSH"]["distances"], [8, 2]), ("10 m under water (bar)", D["DEPTH_PRESSURE"]["pressures"][1], 1.993),
+              ("wood 600 floats 60 % under, steel sinks", D["FLOAT"]["under"], [0.6, 1.0]), ("80 and 20 °C, same mass", D["HEAT_FLOW"]["final"], 50),
+              ("10 m down without friction", DRAWN["ENERGY_TRACK"].draw({"height": 10}, 1500, 660)["fastest"], 14.0),
+              ("gross to net", D["AMOUNT_SPLIT"]["result"], 1890), ("baskets after 10 years", D["BASKET"]["counts"][2], 3.0696),
+              ("10 000 € at 5 % for 5 years, a month", D["LOAN"]["monthly"], 188.71), ("what it costs", D["LOAN"]["cost"], 1322.74),
+              ("+20 % then −20 %", D["PERCENT_STEPS"]["whole"], -4), ("median, mean, how many below", D["MEAN_MEDIAN"]["after"], [1900, 18250, 5]),
               ("sein", ["".join(x) for x in german.present("sein")[0]], ["bin", "bist", "ist", "sind", "seid", "sind"]),
               ("gehen, Perfekt", DRAWN["CONJUGATION"].draw(MORE["CONJUGATION_PERFEKT"][1], 1200, 640)["forms"][0], "bin gegangen")]
     return checks + [check for kind in EXAMPLES for check in EXTRA_FIGURES.get(kind, lambda d: [])(D[kind])]

@@ -110,7 +110,7 @@ def case_pages():
     from test_reactive import open_pages
     pages = {"myth": data_for(myth(), "myth_reveal"), "focus": data_for(formula("1", "\\Delta E = m c^2"), "focus"),
              "sentence": data_for(sentence("1"), "focus")}
-    for kind in ("push_left", "wipe", "zoom_through", "fade"):
+    for kind in ("push_left", "push_up", "wipe", "curtain", "diagonal", "fade"):
         pages[kind] = data_for(formula("1"), "circuit", kind)
     found = open_pages(pages, """() => {
       const world = () => { const w = document.getElementById("world"); return w.style.transform + "|" + w.style.opacity + "|" + w.style.clipPath; };
@@ -126,7 +126,7 @@ def case_pages():
     for name in ("myth", "focus", "sentence"):
         if found[name]["conflicts"]:
             problems.append(f"{name}: conflicts {found[name]['conflicts']}")
-    for kind in ("push_left", "wipe", "zoom_through", "fade"):
+    for kind in ("push_left", "push_up", "wipe", "curtain", "diagonal", "fade"):
         if found[kind]["early"] in ("|1|", "||") or found[kind]["done"] not in ("|1|", "||"):
             problems.append(f"{kind}: at 0.2 s {found[kind]['early']!r}, at 1.2 s {found[kind]['done']!r}")
     import tempfile

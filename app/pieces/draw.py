@@ -120,6 +120,13 @@ class Layer:
     def image(self, x, y, w, h, icon):
         return self.add("image", x=r(x), y=r(y), w=w, h=h, icon=icon)
 
+    def anim(self, shape, moves, span, loop=False, delay=0.4, with_layer=None, **attrs):
+        """A shape that moves by itself once its layer is in: `moves` {"cx": [values, evenly spaced in time]} over `span` seconds, then it stays (or
+        starts again). shape: circle, rect, line or text, its other attributes as for them. with_layer: timed on that layer instead of its own (bars
+        that follow a body already moving). What it moves on or along is drawn in the same layer: the camera frames what stands still."""
+        return self.add("anim", shape=shape, moves={k: [r(v) for v in vs] for k, vs in moves.items()}, span=round(float(span), 2), loop=loop, delay=delay,
+                        **({"with": with_layer} if with_layer is not None else {}), **{k: r(v) if isinstance(v, float) else v for k, v in attrs.items()})
+
     def particles(self, box, n, speed, radius=7, c=BLUE, seed=1):
         """n dots bouncing in box (x, y, w, h) at `speed` px/s (the same every run: seeded)."""
         rng, dots = _Random(seed), []

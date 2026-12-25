@@ -107,6 +107,14 @@ def set_word(word, say=None, sounds=None, path=None):
     return None
 
 
+def written_back(spoken, first):
+    """The times of a take whose words were written as they sound, with the words of the first one: the drawings and the subtitles wait for
+    « un » or « additionne », never for « in » or « adissionne » (part 2, 2026-12-24: four steps lost, 0.6 s late)."""
+    if len(spoken) != len(first):
+        return spoken
+    return [(at, word) for (at, _), (_, word) in zip(spoken, first)]
+
+
 def faults(result):
     return result.get("to_listen") or []
 
@@ -155,6 +163,7 @@ def mend(voices, check=None, make=None, store=None):
             mended += [{"scene_id": voice["name"], "word": f["word"], "heard": f["heard"]} for f in faults(old) if f["word"] not in left]
             results[voice["name"]] = new
             os.replace(path, voice["audio"])
+            spoken = written_back(spoken, voice["spoken"])
             voice["spoken"][:] = spoken
             store(voice["text"], voice["audio"], spoken, voice["engine"], **voice["how"])
     return {**checked, "mended": mended, "takes": takes}

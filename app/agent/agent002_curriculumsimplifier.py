@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        ask_json, run_standalone, save_json)
 from app import channel_profiles, compute_catalog, provenance, series, story_contract
-from app.pieces.show import drawn_channel, show_names
+from app.pieces.show import drawn_channel, ready_names, show_names
 
 AGENT = "agent002"
 # What this agent can do (the studio kit's skills, registered by agent000 at start: "proposed" until the
@@ -225,17 +225,27 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                     .replace("{", "{{").replace("}", "}}") + "\nAnswer with JSON only", 1)
         if kind == "story" and not story_contract.is_contract(research):      # before 2026-12-15: no phases to plan with
             raise ValueError("this story's research has no phases (made before 2026-12-15): run agent001 again")
+        ready = None                       # a part of a series: the drawings its beats are named from
         told = research if kind != "story" else {       # what failed its proof is never offered to the story
             k: v for k, v in research.items() if k not in ("unsourced_events", "unsourced_facts", "story_problems")}
         domain = route.get("domain")
         if domain != "language" and drawn_channel(channel_id):      # the picture is chosen with the words
-            prompt = prompt.replace("\nAnswer with JSON only", (DRAWN_OUTLINE + show_names(domain) + series.outline_note(research)).replace("{", "{{").replace("}", "}}")
+            ready = ready_names(domain) if research.get("series") else None
+            prompt = prompt.replace("\nAnswer with JSON only", (DRAWN_OUTLINE + ("(the list below)\n" if ready else show_names(domain)) + series.outline_note(research, ready)).replace("{", "{{").replace("}", "}}")
                                     + "Answer with JSON only", 1)
         prompt = prompt.format(age=route["target_age_band"], research=told).replace(
             "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
             + "\nAnswer with JSON only", 1)
         outline = (story_outline(prompt, research.get("timeline") or []) if kind == "story"
                    else ask_json(llm_call, prompt))
+        if ready:                          # a beat no drawing shows is caught here, for cents, not at the storyboard
+            problems = series.outline_problems(outline, ready)
+            if problems:
+                print(f"--- {AGENT}: the outline asked again: {problems}", file=sys.stderr, flush=True)
+                outline = ask_json(llm_call, prompt + "\nYour answer had to be fixed: " + "; ".join(problems))
+                problems = series.outline_problems(outline, ready)
+            if problems:
+                raise ValueError(("the outline of this part cannot be shown with the drawings that exist: " + "; ".join(problems))[:600])
         # the worked examples, calculated now: the script is written with their results (app/compute_catalog.py)
         computed, dropped = compute_catalog.resolve(outline.pop("computed", None), len(outline.get("learning_outline") or []))
         if computed:

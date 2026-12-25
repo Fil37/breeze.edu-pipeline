@@ -167,6 +167,12 @@ def tax_numbers(brackets, income):
     return rows, total
 
 
+def _tanks(state):
+    """(tanks the income reaches, full from the start, filled at the end): one income over two scenes, the second one going on from the first."""
+    n = sum(state["income"] > low for low, _ in state["brackets"])
+    return n, state.get("already", 0), state.get("filled", n)
+
+
 def tax_problem(state):
     b = state.get("brackets")
     if not (isinstance(b, list) and 2 <= len(b) <= 7 and all(isinstance(x, list) and len(x) == 2 and all(number(v) for v in x) for x in b)):
@@ -176,53 +182,82 @@ def tax_problem(state):
     problem = check_numbers(state, {"income": (1, 1e9, True)})
     if problem:
         return "TAX_BRACKETS " + problem
+    if sum(state["income"] > low for low, _ in b) > 5:
+        return 'TAX_BRACKETS "income": 5 brackets reached at most, to be read'
+    n, already, filled = _tanks(state)
+    if not (isinstance(already, int) and isinstance(filled, int) and 0 <= already < filled <= n):
+        return f'TAX_BRACKETS "already", "filled": tanks out of the {n} this income reaches, "already" under "filled"'
     if not short_text(state.get("unit"), 8) or not short_text(state.get("title"), 40):
         return 'TAX_BRACKETS "unit", "title": short texts'
     return None
 
 
 def tax_draw(state, width, height):
+    """One tank a bracket, the income poured from the first to the last: each fills up before the next one gets a euro. The curve of the rates it was
+    until 2026-12-24 showed neither the 0 % bracket nor the money (looked at before the first video on the subject)."""
     brackets, income, unit = state["brackets"], state["income"], _unit(state)
     rows, total = tax_numbers(brackets, income)
-    last = brackets[-1][0]
-    xmax = max(income * 1.12, last * 1.15)
-    rmax = max(rate for _, rate in brackets)
-    plot = Plot((120, 80, width - 360, height - 110), (0, xmax), (0, rmax * 1.18))
-    D = Drawing(width, height)
-    base = D.layer()
-    plot.axes(base, f"Revenu ({unit})", "Taux (%)", xfmt=lambda v: fr(v, 3), yfmt=lambda v: f"{fr(v, 2)} %")
-    stairs = []
-    for low, high, rate, _, _ in rows:
-        stairs += [plot.P(low, rate), plot.P(min(high, xmax), rate)]
-    base.path(stairs, c="muted", w=3, draw=False)
-    for i, (low, high, rate, part, tax) in enumerate(rows):
-        if part <= 0:
-            continue
-        layer = D.layer()
-        colour = (GREEN, BLUE, ORANGE, RED, PURPLE, "#06B6D4", "#EC4899")[i % 7]
-        x0, x1 = plot.X(low), plot.X(low + part)
-        layer.poly([(x0, plot.Y(0)), (x0, plot.Y(rate)), (x1, plot.Y(rate)), (x1, plot.Y(0))], fill=colour, op=0.35, c=colour, w=2)
-        layer.text((x0 + x1) / 2, plot.Y(rate) - 14, f"{fr(rate, 3)} %", size=22, c=colour, bold=True)
-        if x1 - x0 > 110:
-            layer.text((x0 + x1) / 2, plot.Y(rate / 2) + 8, money(tax, unit), size=21, c="text", bold=True)
-        layer.text(width - 330, 110 + 40 * i, f"{money(part, unit)} × {fr(rate, 3)} % = {money(tax, unit)}", size=22, c=colour, anchor="start")
-    end = D.layer()
-    end.line(plot.X(income), plot.Y(0) + 10, plot.X(income), plot.Y(rmax * 1.1), c="accent", w=3, dash=True)
-    end.text(plot.X(income), plot.Y(rmax * 1.1) - 10, f"Revenu {money(income, unit)}", size=22, c="accent", bold=True)
+    reached = [r for r in rows if r[3] > 0]
+    n, D = len(reached), Drawing(width, height)
+    euros = lambda v: money(round(v), unit) if v >= 100 or not v else money(v, unit)      # noqa: E731
+    zero = f"0 {unit}"
+    full = max([r[3] for r in reached[:-1]] + [1.25 * reached[-1][3]])      # the last one keeps room over its money: no end
+    top, floor, left, right = 150, height - 165, 50, width - (390 if state.get("rates") else 50)
+    gap = (right - left) / n
+    wide, k, X = min(250, gap * 0.74), (floor - top) / full, lambda i: left + gap * (i + 0.5)      # noqa: E731
+    colours, big = (GREEN, BLUE, ORANGE, RED, PURPLE, "#06B6D4", "#EC4899"), 30 if n <= 4 else 22
+    empty = D.layer()
+    edge_l, edge_r = X(0) - wide / 2, max(X(n - 1) + wide / 2, X(0) - wide / 2 + 700)
+    says = ["the empty tanks with their rates, and the income to pour"]
+    empty.text(edge_l, 46, f"{euros(income)} à taxer", size=34, c="accent", anchor="start", bold=True)
+    for i, (low, high, rate, part, _) in enumerate(reached):
+        x, open_ = X(i), i == n - 1                                  # the last one reached is not full: open at the top
+        y = floor - k * (part if not open_ else max(1.25 * part, 0.62 * full))
+        empty.path([(x - wide / 2, y), (x - wide / 2, floor), (x + wide / 2, floor), (x + wide / 2, y)], c="muted", w=5, draw=False)
+        empty.text(x, y - 20, f"{fr(rate, 3)} %", size=big + 6, c=colours[i], bold=True)
+        empty.text(x, floor + 44, f"au-delà de {euros(low)}" if open_ and i else f"jusqu'à {euros(high)}" if high < math.inf else "tout", size=24 if n <= 4 else 17, c="text")
+    _, already, filled = _tanks(state)
+    for i, (low, high, rate, part, tax) in enumerate(reached[:filled]):
+        layer, x, h = empty if i < already else D.layer(), X(i), max(6, k * part)
+        if i < already:
+            layer.rect(x - wide / 2 + 4, floor - h, wide - 8, h, fill=colours[i], c=colours[i], sw=0, rx=2)
+        else:
+            layer.anim("rect", {"y": [floor - h * j / 20 for j in range(21)], "height": [h * j / 20 for j in range(21)]}, 1.4, delay=0.1, x=x - wide / 2 + 4, w=wide - 8,
+                       fill=colours[i], c=colours[i], sw=0, rx=2)
+        if i:                                                     # what goes over the tank before falls in this one (« aucun débordement visible », twice)
+            brim, land = floor - k * reached[i - 1][3], floor - h
+            edge = X(i - 1) + wide / 2
+            peak, inlet = min(brim, floor - k * (part if i < n - 1 else max(1.25 * part, 0.62 * full))) - 14, x - wide / 2 + 22
+            layer.path([(edge - 26, brim - 4), (edge - 6, peak), (inlet - 10, peak), (inlet, peak + 14), (inlet, max(land - 6, peak + 30))], c=colours[i], w=7, draw=False)
+        inside = h > 70
+        amount = layer if i < already else D.layer()              # each when the voice says it: with the money, « impôt : 1 978 € » came 8 s early
+        amount.text(x, floor - h / 2 + 10 if inside else floor - h - 16, euros(part), size=big, c="#FFFFFF" if inside else colours[i], bold=True)
+        due = layer if i < already else D.layer()
+        due.text(x, height - 40, f"impôt : {euros(tax) if tax else zero}", size=big - 2, c=colours[i], bold=True)
+        if i >= already:
+            says += [f"the money pours into tank number {'one two three four five'.split()[i]}, nothing written yet", f"the amount poured in it: {euros(part)}", f"its tax: impôt : {euros(tax) if tax else zero}"]
     marginal = next(rate for low, high, rate, _, _ in rows if low <= income < high)
     average = total / income * 100
-    y = 110 + 40 * len([r for r in rows if r[3] > 0]) + 20
-    end.text(width - 330, y, f"Impôt : {money(total, unit)}", size=26, c="text", anchor="start", bold=True)
-    end.text(width - 330, y + 42, f"Taux marginal : {fr(marginal, 3)} %", size=23, c=RED, anchor="start", bold=True)
-    end.text(width - 330, y + 80, f"Taux moyen : {fr(average, 3)} %", size=23, c=GREEN, anchor="start", bold=True)
-    return D.out(tax=round(total, 2), average=round(average, 3), marginal=marginal)
+    if filled < n:                                            # the other scene goes on
+        return D.out(tax=round(total, 2), average=round(average, 3), marginal=marginal, says=says)
+    end, x = D.layer(), width - 350
+    says.append(f"the whole tax: {euros(total) if total else zero}")
+    end.text(edge_r, 46, f"Impôt en tout : {euros(total) if total else zero}", size=34, c="accent", anchor="end", bold=True)
+    if state.get("rates"):
+        last = D.layer()
+        says.append("the marginal rate and the average one")
+        for m, (name, value, colour) in enumerate((("Taux marginal", marginal, RED), ("Taux moyen", average, GREEN))):
+            last.text(x, 410 + 90 * m, name, size=26, c="text", anchor="start", bold=True)
+            last.text(x, 452 + 90 * m, f"{fr(value, 3)} %", size=38, c=colour, anchor="start", bold=True)
+    return D.out(tax=round(total, 2), average=round(average, 3), marginal=marginal, says=says)
 
 
-TAX_DOC = ('{"step": n} the first n layers: 1 the axes and the rates\' staircase, then each bracket the income reaches '
-           '(its part taxed at its rate, the sum), then the income line and the total, marginal and average rates; '
-           'initial_state {"brackets": [[0, 0], [10000, 10], [30000, 30]] (invented here: thresholds and rates '
-           '% FROM THE RESEARCH, with their year in the narration), "income": 40000, "unit": "€"} (a progressive tax: '
-           'the marginal rate is not the average rate)')
+TAX_DOC = ('{"step": n} the first n layers: 1 one empty tank for each bracket the income reaches, its rate over it, and the income to pour; then three steps for each tank: it fills up '
+           'with its part of the income (the next one only gets what goes over), then the amount poured, then its tax under it; last the whole tax; initial_state {"brackets": [[0, 0], [10000, 10], '
+           '[30000, 30]] (invented here: thresholds and rates % FROM THE RESEARCH, with their year in the narration), "income": 40000, "unit": "€", optional "filled": 1 (stop after that many tanks, no total yet) and "already": 1 (that many are full from the start): ONE income over two scenes, '
+           'the first {"filled": 1}, the next {"already": 1}, never another income to show a part of it; a threshold is the last euro of the bracket before, 11600 and not 11601; optional "rates": true (one more '
+           'step: the marginal rate and the average one, only when the video explains them)} (amounts written to the euro: say them so, never the cents; the voice says « bac » or '
+           '« tranche », as they fill; the tanks drawn are the brackets THIS income reaches, never « tous les taux du barème »; the voice says once the year of the scale and that it is one person alone, « une personne seule »)')
 
 
 # ---- BREAK_EVEN: cost = fixed + variable × Q, revenue = price × Q

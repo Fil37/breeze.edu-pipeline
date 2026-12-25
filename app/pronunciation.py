@@ -136,11 +136,14 @@ def expected_words(parts, phonemes, approved=None):
                 key, bare = token.lower(), re.sub(r"^[a-zA-Z]'", "", token)
                 name = language == "fr" and not sentence_start and bare[:1].isupper() and bare.lower() not in CAPITALS_NOT_NAMES
                 known = (approved or {}).get(bare.lower())
+                usual = LEXICON.get(language, {}).get(key) or ipa
                 part.append({"word": token, "language": language, "isolated": False, "name": name and not known,
-                             "sounds": sounds(known or LEXICON.get(language, {}).get(key) or ipa),
+                             "sounds": sounds(known or usual), "usual": sounds(usual) if known else None,
                              # said by itself, without the liaison of the next word ("écarts à": ekaʁz): what a new spelling is made from
-                             "alone": spoken_alone(known or LEXICON.get(language, {}).get(key) or "".join(phonemes(token, language)))
-                             if language == "fr" else None})
+                             # never from an approved hearing: « un » heard « a » and approved by mistake was then WRITTEN « a », and the
+                             # voice said « cela vaut a » in two videos, one of them published (2026-12-24)
+                             "alone": spoken_alone(LEXICON.get(language, {}).get(key) or "".join(phonemes(token, language)))
+                             if language == "fr" and not known else None})
                 sentence_start = False
         if foreign and len(part) == 1:
             part[0]["isolated"] = True
@@ -201,6 +204,12 @@ def compare(words, heard, sureness=None):
     return result
 
 
+def said_as_usual(word, listening):
+    """An approved word said the way the dictionary says it is right too: the approval adds a way to say it, it forbids none."""
+    heard = [(sound, 0) for sound in sounds(listening["heard"])]
+    return bool(word.get("usual") and heard) and compare([{"sounds": word["usual"]}], heard)[0]["cost"] < FAULT
+
+
 def verdict(words, normal, slow):
     """The two listenings -> {"to_listen", "isolated", "names"}: each {"word", "heard", "sounds", "at"} ("at": s in the voice)."""
     out = {"to_listen": [], "isolated": [], "names": []}
@@ -211,7 +220,7 @@ def verdict(words, normal, slow):
             out["isolated"].append(found)
         elif word["name"]:
             out["names"].append(found)
-        elif min(first["cost"], second["cost"]) >= FAULT:
+        elif min(first["cost"], second["cost"]) >= FAULT and not (said_as_usual(word, first) or said_as_usual(word, second)):
             out["to_listen"].append({**found, "expected": word.get("alone")})     # app/voice_mend.py says it again from them
     return out
 

@@ -67,6 +67,11 @@ check("6 a name", [w["word"] for w in judge(name, "vwasialpœʒ")["names"]] == [
 known = {"alpöge": "alpœʒ"}
 check("6 approved", judge(name, "vwasialpœʒ", approved=known) == {"to_listen": [], "isolated": [], "names": []}
       and len(judge(name, "vwasialkœm", approved=known)["to_listen"]) == 1)
+# « un » approved as « a » by mistake (2026-12-23): said right it was called wrong, then written « a » for the voice (parts 1 and 2)
+wrong_un = p.expected_words([("cela vaut un", "fr")], lambda text, language: [{"cela": "səla", "vaut": "vo", "un": "œ̃"}[w] for w in text.split()], {"un": "a"})
+slot = lambda heard: [{"cost": 0.0, "heard": "", "frame": 0}] * 2 + [{"cost": 1.0, "heard": heard, "frame": 0}]      # noqa: E731
+check("6 an approval forbids nothing", p.verdict(wrong_un, slot("ɛ̃"), slot("ɛ̃"))["to_listen"] == [] and wrong_un[2]["alone"] is None
+      and len(p.verdict(wrong_un, slot("ka"), slot("ka"))["to_listen"]) == 1)
 with tempfile.TemporaryDirectory() as folder:
     path = os.path.join(folder, "names.json")
     p.approve("Alpöge", "alpœʒ", path)

@@ -235,6 +235,19 @@ even in other words or from another angle, so that a viewer would feel they had 
 video? Another concept of the same field is NOT the same subject.
 Answer with JSON only: {{"duplicate_of": "<the topic already made, copied exactly>" or null,
 "reason": "<one sentence, in French>"}}"""
+DRIFT_PROMPT = """An educational video channel chose a subject; its research was then rewritten from web pages, and must still be on that subject.
+The channel's field: {scope}
+Subject chosen: {chosen}
+Research rewritten, its subject: {concept}
+Its facts: {facts}
+Two questions. "in_field": is what the rewritten research EXPLAINS inside the channel's field? A quantity of the field used in a study of
+another one (a pressure in a study of eye cells) does not make it so. "same_subject": is it still the subject chosen, said more exactly or corrected, and
+not another one met in a page?
+Answer with JSON only: {{"in_field": true or false, "same_subject": true or false, "reason": "<one sentence, in French>"}}"""
+DRIFT_RETRY = """
+YOUR FIRST ANSWER WENT OFF THE SUBJECT: {reason}
+The subject is « {chosen} » and stays it. The channel's field: {scope}
+Leave out every source about something else, even when no source is left: then "facts" and "sources" are empty lists."""
 # Word-by-word repeat: the key words (4 letters or more, accents and endings dropped) of the shorter
 # topic mostly found in the other.
 STOPWORDS = {"pour", "dans", "avec", "sans", "mais", "plus", "moins", "tres", "comme", "quoi", "pourquoi",
@@ -410,6 +423,23 @@ def settle_timeline(research, dossier):
     return research["story_problems"]
 
 
+def drift(chosen, grounded, domain, ask, imposed=False):
+    """Why the research rewritten is no longer on the subject chosen, or None. The physics run of 2026-12-24 chose its subject, met one paper on
+    « pression hydrostatique » and became six videos on the cells of the cornea: nothing looked at the subject after the rewrite.
+    A subject the user imposed may be outside the field: only leaving it counts."""
+    if not chosen or domain not in DOMAIN_SCOPES:
+        return None
+    facts = [f.get("fact") if isinstance(f, dict) else f for f in (grounded.get("facts") or [])][:8]
+    try:
+        answer = ask(DRIFT_PROMPT.format(scope=DOMAIN_SCOPES[domain], chosen=chosen, concept=grounded.get("concept"), facts=facts))
+    except (RuntimeError, ValueError) as exc:          # the check could not run: said, the research goes on
+        print(f"--- {AGENT}: subject not checked after the live research: {str(exc)[:200]}", file=sys.stderr, flush=True)
+        return None
+    if not isinstance(answer, dict) or ((imposed or answer.get("in_field") is not False) and answer.get("same_subject") is not False):
+        return None
+    return str(answer.get("reason") or "another subject")[:300]
+
+
 def ground(research, topic, story, gather=None, ask=None, domain=None, config=None):
     """The research rewritten from live sources: (research, live_research summary). The dossier is searched
     with the LLM's search_terms (Wikipedia titles), else the topic, else the concept. No page found (offline,
@@ -444,9 +474,21 @@ def ground(research, topic, story, gather=None, ask=None, domain=None, config=No
     if not isinstance(grounded, dict) or not grounded.get("concept"):
         dossier["error"] = "the rewrite from the live sources came back empty: the draft is kept"
         return research, dossier
+    chosen = topic or str(research.get("concept") or "")
+    why = drift(chosen, grounded, domain, ask, bool(topic))
+    if why:
+        print(f"--- {AGENT}: the live research left the subject {chosen!r} ({why}): asked again", file=sys.stderr, flush=True)
+        again = ask(prompt + DRIFT_RETRY.format(reason=why, chosen=chosen, scope=DOMAIN_SCOPES[domain]))
+        usable = isinstance(again, dict) and again.get("concept") and not (story and settle_timeline(again, dossier))
+        why = drift(chosen, again, domain, ask, bool(topic)) if usable else "the second rewrite does not hold"
+        if why:
+            dossier["error"] = f"the live sources are on another subject ({why}): the draft is kept"
+            return {**research, "chosen_concept": chosen}, dossier
+        grounded = again
     for key in ("novelty", "search_terms"):
         if key in research:
             grounded[key] = research[key]
+    grounded["chosen_concept"] = chosen                # what was chosen before the web pages: a drift can be traced
     return grounded, dossier
 
 

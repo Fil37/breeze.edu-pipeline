@@ -23,7 +23,8 @@ import sys
 FILE = "series.json"
 MAX_PARTS = 6
 NEW_WORDS_MAX = 2          # new technical words in one video
-SCENES = (3, 6)
+SCENES = (3, 5)            # as few as the idea needs: six for part 3, its one drawing showed everything, two scenes filled with something else (2026-12-24)
+SHOWS_MAX = 3              # the drawings one part is made with
 WORDS = (110, 320)         # at the default pace: 45 s to two minutes; a small idea is told short, never filled (2026-12-23)
 IDEA_WORDS = 30
 # part 1 on the processor (2026-12-22): its idea ended on « sans pièce mécanique ni rangement de fichiers », so a whole scene went to the
@@ -35,22 +36,28 @@ PLAN_PROMPT = """You split a subject into short videos for COMPLETE BEGINNERS (F
 Subject and research: {research}
 One video = ONE idea, explained slowly on ONE example. If the subject needs several ideas to be understood (each one a
 step the next one rests on), give one part per idea, in the order a beginner needs them: 2 to {max_parts} parts. If a beginner gets it all
-from one idea, give exactly 1 part. Leave out what the main question does not need (history, records, side topics).
+from one idea, give exactly 1 part. As FEW parts as possible: what one drawing shows at once is one part, and its consequences belong to it.
+When the subject is itself a question (« Comment marchent les tranches d'impôt ? »), part 1 ANSWERS IT, on the simplest case with round numbers; what comes before
+or around it in real life (a deduction, a special case, a household's situation, the name of a rate) comes after, or is left out. An earlier step is a part
+only when nobody could understand the answer without it. A subtraction or a division alone is never a part.
+Leave out what the main question does not need (history, records, side topics).
 For each part:
 - "question": the one question it answers, said aloud (never « -t-on », « -t-il »), in everyday words, no technical word the earlier parts did not explain (60 characters at most);
 - "idea": the one sentence a beginner must be able to say after it: what the thing IS or DOES, one fact, 25 words at most. Never what it is
   not (no « ni ... ni », no « sans ... »), never a second fact joined to it: a false belief of the research is left out, not answered;
 - "example": the one concrete case followed from start to end, small numbers, nothing in it beside the idea; the same case from part to part when possible;
 - "analogy": one thing of daily life that works the same way (or "" when none is exact);
-- "new_words": the technical words it introduces, {new_words} at most.
+- "new_words": the technical words it introduces, {new_words} at most;
+- "shows": the 1 to {shows} drawings of the list below that SHOW this idea happening on this example, by their exact names, the main one first. An idea no
+  drawing of the list can show is not a part: join it to another, or choose the example a drawing can show.
 The first part starts from what everybody has already seen or touched. No part needs a word explained in a LATER part.
-What can be shown on screen, choose examples it can show:
+The drawings that exist, no other will be made:
 {shown}
 Everything in PERFECT FRENCH (JSON keys in English). Answer with JSON only:
-{{"subject": "<the subject in 2 to 5 words>", "parts": [{{"question": "...", "idea": "...", "example": "...", "analogy": "...", "new_words": ["..."]}}]}}"""
+{{"subject": "<the subject in 2 to 5 words>", "parts": [{{"question": "...", "idea": "...", "example": "...", "analogy": "...", "new_words": ["..."], "shows": ["..."]}}]}}"""
 
 
-def plan_problems(planned, most=MAX_PARTS):
+def plan_problems(planned, most=MAX_PARTS, ready=None):
     parts = planned.get("parts") if isinstance(planned, dict) else None
     if not isinstance(parts, list) or not 1 <= len(parts) <= most or not all(isinstance(p, dict) for p in parts):
         return [f'"parts": 1 to {most} parts']
@@ -66,6 +73,9 @@ def plan_problems(planned, most=MAX_PARTS):
         words = part.get("new_words") or []
         if not isinstance(words, list) or len(words) > NEW_WORDS_MAX:
             problems.append(f"part {n}: {NEW_WORDS_MAX} new words at most; make another part, or do without them")
+        shows = part.get("shows")
+        if ready and not (isinstance(shows, list) and 1 <= len(shows) <= SHOWS_MAX and set(map(str, shows)) <= set(ready)):
+            problems.append(f'part {n}: "shows": 1 to {SHOWS_MAX} names of the list of drawings, exactly as written, got {shows!r}')
         question = str(part.get("question") or "").strip().casefold()
         if question in seen:
             problems.append(f"part {n}: the same question as an earlier part")
@@ -73,18 +83,32 @@ def plan_problems(planned, most=MAX_PARTS):
     return problems
 
 
+def same_drawing(planned):
+    """Parts that would show the same main drawing, asked once to be joined: six parts on the income tax, four of them one picture, and the first one
+    not on the question at all (the check of 2026-12-24). Asked, never imposed: a drawing may carry two ideas."""
+    first, found = {}, []
+    for n, part in enumerate((planned.get("parts") if isinstance(planned, dict) else None) or [], 1):
+        main = (part.get("shows") or [None])[0] if isinstance(part, dict) and isinstance(part.get("shows"), list) else None
+        if main and main in first:
+            found.append(f"parts {first[main]} and {n} have the same main drawing, {main}: join them in one part, or leave one out")
+        first.setdefault(main, n)
+    return found
+
+
 def plan(research, age, domain, most=MAX_PARTS, ask=None):
     """The subject split for a beginner, or None: it holds in one video. Asked once more when the answer does not hold."""
     from app.agent import llm_call, parse_llm_json
-    from app.pieces.show import show_names
+    from app.pieces.show import ready_names
     ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
     told = {k: research.get(k) for k in ("concept", "misconceptions", "analogies", "facts", "imposed_topic") if research.get(k)}
-    prompt = PLAN_PROMPT.format(age=age, research=json.dumps(told, ensure_ascii=False), max_parts=most, new_words=NEW_WORDS_MAX, shown=show_names(domain))
+    ready = ready_names(domain)
+    prompt = PLAN_PROMPT.format(age=age, research=json.dumps(told, ensure_ascii=False), max_parts=most, new_words=NEW_WORDS_MAX, shows=SHOWS_MAX,
+                                shown=_listed(ready))
     planned = ask(prompt)
-    problems = plan_problems(planned, most)
+    problems = plan_problems(planned, most, ready) + same_drawing(planned)
     if problems:
         planned = ask(prompt + "\nYour answer had to be fixed: " + "; ".join(problems))
-        problems = plan_problems(planned, most)
+        problems = plan_problems(planned, most, ready)
     if problems:
         raise ValueError("the series plan does not hold: " + "; ".join(problems)[:300])
     return planned if len(planned["parts"]) > 1 else None
@@ -135,6 +159,26 @@ def asked(channel_id, topic):
     return None
 
 
+def _listed(ready):
+    return "\n".join(f"- {name}: {what}" for name, what in ready.items())
+
+
+def outline_problems(outline, ready):
+    """Each beat of a part has its picture, named, ready, and no picture carries more than two beats: checked before a word is written."""
+    beats, pictures = outline.get("learning_outline") or [], outline.get("pictures")
+    if not isinstance(pictures, list) or len(pictures) != len(beats):
+        return ['"pictures": one name of the list of drawings for each beat, in the same order']
+    problems = [f"beat {n}: no drawing is named {name!r}: take one of the list, or leave the beat out" for n, name in enumerate(pictures, 1) if name not in ready]
+    from app.pieces.show import CONTINUED
+    problems += [f"{name} in {pictures.count(name)} beats (2 at most): the idea is already shown, leave a beat out" for name in sorted(set(map(str, pictures)))
+                 if pictures.count(name) > (3 if name in CONTINUED else 2)]
+    if "TABLE" in pictures and "TAX_BRACKETS" in pictures and "SUMMARY_FLOW" in ready:     # the writer was asked three times for what the plan imposed on it
+        problems.append("TABLE after TAX_BRACKETS writes again the same amounts: SUMMARY_FLOW for the last beat")
+    if not SCENES[0] <= len(beats) <= SCENES[1]:
+        problems.append(f"{len(beats)} beats: {SCENES[0]} to {SCENES[1]}, as few as the idea needs")
+    return problems
+
+
 def part_research(series, index):
     """research.json of a part: the subject's facts, and the one idea of this video."""
     parts = series["parts"]
@@ -160,7 +204,7 @@ def _facts_of(part):
             + (f"RESERVED to the other parts, no scene and no example on them: {' | '.join(part['others'])}\n" if part.get("others") else ""))
 
 
-def outline_note(research):
+def outline_note(research, ready=None):
     part = research.get("series")
     if not part:
         return ""
@@ -172,7 +216,9 @@ def outline_note(research):
             "3. one step more; 4. the full example; 5. the answer, " + ending + ".\n"
             "Each beat is ONE picture of the list, that no other beat shows; the same one comes back only with other values (more cases, a bigger number), "
             "never to repeat it. A beat no picture of the list can show is left out, as are dates, records and names.\n"
-            f'"scene_count_target": the number of beats, {SCENES[0]} to {SCENES[1]}.\n')
+            f'"scene_count_target": the number of beats, {SCENES[0]} to {SCENES[1]}.\n'
+            + (f"THE DRAWINGS THAT EXIST, no other will be made. Also answer \"pictures\": one exact name of this list for each beat, in order, the same one in two beats at most (TAX_BRACKETS in three when each beat fills the next tank)"
+               + (f" (this part was planned with {', '.join(part['shows'])})" if part.get("shows") else "") + f":\n{_listed(ready)}\n" if ready else ""))
 
 
 def script_rules(outline):
@@ -192,7 +238,11 @@ def script_rules(outline):
 - No calculation, no ohm, no milliamp unless the one idea is that calculation: what is SEEN proves it (the lamp lights, the case fills).
 - One question in the whole video, the one of scene 1: the other scenes end on what was just seen.
 - Short sentences, 45 words a scene about, calm: time to look.
-- The same piece may come back once, its values changed (never TRANSISTOR_SWITCH: once in the video): first the smallest case, then the full example. A third time bores: another picture.
+- The same piece may come back once, its values changed (never TRANSISTOR_SWITCH: once in the video): first the smallest case, then the full example. A third time bores: another picture. Only TAX_BRACKETS
+  may take three scenes, one income poured further each time ("already" one more than the scene before): the last one fills the last tank and shows the whole tax.
+- A TABLE comes row after row: the voice says its rows in their order, the total last, never the total first; its bounds leave no gap (« de 11 601 à 29 579 », then
+  « à partir de 29 580 »). A drawing that already wrote every amount and the total needs no table after it: close on the drawing, or on SUMMARY_FLOW.
+- Only the pieces of the list: nothing is built for this video. An idea already shown by one scene does not get a second one.
 - The last scene is short (45 words at most): it says the idea in one or two simple sentences{", then announces the next video, with the words « prochaine vidéo »: « " + part["next_question"] + " »" if part.get("next_question") else ", and recalls the path of the series"}.
 """)
 

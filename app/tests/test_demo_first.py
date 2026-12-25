@@ -199,9 +199,12 @@ def case_mend():
             made = voices(n)
             return voice_mend.mend(made, check, make, lambda *a, **k: stored.append(a)), made, said, stored
         got, made, said, stored = run(1, lambda audio: [] if audio != "first" else [fault])
+        back = voice_mend.written_back([(0.0, "Voici"), (0.4, "dirichlè.")], [(0.0, "Voici"), (0.5, "Dirichlet.")])
+        if back != [(0.0, "Voici"), (0.4, "Dirichlet.")] or voice_mend.written_back([(0.0, "a")], []) != [(0.0, "a")]:
+            problems.append(f"the drawings wait for a word written as it sounds: {back}")
         if said != ["Voici dirichlè."] or got["mended"][0]["word"] != "Dirichlet" or got["results"]["0"]["to_listen"]:
             problems.append(f"not said again as it sounds: {said} {got}")
-        if open(made[0]["audio"]).read() != "take1" or made[0]["spoken"] != [(1, "nouveau")] or stored[0][0] != "Voici Dirichlet.":
+        if open(made[0]["audio"]).read() != "take1" or made[0]["spoken"] != [(1, "Voici")] or stored[0][0] != "Voici Dirichlet.":
             problems.append("the better take is not the one kept, or not cached under the script's text")
         got, made, said, stored = run(1, lambda audio: [fault] if audio == "first" else [fault, fault])
         if open(made[0]["audio"]).read() != "first" or stored or len(said) != voice_mend.TAKES_MAX or not got["results"]["0"]["to_listen"]:

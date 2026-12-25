@@ -126,6 +126,19 @@ class ComponentType(str, Enum):
     PV_CYCLE = "PV_CYCLE"                    # a thermodynamic cycle in the (V, P) diagram: the work as its area
     INTERFERENCE = "INTERFERENCE"            # two slits: the waves overlapping, the fringes, i = λD/a
     DOPPLER = "DOPPLER"                      # a moving source: waves crowded in front, the frequencies heard
+    # what the programmes ask to show (app/pieces/motion.py, daily.py, 2026-12-24)
+    CANNON = "CANNON"
+    PUSH = "PUSH"
+    ENERGY_TRACK = "ENERGY_TRACK"
+    DEPTH_PRESSURE = "DEPTH_PRESSURE"
+    FLOAT = "FLOAT"
+    HEAT_FLOW = "HEAT_FLOW"
+    AMOUNT_SPLIT = "AMOUNT_SPLIT"
+    BASKET = "BASKET"
+    LOAN = "LOAN"
+    PERCENT_STEPS = "PERCENT_STEPS"
+    MEAN_MEDIAN = "MEAN_MEDIAN"
+    LOAN_MONEY = "LOAN_MONEY"
     ATOM_SPECTRUM = "ATOM_SPECTRUM"          # the hydrogen atom: its levels, the spectral lines of its jumps
     POLYGON = "POLYGON"                      # a polygon: sides, angles, area, perimeter (Pythagoras on a right triangle)
     COMPLEX_PLANE = "COMPLEX_PLANE"          # complex numbers in the plane: modulus, argument, product as a rotation, roots
@@ -908,8 +921,13 @@ def phys_piece_problem(kind, state):
         v0 = state.get("v0", [10, 5])
         if not (isinstance(v0, list) and len(v0) == 2 and all(num(v) for v in v0) and 0 <= abs(v0[0]) + abs(v0[1]) <= 200):
             return f'KINEMATICS "v0": [vx, vy] in m/s, got {v0!r}'
-        if state.get("kind") == "projectile" and v0[1] <= 0:
-            return "KINEMATICS: a projectile is thrown upwards (vy > 0)"
+        height = state.get("height", 0)
+        if not (num(height) and 0 <= height <= 10000):
+            return f'KINEMATICS "height": the metres above the ground at the start, 0 to 10000, got {height!r}'
+        if state.get("kind", "projectile") == "projectile" and v0[1] <= 0 and not height:
+            return 'KINEMATICS: a projectile is thrown upwards (vy > 0), or from a "height" (m) above the ground ([5, 0]: straight ahead)'
+        if state.get("beside") and not (state.get("kind", "projectile") == "projectile" and height and v0[1] == 0):
+            return 'KINEMATICS "beside": a ball let go at the same time, only next to one thrown straight ahead: "v0": [5, 0] and a "height"'
         return None
     if kind == "COLLISION":
         if not all(num(state.get(k)) for k in ("m1", "v1", "m2", "v2")) or state["m1"] <= 0 or state["m2"] <= 0:

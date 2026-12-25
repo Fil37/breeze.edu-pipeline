@@ -46,6 +46,13 @@ def case_worked_out():
         problems.append("pendulum period")
     if "1,63 s" not in d("KINEMATICS", STATES["KINEMATICS"])["text"]:
         problems.append(f"flight time: {d('KINEMATICS', STATES['KINEMATICS'])['text']}")
+    # thrown straight ahead at 5 m/s from 1.5 m (2026-12-24): 0.553 s, 2.77 m; let go: the same time
+    ahead, let_go = d("KINEMATICS", {"kind": "projectile", "v0": [5, 0], "height": 1.5, "beside": True}), d("KINEMATICS", {"kind": "free_fall", "height": 1.5})
+    if abs(ahead["T"] - 0.5533) > 0.001 or abs(ahead["T"] - let_go["T"]) > 1e-9 or "2,8 m" not in ahead["text"] or "5,4 m/s" not in let_go["text"]:
+        problems.append(f"thrown straight ahead: {ahead['text']} | {let_go['text']}")
+    if phys_piece_problem("KINEMATICS", {"kind": "projectile", "v0": [5, 0], "height": 1.5, "beside": True}) \
+            or not phys_piece_problem("KINEMATICS", {"kind": "free_fall", "beside": True}) or not phys_piece_problem("KINEMATICS", {"kind": "projectile", "v0": [5, 0]}):
+        problems.append("the height or the ball beside: refused, or accepted where it means nothing")
     orbit = d("ORBIT", {"e": 0.6, "central": "Soleil"})       # (1 + 0.6) / (1 - 0.6) = 4
     if not ("= 4" in orbit["ratio"][0] and "v_P = 4 × v_A" in orbit["ratio"][1] and "périhélie" in orbit["near"]):
         problems.append(f"orbit: P, A and the speed ratio {orbit}")

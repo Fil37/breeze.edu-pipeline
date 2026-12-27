@@ -176,16 +176,24 @@ def case_second_chance():
                          ("for the last beat only", ("CODE_RUN", "SUMMARY_FLOW", "CODE_RUN", "SUMMARY_FLOW")), ("once in the video", ("TRANSISTOR_SWITCH", "TRANSISTOR_SWITCH", "LAMPS", "SUMMARY_FLOW"))):
         if not any(wanted in w for w in series.outline_problems(names(*plan), chips)):
             problems.append(f"the plan passes: {plan}")
-    line = names("CODE_RUN", "CODE_RUN", "CODE_RUN", "SUMMARY_FLOW")
+    line = names("CODE_RUN", "CODE_RUN", "CODE_RUN", "CODE_RUN", "SUMMARY_FLOW")
     if series.outline_problems(line, chips):
         problems.append(f"a program from its line to its result refused: {series.outline_problems(line, chips)}")
-    series.settle({**line, "question": "?"}, "electronics", lambda p: json.loads(json.dumps({"drawings": [{"state": {"kind": k, "a": 2, "b": 3}} for k in ("translate", "bits", "run")] + [{"state": {"parts": [{"picture": "symbol", "symbol": "2 + 3", "label": "la ligne"}, {"picture": "symbol", "symbol": "5", "label": "le résultat"}], "sentence": "Un ordre après l'autre"}}]})), {"question": "?", "idea": "i"})
+    series.settle({**line, "question": "?"}, "electronics", lambda p: json.loads(json.dumps({"drawings": [{"state": {"kind": k, "a": 2, "b": 3}} for k in ("translate", "board", "bits", "run")] + [{"state": {"parts": [{"picture": "symbol", "symbol": "2 + 3", "label": "la ligne"}, {"picture": "symbol", "symbol": "5", "label": "le résultat"}], "sentence": "Un ordre après l'autre"}}]})), {"question": "?", "idea": "i"})
     for said, bad in (("Le deux va dans la case un.", True), ("Le deux va dans le tiroir un.", False)):
         if any("tiroir" in w and "holds a 0 or a 1" in w for w in show.series_problems([{**of(1, "CODE_RUN", {"kind": "run"}), "narration_text": said}], {})) != bad:
             problems.append(f"« case » with two meanings: {said}")
-    for said, bad in (("Ordre un : mettre 2 dans le tiroir 1.", True), ("Un tiroir est une petite place qui garde un nombre.", False)):
-        if any("is not explained" in w for w in show.series_problems([{**of(1, "CODE_RUN", {"kind": "translate"}), "narration_text": said}], {})) != bad:
+    for said, bad in (("Le premier ordre place 2 dans le tiroir 1.", True), ("Le processeur ne comprend pas ce texte. Un programme le traduit. Un tiroir garde un seul nombre.", False)):      # « place » is a verb: it passed for « une petite place »
+        if any("not understood without" in w for w in show.series_problems([{**of(1, "CODE_RUN", {"kind": "translate"}), "narration_text": said}], {})) != bad:
             problems.append(f"the drawer explained: {said}")
+    # the scenes the user liked come back word for word, with their drawing; the others are written again
+    liked = {"piece": "CODE_RUN", "state": {"kind": "run", "a": 2, "b": 3}, "told": [{"step": 1, "say": "Les tiroirs sont vides."}, {"step": 2, "say": "Le 5 remplace le 2."}]}
+    made = {"series": {"kept": [liked]}, "drawings": [{"piece": "CODE_RUN", "state": {"kind": k, "a": 2, "b": 3}, "steps": []} for k in ("translate", "run")]}
+    back = series.impose({"scenes": [{"scene_id": n, "told": [{"step": 1, "say": "Autre."}]} for n in (1, 2)]}, made)["scenes"]
+    if [s["narration_text"] for s in back] != ["Autre. Le processeur ne comprend pas ce texte.", "Les tiroirs sont vides. Le 5 remplace le 2."]:
+        problems.append(f"a scene kept: {[s['narration_text'] for s in back]}")
+    if series.impose({"scenes": [{"scene_id": 1, "told": [{"step": 1, "say": "On tape. Le processeur ne comprend pas ce texte."}]}]}, {"drawings": made["drawings"][:1]})["scenes"][0]["narration_text"].count("comprend") != 1:
+        problems.append("a sentence of the drawing said twice")
     named = lambda label: show.closing_problems({"parts": [{"picture": "chip", "label": label}]}, [of(1, "CODE_RUN", {"kind": "run"})], "electronics")      # noqa: E731
     if not any("drawn as a processor" in w for w in named("code machine")) or named("processeur"):
         problems.append("a processor closed under another name")

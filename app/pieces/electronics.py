@@ -131,7 +131,8 @@ OPS = {"+": ("ADD", 0b000011, lambda a, b: a + b), "-": ("SUB", 0b000110, lambda
 # in plain words for a beginner. « Tiroir », never « case »: the cases are the ones holding a 0 or a 1 (part 2), and the user was lost when one held a whole number (2026-12-27)
 OP_WORDS = {"+": "Additionne les deux", "-": "Tiroir 1 moins tiroir 2", "&": "Tiroir 1 ET tiroir 2", "|": "Tiroir 1 OU tiroir 2"}
 OP_KEPT = "résultat dans le tiroir 1"
-CODE_KINDS = ("translate", "bits", "run")
+OP_SHORT = {"+": "additionne", "-": "soustrais", "&": "combine (ET)", "|": "combine (OU)"}
+CODE_KINDS = ("translate", "board", "bits", "run")
 
 
 def code_problem(state):
@@ -202,16 +203,48 @@ def code_draw(state, width, height):
         says = [f"what is typed on the keyboard, c = {a} {op} {b}: the processor does not understand this text",
                 f"another program translates it into orders; order 1: put {a} in drawer 1 (« un tiroir » is a small place where the processor keeps ONE number: the voice says it here, the two drawers are drawn)",
                 f"order 2: put {b} in drawer 2", f"order 3: « {OP_WORDS[op]} », and put the result in drawer 1"]
+    elif kind == "board":
+        # what an order is made of, in words, before a single 0 or 1 (asked by the user, 2026-12-27: « une planche qui explique les différents trucs »)
+        rows = (("quoi faire ?", BLUE, "mets", OP_SHORT[op]), ("quel tiroir ?", PURPLE, "tiroir 1", "tiroirs 1 et 2"), ("quel nombre ?", ORANGE, str(a), "aucun"))
+        left, first, second, wide = (0, 236, 442, 196) if up else (90, 560, 1100, 480)
+        y0, row, h, size = (150, 150, 124, 27) if up else (190, 176, 146, 46)
+        ask_w = 226 if up else 430
+
+        def head(layer, x, n, words):
+            layer.circle(x + wide / 2, 40 if up else 44, 28, fill="accent", c=None)
+            layer.text(x + wide / 2, 51 if up else 55, n, size=32, c="#FFFFFF", bold=True)
+            for k, line in enumerate(words):
+                layer.text(x + wide / 2, (104 if up else 122) + k * 32 - (16 if up and len(words) > 1 else 0) + (0 if up else 14), line, size=24 if up else 34, bold=True)
+
+        def cell_of(layer, x, k, words, colour):
+            layer.rect(x, y0 + k * row, wide, h, fill="card", c=colour, sw=4, rx=12)
+            layer.text(x + wide / 2, y0 + k * row + h / 2 + size * 0.36, words, size=size if len(words) < 14 or not up else 25, c=colour if words != "aucun" else "muted", bold=True)
+        for k, (asked, colour, mine, _) in enumerate(rows):
+            layer = D.layer()
+            if k == 0:
+                head(layer, first, 1, ("ordre 1",) if up else (names[0],))
+            layer.text(left + (0 if up else 0), y0 + k * row + h / 2 + 12, asked, size=30 if up else 44, c=colour, anchor="start", bold=True)
+            cell_of(layer, first, k, mine, colour)
+        last = D.layer()
+        head(last, second, 3, ("ordre 3",) if up else (names[2],))
+        for k, (_, colour, _, other) in enumerate(rows):
+            cell_of(last, second, k, other, colour)
+        says = [f"an order answers three questions; the first one, in blue: what to do? order 1 says « {rows[0][2]} »", "the second one, in purple: which drawer? drawer 1", f"the third one, in orange: which number? {a}",
+                f"order 3 is another kind of order: « {OP_SHORT[op]} », with two drawers, 1 and 2, and no number: the numbers are already in the drawers"]
     elif kind == "bits":
-        # the 16 cases in groups, each with what it says: four explained and twelve left without a word, the user asked what they were for (2026-12-27)
-        w, h, size = (600, 84, 32) if up else (600, 120, 34)
+        # the 16 cases in groups, each with what it says: four explained and twelve left without a word, then the third line (« je ne comprends pas », the user, 2026-12-27)
+        w, h, size = (600, 70, 28) if up else (600, 120, 34)
         cell, x0 = (38, 6) if up else (62, 660)
-        top = (0, 270, 446) if up else (40, 290, 480)
+        top = (0, 226, 446) if up else (10, 250, 490)
         at = lambda k: x0 + k * cell + (k // 4) * (8 if up else 12)      # noqa: E731
         bits_y = lambda n: top[n - 1] + (h + 14 if up else 30)      # noqa: E731
+        words = 26 if up else 32
 
         def group(layer, n, first, last, colour):
             layer.rect(at(first) - 6, bits_y(n) - 7, at(last) + cell - at(first) + 4, cell + 10, fill="none", c=colour, sw=5, rx=10)
+
+        def label(layer, n, first, last, text, colour):
+            layer.text((at(first) + at(last) + cell) / 2, bits_y(n) + cell + (34 if up else 44), text, size=words, c=colour, bold=True)
 
         def write(layer, n):
             y = bits_y(n)
@@ -219,31 +252,36 @@ def code_draw(state, width, height):
                 layer.line(608, y + 28, 650, y + 28, c="muted", w=4, arrow=True)
             for k, bit in enumerate(f"{steps[n - 1][1]:016b}"):
                 bits_row(layer, at(k), y, bit, cell=cell, size=24 if up else 32)
-        one = D.layer()
+
+        def explain(layer, n):
+            if n == 3:                                   # ADD Rd, Rr: the ten last cases are the two drawers; 1000 and 1001 are the ones of the orders above
+                group(layer, 3, 0, 5, BLUE)
+                group(layer, 3, 6, 15, PURPLE)
+                label(layer, 3, 0, 5, OP_SHORT[op], BLUE)
+                label(layer, 3, 8, 11, "tiroir 1", PURPLE)
+                label(layer, 3, 12, 15, "tiroir 2", PURPLE)
+                return
+            below = bits_y(n) + cell + (34 if up else 44)
+            group(layer, n, 0, 3, BLUE)
+            group(layer, n, 8, 11, PURPLE)
+            label(layer, n, 0, 3, "mets", BLUE)
+            label(layer, n, 8, 11, f"tiroir {n}", PURPLE)
+            for first in (4, 12):
+                group(layer, n, first, first + 3, ORANGE)
+                layer.line(at(first) + 2 * cell, below - 18, at(first) + 2 * cell, below + 20, c=ORANGE, w=4)
+            layer.line(at(4) + 2 * cell, below + 20, at(12) + 2 * cell, below + 20, c=ORANGE, w=4)
+            layer.text(at(8) + 2 * cell, below + (46 if up else 56), f"le nombre {(a, b)[n - 1]}", size=words, c=ORANGE, bold=True)
+        one, coloured, two, three = D.layer(), D.layer(), D.layer(), D.layer()
         for n, name in enumerate(names, 1):
             code_order(one, 20 if up else 0, top[n - 1], w, h, n, name, size)
         write(one, 1)
-        below, words = bits_y(1) + cell + (34 if up else 44), 26 if up else 32
-        what, where, number = D.layer(), D.layer(), D.layer()
-        group(what, 1, 0, 3, BLUE)
-        what.text(at(0) + 2 * cell, below, "mets", size=words, c=BLUE, bold=True)
-        group(where, 1, 8, 11, PURPLE)
-        where.text(at(8) + 2 * cell, below, "tiroir 1", size=words, c=PURPLE, bold=True)
-        for first in (4, 12):
-            group(number, 1, first, first + 3, ORANGE)
-            number.line(at(first) + 2 * cell, below - 18, at(first) + 2 * cell, below + 22, c=ORANGE, w=4)
-        number.line(at(4) + 2 * cell, below + 22, at(12) + 2 * cell, below + 22, c=ORANGE, w=4)
-        number.text(at(8) + 2 * cell, below + (54 if up else 62), f"le nombre {a}", size=words, c=ORANGE, bold=True)
-        others = D.layer()
-        for n in (2, 3):
-            write(others, n)
-        for first, last, colour in ((0, 3, BLUE), (8, 11, PURPLE), (4, 7, ORANGE), (12, 15, ORANGE)):
-            group(others, 2, first, last, colour)
-        group(others, 3, 0, 5, BLUE)
-        group(others, 3, 6, 15, PURPLE)
-        says = ["order 1 becomes a row of 16 cases, 0 or 1: the processor only reads that", "the first four cases, in blue, say what to do: put a number (« mets »)", "the four in purple say where: drawer 1",
-                f"the two groups in orange write the number {a}, in two pieces: the first one is only used by the big numbers",
-                "the two other orders are written the same way: what to do in blue, the drawers in purple, the number in orange, and order 3 has no number; these rows of 0 and 1 are the machine code (« code machine »)"]
+        explain(coloured, 1)
+        for n, layer in ((2, two), (3, three)):
+            write(layer, n)
+            explain(layer, n)
+        says = ["order 1 becomes a row of 16 cases, 0 or 1: the processor only reads that", f"the same three colours: in blue « mets », in purple drawer 1, in orange the number {a}, in two pieces",
+                f"order 2 is written the same way: « mets », drawer 2, the number {b}",
+                f"order 3 is cut in another way: the first six cases, in blue, say « {OP_SHORT[op]} »; all the others, in purple, name the two drawers, 1 and 2, as in the orders above; no orange: no number; these three rows are the machine code (« code machine »)"]
     else:
         w, h, size = (600, 74, 30) if up else (640, 126, 36)
         row, y0 = (84, 4) if up else (166, 60)
@@ -278,7 +316,13 @@ def code_draw(state, width, height):
         end.text(width / 2 if up else 1215, box(0)[1] + box(0)[3] + (116 if up else 150), f"c vaut {total}", size=60 if up else 76, c=GREEN, bold=True)
         says = ["the three orders, and two drawers of the processor, empty", f"order 1 is done: {a} goes in drawer 1", f"order 2 is done: {b} goes in drawer 2",
                 f"order 3 is done: {a} {op} {b} = {total}; the {total} goes in drawer 1 and replaces the {a}", f"back to the line typed: c is worth {total} (« c vaut {total} »)"]
-    return D.out(result=total, says=says)
+    # what the picture is not understood without, wherever the writer puts it: (words of the voice, what to say). A text written on screen was « said » as soon as one of its words was
+    must = {"translate": [(r"\btradui\w+", "« un programme le traduit en trois ordres »"),
+                          (r"tiroirs?\b[^.!?]{0,60}\b(?:gard\w+|retien\w+|conserv\w+|contien\w+|petit\w*)|(?:petites? places?|rangements?|endroits?)\b[^.!?]{0,60}\btiroirs?", "with order 1, « un tiroir garde un nombre »")],
+            "board": [(r"\b(?:trois|3) (?:questions|choses|informations|parties)", "« un ordre répond à trois questions »"), (r"\b(?:aucun|pas de|sans|ni) nombres?|déjà", "order 3 has no number: the numbers are already in the drawers")],
+            "bits": [(r"code machine", "« c'est le code machine »")], "run": [(r"remplace|à la place", "the result replaces the first number in drawer 1")]}[kind]
+    add = [(r"\bne (?:comprend|lit|sait|conna)\w* (?:pas|rien|que)|incompréhensible", 1, "Le processeur ne comprend pas ce texte.")] if kind == "translate" else []
+    return D.out(result=total, says=says, must=must, add=add)
 
 
 # ---- GATE_SWITCHES: two transistors as switches, the four cases, the lamp
@@ -1320,8 +1364,9 @@ PIECES = {
                        'letter, then the first letter as voltages on the wire (0 V, 5 V); initial_state {"text": "Salut"} (1 to '
                        '6 signs without accent nor space)', TALL),
     "CODE_RUN": Piece(SIZE, code_problem, code_draw,
-                      '{"step": n} the first n layers. Three pictures, in this order: kind "translate": 1 the line typed, c = 2 + 3, 2 another program translates it: order 1, put 2 in drawer 1, 3 order 2, put 3 in drawer 2, '
-                      '4 order 3, add both, the result in drawer 1; kind "bits": 1 the three orders and the real 16 bits of order 1 (an Arduino Uno\'s processor), 2 the cases that say what to do, 3 the ones that say which drawer, 4 the ones that write the number, 5 the two other orders: the machine code '
+                      '{"step": n} the first n layers. Four pictures, in this order: kind "translate": 1 the line typed, c = 2 + 3, 2 another program translates it: order 1, put 2 in drawer 1, 3 order 2, put 3 in drawer 2, '
+                      '4 order 3, add both, the result in drawer 1; kind "board": what an order is made of, before any 0 and 1: 1 what to do, 2 which drawer, 3 which number, 4 order 3: two drawers, no number; '
+                      'kind "bits": 1 the three orders and the real 16 bits of order 1 (an Arduino Uno\'s processor), 2 its groups in the same colours, 3 order 2, 4 order 3, what to do then the two drawers: the machine code '
                       '(never read the drawer\'s cases as a number: this processor has 32 drawers, « tiroir 1 » is only its name here); '
                       'kind "run": 1 two empty drawers, 2 to 4 each order done, the drawers changing (the 5 replaces the 2), 5 « c vaut 5 »; '
                       'initial_state {"kind": "translate", "a": 2, "b": 3, "op": "+" | "-" | "&" | "|"} (0 to 255, the result too), the same values in the whole video; the voice says « tiroir » for these places, never « case »: a case holds a 0 or a 1', TALL),
@@ -1368,7 +1413,7 @@ WHAT = {
     "BIT_VALUES": "how zeros and ones write a number: cases worth 8, 4, 2, 1, the ones lit are added (each worth doubles from RIGHT to left: say « 1, 2, 4, 8 », or « 8, 4, 2 et 1 » without « en doublant »; 4 cases stop at 15; it lights each case needed ONCE, from left to right, then the total: never a case alone, then another alone)",
     "POWER_CUT": "what a processor, a memory and a disk each keep: a file loaded, then the power cut, only the disk still holds it",
     "TEXT_BITS": "how a machine receives a text: real letters, their numbers, their bits, the voltages on a wire (never for a number: the character « 5 » is 53, not 5: a number is BIT_VALUES)",
-    "CODE_RUN": "how a program is translated and run, three pictures: a real line of code translated into three orders (kind translate), these orders in 0 and 1 (kind bits), then done one by one in two drawers, down to « c vaut 5 » (kind run); it may open the video: its first image is only the line typed",
+    "CODE_RUN": "how a program is translated and run, four pictures, all of them for this subject: a real line of code translated into three orders (kind translate), what an order is made of: what to do, which drawer, which number (kind board), these orders in 0 and 1 (kind bits), then done one by one in two drawers, down to « c vaut 5 » (kind run); it may open the video: its first image is only the line typed",
     "GATE_SWITCHES": "how two commands decide, drawn as two ordinary switches (no transistor drawn): the four cases, the lamp (AND in series, OR side by side)",
     "BINARY_ADD": "how a machine counts: an addition in base 2 with its carries",
     "CLOCK_RACE": "clock and frequency: two processors over the same time, their ticks, what each finishes (no cores drawn)",

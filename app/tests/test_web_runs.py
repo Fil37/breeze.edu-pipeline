@@ -48,7 +48,7 @@ def setup():
         started.append(FakeProcess(argv))
         return started[-1]
     web.RUNNING.clear()
-    web.app.config.update(RUNS_DIR=os.path.join(root, "runs"), LAUNCHER=launcher,
+    web.app.config.update(RUNS_DIR=os.path.join(root, "runs"), LAUNCHER=launcher, INSTANCE_DIR=root,      # its own progress files: a real run going made every start refused (2026-12-27)
                           SUPERVISION_DB=os.path.join(root, "breeze.db"))
     client = web.app.test_client()
     client.get(f"/channel/{QUOTED}")                     # the CSRF cookie
@@ -56,7 +56,7 @@ def setup():
 
 
 def done():
-    for key in ("RUNS_DIR", "LAUNCHER", "SUPERVISION_DB"):
+    for key in ("RUNS_DIR", "LAUNCHER", "SUPERVISION_DB", "INSTANCE_DIR"):
         web.app.config.pop(key, None)
     web.RUNNING.clear()
 

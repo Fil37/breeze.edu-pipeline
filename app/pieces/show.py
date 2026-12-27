@@ -433,7 +433,7 @@ A_DATE = re.compile(r"\b(?:en|depuis|dès|vers|avant|après|années?|janvier|fé
                     r"(?:1[89]\d\d|20[0-4]\d)\b(?! (?:points|euros|ohms?|volts?|mètres|fois))", re.I)       # « 2000 euros » is no date
 
 
-SEVERAL = {"CODE_RUN": 3, "TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
+SEVERAL = {"CODE_RUN": 4, "TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
 
 
 def beats_of(name):
@@ -497,7 +497,7 @@ def compared_twice(scenes):
 
 
 # The same drawing taken further from one beat to the next.
-STAGES = {"CODE_RUN": [{"kind": "translate"}, {"kind": "bits"}, {"kind": "run"}], "TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
+STAGES = {"CODE_RUN": [{"kind": "translate"}, {"kind": "board"}, {"kind": "bits"}, {"kind": "run"}], "TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "ANGLE_SUM": [{"kind": "measure"}, {"kind": "fold"}, {"kind": "parallel"}], "SMOOTHING": [{"c": []}, {"c": [100]}, {"c": [100, 1000]}],
           "SQUARES_SUM": [{"legs": [3, 4]}, {"legs": [6, 8]}], "GATE_SWITCHES": [{"gate": "or"}, {"gate": "and"}], "MONEY_PRINT": [{"upto": 2}, {"upto": 3}, {"upto": 4}], "PAIRS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "MEMORY_LOOP": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "SOUND_STEPS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "THREE_DOORS": [{"upto": 1}, {"upto": 2}, {"upto": 4}], "EVAPORATION": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TIDE_PULL": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "HEAT_PUMP": [{"upto": 2}, {"upto": 3}, {"upto": 5}, {"upto": 6}],
@@ -521,7 +521,6 @@ def growing():
 NO_OPENING = ("TIMING_DIAGRAM", "TEXT_BITS")      # a curve or codes: said to the plan, that chooses the pictures; the writer was asked six times for what it could not change (2026-12-27)
 CONFUSED = {("TEXT_BITS", "CODE_RUN"): "two kinds of rows of 0 and 1, the numbers of the letters typed and the processor's orders: a beginner takes one for the other",
             ("MICROCONTROLLER", "CODE_RUN"): "the same program a second time, its orders under other names"}
-DRAWER = re.compile(r"tiroirs?\b[^.!?]{0,80}\b(?:petite?s?|places?|endroits?|gard\w+|retien\w+|rangements?|conserv\w+)|(?:petite?s?|places?|endroits?|rangements?)\b[^.!?]{0,60}\btiroirs?", re.I)
 IN_A_CASE = re.compile(r"\bcases? (?:un|1|deux|2)\b|dans (?:la|une|chaque) case", re.I)
 CONTINUED = {"TAX_BRACKETS"}      # one drawing over several scenes, each going on from the one before ("already")
 A_YEAR = re.compile(r"\b20\d\d\b|deux[ -]mille[ -]vingt", re.I)
@@ -559,8 +558,8 @@ def series_problems(scenes, part):
             problems.append(f"scene {scene.get('scene_id')}: a transistor's whole wiring loses a beginner: TRANSISTOR_SWITCH shows what it does")
         if name == "CODE_RUN" and state.get("kind") != "bits" and IN_A_CASE.search(text):
             problems.append(f"scene {scene.get('scene_id')}: « {IN_A_CASE.search(text)[0]} »: a case holds a 0 or a 1; the place where the processor keeps a whole number is a « tiroir », as on screen")
-        if name == "CODE_RUN" and state.get("kind", "translate") == "translate" and not DRAWER.search(text):
-            problems.append(f"scene {scene.get('scene_id')}: « tiroir » is not explained: say once, with order 1, « un tiroir, c'est une petite place où le processeur garde un nombre »")
+        drawn = electronics.PIECES[name].draw(state, *electronics.PIECES[name].size) if name in electronics.PIECES and not electronics.PIECES[name].problem(state) else {}
+        problems += [f"scene {scene.get('scene_id')}: the voice does not say what this picture is not understood without: {what}" for words, what in drawn.get("must") or [] if not re.search(words, text, re.I)]
         if len(CALCULATED.findall(text)) > 2:
             problems.append(f"scene {scene.get('scene_id')}: ohms and milliamps the idea does not need: say what is seen (the lamp lights), no calculation")
     for scene in scenes:

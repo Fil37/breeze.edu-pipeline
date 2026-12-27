@@ -584,9 +584,9 @@ def settle(outline, domain, ask, part=None, doubts=None):
                 problems.append(f"beat {n}: PERCENT_STEPS goes on from beat {m}: the same \"start\", and its \"changes\" first ({a.get('start')}, {a['changes']}), then the new one")
         problems += other_buyers(pictures, states)
         lines = [(n, s) for n, (p, s) in enumerate(zip(pictures, states), 1) if p == "CODE_RUN"]
-        order = [k for k in ("translate", "bits", "run") if k in [s.get("kind", "translate") for _, s in lines]]
+        order = [k for k in ("translate", "board", "bits", "run") if k in [s.get("kind", "translate") for _, s in lines]]
         if [s.get("kind", "translate") for _, s in lines] != order or len({(s.get("a", 2), s.get("b", 3), s.get("op", "+")) for _, s in lines}) > 1:
-            problems.append(f"beat {lines[0][0]}: CODE_RUN follows ONE line of code: the same \"a\", \"b\" and \"op\" in its beats, and its kinds once each, in this order: translate, bits, run")
+            problems.append(f"beat {lines[0][0]}: CODE_RUN follows ONE line of code: the same \"a\", \"b\" and \"op\" in its beats, and its kinds once each, in this order: translate, board, bits, run")
         return problems + [f"beat {n}: the same drawing with the same values as beat {marks.index(m) + 1}: the same values, and \"upto\" smaller in the first one: how many of its steps are drawn" for n, m in enumerate(marks, 1) if marks.index(m) < n - 1]
 
     states, notes, looked, tries, opened = [], "", False, 0, None
@@ -707,6 +707,8 @@ def settle(outline, domain, ask, part=None, doubts=None):
         raise Stuck(f"no drawing shows what the answer rests on: {said['missing']}"[:600], {}, said["missing"])
     outline["learning_outline"] = said.get("beats") or outline["learning_outline"]
     outline["scene_count_target"] = len(pictures)       # a beat joined to another: the writer still wrote its scene, the pictures fell on the wrong ones and the run stopped (2026-12-25)
+    for old in (part or {}).get("kept") or []:
+        states = [dict(old["state"]) if same_picture(old, {"piece": p, "state": s}) else s for p, s in zip(pictures, states)]
     outline["drawings"] = [{"piece": p, "state": s, "steps": t} for p, s, t in zip(pictures, states, all_steps(pictures, states))]
     return outline
 
@@ -741,6 +743,46 @@ def paired(scenes, made):
     return [scenes[i] for i in keep]
 
 
+def add_needed(scene):
+    """The sentences a drawing cannot do without and brings itself ("add": [(words that say it, step, sentence)]): « le processeur ne comprend pas ce texte » was asked for five times and
+    never written, another rule forbidding to say what a thing is not (2026-12-27)."""
+    from app.pieces import DRAWN, placed
+    piece, state = DRAWN.get(scene["show"]["piece"]), scene["show"].get("state") or {}
+    if piece is None or piece.problem(state) or not scene.get("told"):
+        return
+    for words, step, sentence in piece.draw(state, *piece.size).get("add") or []:
+        at = [t for t in scene["told"] if t["step"] == step]
+        if at and not re.search(words, str(scene.get("narration_text")), re.I):
+            at[-1]["say"] = f"{at[-1]['say']} {sentence}"
+            placed.join_told(scene)
+
+
+def same_picture(old, new):
+    """The same drawing, of the same kind (the closing picture is one a video)."""
+    return old["piece"] == new["piece"] and (old["state"].get("kind"), old["state"].get("upto")) == (new["state"].get("kind"), new["state"].get("upto"))
+
+
+def keep(channel_id, question, scene_ids):
+    """The scenes of the last video that its next making takes again word for word (the user, 2026-12-27: « garde les scènes déjà bonnes »): the whole text was written again each time, and
+    what was good was lost. No scene: nothing is kept any more. Returns how many are kept."""
+    from app.agent import INSTANCE_DIR
+    folder = os.path.join(INSTANCE_DIR, channel_id)
+    with open(os.path.join(folder, "script.json"), encoding="utf-8") as f:
+        script = json.load(f)
+    if (script.get("series") or {}).get("question") != question:
+        raise ValueError(f"the last video of {channel_id} is not « {question} »")
+    kept = [{"piece": s["show"]["piece"], "state": s["show"]["state"], "told": s["told"]} for s in script["scenes"] if s.get("scene_id") in scene_ids and s.get("told")]
+    with open(os.path.join(folder, FILE), encoding="utf-8") as f:
+        saved = json.load(f)
+    for part in [p for one in saved["series"] for p in one["parts"] if p["question"] == question]:
+        part.pop("kept", None)
+        if kept:
+            part["kept"] = kept
+    with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
+        json.dump(saved, f, ensure_ascii=False, indent=2)
+    return len(kept)
+
+
 def impose(script, outline):
     """The pictures made with the plan put in the writer's scenes, whatever it answered; a script with another number of scenes is left as it is (made_problems says it)."""
     from app.pieces import DRAWN, choice, placed
@@ -756,9 +798,16 @@ def impose(script, outline):
                 scene["show"].setdefault("sees", " / ".join(d.get("steps") or []) or d["piece"])
                 if scene["show"].get("need") not in choice.need_of(d["piece"]):      # chosen with the plan: only its label was wrong
                     scene["show"]["need"] = "happens" if "happens" in choice.need_of(d["piece"]) else choice.need_of(d["piece"])[0]
+        for scene, d in zip(scenes, made):                # the scenes the user liked, word for word: their voice is paid for already
+            for old in (outline.get("series") or {}).get("kept") or []:
+                if isinstance(scene, dict) and same_picture(old, d):
+                    scene["told"] = [dict(t) for t in old["told"]]
+                    placed.join_told(scene)
         question = str((outline.get("series") or {}).get("question") or "").strip()
         if question and isinstance(scenes[0], dict) and scenes[0].get("told"):
             question_first(scenes[0], question)
+        for scene in [s for s in scenes if isinstance(s, dict)]:
+            add_needed(scene)
     return announced(script, outline)
 
 
@@ -948,7 +997,7 @@ def script_rules(outline):
 {"- " + COMPARE + chr(10) if compares(part) else ""}- The video lasts one minute at least: {WORDS[0]} words or more in all, about 16 on each step of a drawing (20 at most). The time goes to what is seen and why it happens, never to a repetition.
 - {SCENES[0]} to {SCENES[1]} scenes, all on the one idea. A subject of another part is not even mentioned, but for the last sentence.
 - Before anything moves, say in plain words what is on screen (« ces huit cases », « à gauche, une pile »); then what happens; then what it means.
-- Say what the thing IS and DOES, never what it is not: no scene for a false belief, no « ni ... ni ».
+- Say what the thing IS and DOES, never what it is not: no scene for a false belief, no « ni ... ni ». What does not happen on screen, or what a thing cannot do and the picture needs (« le processeur ne comprend pas ce texte », « la charge ne bouge pas »), is a fact: it is said.
 - One thing, one name: once « le carré » is named « le microprocesseur », the voice and the picture both use that name.
 - One name, one thing: a word that already means something in this video or in an earlier part never takes a second meaning (a « case » holds a 0 or a 1: the place that keeps a whole number is a « tiroir »); two things that look alike on screen: the voice says how they differ.
 - Every word and every number written on screen is said by the voice; a piece that writes others (its list line says it) is not for this video.

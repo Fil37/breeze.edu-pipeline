@@ -42,7 +42,7 @@ def main():
     right = {"scenes": [{"say": 'La « limite », dite "c", tient.', "n": 1}, {"say": 'Il dit "oui"', "n": 2}]}
     text = json.dumps(right, ensure_ascii=False, indent=1)
     broken = {"a quotation mark not escaped": text.replace('\\"c\\"', '"c"').replace('\\"oui\\"', '"oui"'), "a comma left out between objects": text.replace("},", "}"),
-              "a comma left out between keys": text.replace('tient.",', 'tient."'), "a comma too many": text.replace("\n  }\n ]", ",\n  }\n ]")}
+              "a comma left out between keys": text.replace('tient.",', 'tient."'), "an object closed by the wrong bracket": text.replace("\n  },\n", "\n  ],\n"), "an object not closed": text.replace("\n  }\n ]", "\n ]"), "a comma too many": text.replace("\n  }\n ]", ",\n  }\n ]")}
     for name, bad in broken.items():
         try:
             json.loads(bad)

@@ -177,6 +177,7 @@ def field_draw(state, width, height):
     note = D.layer()
     name = ("Champ magnétique d'un courant" if magnetic else "Champ magnétique d'un aimant" if state.get("magnet")
             else "Champ électrique")
+    note.rect(8, 4, 640, 80, fill="card", c="border", sw=2, rx=8)      # the lines went through the words
     note.text(24, 36, name, size=26, c="text", anchor="start", bold=True)
     note.text(24, 70, "Les lignes ne se croisent jamais ; serrées = champ intense", size=21, c="muted", anchor="start")
     if state.get("probe") and not magnetic and not state.get("magnet"):

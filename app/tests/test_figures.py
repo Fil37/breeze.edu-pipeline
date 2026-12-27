@@ -137,6 +137,25 @@ def case_drawings_first():
             problems.append("a video on another subject than the one asked goes on")
         except series.OffSubject:
             pass
+    # a second plan on the subject but written in two halves: it stopped the whole run (2026-12-27)
+    wordy = json.loads(json.dumps(good_plan))
+    wordy["parts"][0]["idea"] = "Le premier pousse ; le second dévie, mais pas toujours"
+    turns, stray = [good_plan, wordy], [True, False]
+    try:
+        if series.plan({"imposed_topic": "les deux champs"}, "16", "electronics", ask=lambda p: turns.pop(0), strays=lambda state: stray.pop(0)) != wordy:
+            problems.append("the plan asked again is not the one kept")
+    except ValueError as exc:
+        problems.append(f"a plan stopped on its wording: {exc}")
+    seen = []                                  # its wording never hides that it left the subject
+    try:
+        series.plan({"imposed_topic": "les deux champs"}, "16", "electronics", ask=lambda p: wordy, strays=lambda state: seen.append(1) or True)
+    except series.OffSubject:
+        pass
+    if not seen:
+        problems.append("a wordy plan was never compared with the subject asked")
+    wordy["parts"][0]["question"] = "Quelle est la différence entre les deux champs ?"
+    if any(series.WORDING in w for w in series.plan_problems(wordy)):
+        problems.append("a question on a difference held to one fact")
     if series.plan({"imposed_topic": "les couleurs"}, "16", "electronics", ask=lambda p: good_plan, strays=lambda state: False) != good_plan:
         problems.append("a plan on its subject is asked again")
     # the first video answers; the announcement of the next one is on the screen and counts for no step (2026-12-26)

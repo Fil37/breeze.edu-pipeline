@@ -125,6 +125,14 @@ UNITS |= {"V": "volts", "mV": "millivolts", "kV": "kilovolts", "A": "ampères", 
          "m": "mètres", "cm": "centimètres", "mm": "millimètres", "km": "kilomètres", "s": "secondes", "ms": "millisecondes",
          "min": "minutes", "h": "heures", "g": "grammes", "mg": "milligrammes", "m/s": "mètres par seconde",
          "km/h": "kilomètres à l'heure", "m/s²": "mètres par seconde au carré"}
+UNITS |= {"Wh": "wattheures", "eV": "électronvolts", "keV": "kilo électronvolts", "MeV": "méga électronvolts", "GeV": "giga électronvolts", "Pa": "pascals", "hPa": "hectopascals", "kPa": "kilopascals",
+          "MPa": "mégapascals", "mbar": "millibars", "bar": "bars", "nm": "nanomètres", "µm": "micromètres", "μm": "micromètres", "L": "litres", "l": "litres", "cL": "centilitres", "cl": "centilitres",
+          "mL": "millilitres", "ml": "millilitres", "K": "kelvins", "dB": "décibels", "mol": "moles", "ha": "hectares", "kcal": "kilocalories", "rad": "radians", "€": "euros", "$": "dollars",
+          "m²": "mètres carrés", "m³": "mètres cubes", "cm²": "centimètres carrés", "cm³": "centimètres cubes", "km²": "kilomètres carrés", "tr/min": "tours par minute"}
+# « kilomètres S », twice in the first sentence of a real video (« la vitesse de la lumière », 2026-12-27): only three units with a bar were known. Any unit over any of these is said « par ».
+PER = {"s": "seconde", "s²": "seconde au carré", "h": "heure", "min": "minute", "j": "jour", "jour": "jour", "mois": "mois", "an": "an", "m": "mètre", "cm": "centimètre", "km": "kilomètre", "m²": "mètre carré",
+       "m³": "mètre cube", "cm²": "centimètre carré", "cm³": "centimètre cube", "kg": "kilo", "g": "gramme", "L": "litre", "l": "litre", "mol": "mole", "K": "kelvin", "kWh": "kilowattheure", "personne": "personne"}
+UNITS = {**{f"{a}/{b}": f"{name} par {per}" for a, name in UNITS.items() if "/" not in a for b, per in PER.items()}, **UNITS}
 # "y" alone is a word ("il y a", "y compris", "on y va") but in maths: beside a sign or a digit, or a
 # maths word ("égal", "plus", "x et y", "les y"), it is the unknown, said "i grec". (Said "i grec"
 # everywhere, "y compris" became "i grec compris".)
@@ -181,7 +189,7 @@ TTS_RULES = [
     (re.compile(r"\+\s*(?:…|\.{3})"), " et ainsi de suite"),                            # 9/10 + 9/100 + …
     (re.compile(r"\.{3}|…"), " "),                                          # ellipsis: no stutter
     (re.compile(r"(?<=\d),(?=\d)"), " virgule "),                          # 0,999 -> 0 virgule 999
-    (re.compile(r"(?<=\d)\s*(" + "|".join(sorted(UNITS, key=len, reverse=True)) + r")(?![\w'’])"),
+    (re.compile(r"(?<=\d)\s*(" + "|".join(map(re.escape, sorted(UNITS, key=len, reverse=True))) + r")(?![\w'’])"),
      lambda m: " " + UNITS[m.group(1)]),                                    # 6 V -> 6 volts, 12 Ω -> 12 ohms
     (re.compile(r"(\d)(?!(?:er|re|e|ème|eme|nd|nde)\b|h\d|h\b)([A-Za-zÀ-ÿ])"), r"\1 \2"),   # 10x -> 10 x
     (re.compile(r"="), " égal "),
@@ -218,6 +226,55 @@ def normalize_text_for_tts(text: str) -> str:
         text = pattern.sub(replacement, text)
     text = voice_mend.with_say(text)           # the words the user chose how to say (Pronunciation, on the channel's page)
     return re.sub(r"\s+", " ", text).strip()
+
+
+FEMININE = re.compile(r"(?:.*(?:ées?|tions?|sions?|tés?|ures?|ettes?|ances?|ences?|elles?|euses?)|secondes?|minutes?|heures?|fois|tonnes?|personnes?|lampes?|consoles?|voitures?|années?|étapes?|barres?|parts?|parties?|lignes?|"
+                      r"cases?|bougies?|molécules?|pièces?|pages?|unités?|diodes?|bornes?|portes?|poires?|pommes?|maisons?|baguettes?|places?|balles?|billes?|boules?|masses?|forces?|ondes?|semaines?|moles?|kilocalories?|calories?|"
+                      r"chances?|pistes?|spires?|tranches?|bosses?|faces?|images?|feuilles?|gouttes?|couleurs?|valeurs?|erreurs?|heure)$", re.I)
+NOT_COUNTED = {"dans", "sans", "sous", "vers", "plus", "moins", "puis", "fois", "mais", "alors", "après", "très", "pas", "nous", "vous", "ils", "elles", "les", "des", "ces", "ses"}
+
+
+def in_words(text):
+    """(`text` with its numbers written in words, for each of its words how many of the words written in its place): what ElevenLabs is sent. It guesses digits, and said « 88 » for 98 %
+    (« la vitesse de la lumière », 2026-12-27); the free voice already had them in words."""
+    from num2words import num2words
+    tokens, out, counts, n = text.split(), [], [], 0
+    while n < len(tokens):
+        first = re.fullmatch(r"(\D*)(\d+)(\D*)", tokens[n])
+        if not first or re.search(r"\w", first[1].replace("'", "").replace("’", "").replace("d", "").replace("l", "").replace("qu", "")) or re.search(r"[^\W_]", first[3]):
+            out.append(re.sub(r"^%", "pour cent", tokens[n]))      # a word, 10h30, 1er, Covid-19: as it is
+            counts.append(len(out[-1].split()))
+            n += 1
+            continue
+        digits, tail, last = first[2], first[3], n
+        while not tail and len(digits) and last + 1 < len(tokens) and (more := re.fullmatch(r"(\d{3})(\D*)", tokens[last + 1])) and len(first[2]) <= 3 and not re.search(r"[^\W_]", more[2]) and first[2] != "0":
+            digits, tail, last = digits + more[1], more[2], last + 1
+        after = re.sub(r"^\W+|\W+$", "", tokens[last + 1]) if last + 1 < len(tokens) and not tail else ""
+        decimals = bool(out) and out[-1] == "virgule"
+        said = " ".join(["zéro"] * (len(digits) - len(digits.lstrip("0")) if decimals and digits.strip("0") else 0) + [num2words(int(digits), lang="fr")])
+        if not decimals and after != "virgule" and re.search(r"(?:^|\bet )un$|-et-un$", said) and FEMININE.match(after):
+            said += "e"                            # « vingt et une poussées »
+        if len(digits) > 6 and int(digits) and int(digits) % 10 ** 6 == 0 and re.match(r"[^\W\d]", after) and after.endswith("s") and after.lower() not in NOT_COUNTED:
+            if re.match(r"[aeiouyéèêàâîôûh]", after, re.I):
+                tokens[last + 1] = "d'" + tokens[last + 1]      # « un million d'euros »
+            else:
+                said += " de"
+        tail = tail.replace("%", " pour cent")
+        out.append(f"{first[1]}{said}{tail}")
+        counts += [len(out[-1].split())] + [0] * (last - n)      # 300 000: both parts begin with « trois cent mille »
+        n = last + 1
+    return " ".join(out), counts
+
+
+def back_to_digits(timed, text, counts):
+    """The times of the words said, given back to the words of `text` (the drawings, the subtitles and the cues are looked for in these)."""
+    if len(timed) != sum(counts):
+        return timed
+    found, at = [], 0
+    for word, count in zip(text.split(), counts):
+        found.append((timed[min(at, len(timed) - 1)][0] if count else found[-1][0], word))
+        at += count
+    return found
 
 
 def spelled_acronyms(text):
@@ -269,10 +326,11 @@ def elevenlabs_voice(text, mp3_path, key, voice_id=None, speed=None, language=No
     model is told the language instead of guessing it); returns its word timings [(seconds, word)]."""
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
     model = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_DEFAULT_MODEL
+    written, counts = in_words(text) if language in (None, "fr") else (text, None)
     try:
         response = requests.post(ELEVENLABS_URL.format(voice=voice), params={"output_format": ELEVENLABS_FORMAT},
                                  headers={"xi-api-key": key, "Content-Type": "application/json"},
-                                 json={"text": text, "model_id": model, "voice_settings": {**ELEVENLABS_SETTINGS, **({"speed": speed} if speed else {})},
+                                 json={"text": written, "model_id": model, "voice_settings": {**ELEVENLABS_SETTINGS, **({"speed": speed} if speed else {})},
                                        **({"language_code": language} if language else {})},
                                  timeout=ELEVENLABS_TIMEOUT_SEC)
     except requests.RequestException as exc:          # network error, timeout
@@ -290,7 +348,8 @@ def elevenlabs_voice(text, mp3_path, key, voice_id=None, speed=None, language=No
         raise ElevenLabsError("empty audio", retry=True)
     with open(mp3_path, "wb") as f:
         f.write(audio)
-    return words_from_alignment(body.get("alignment") or {})
+    timed = words_from_alignment(body.get("alignment") or {})
+    return back_to_digits(timed, text, counts) if counts else timed
 
 
 # A foreign language taught in French (the German channel): inside a French sentence the multilingual
@@ -433,6 +492,8 @@ def voice_key(text, voice_id, speed, foreign, edge, pocket=None):
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
     made_with = {"text": text, "voice": voice, "speed": speed, "foreign": foreign, "edge": edge, "model": model,
                  "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT, **({"pocket": pocket} if pocket else {})}
+    if not pocket and re.search(r"\d|/", str(text)):
+        made_with["numbers"] = "in words"          # a voice-over made from digits is made again
     say = voice_mend.say_used(str(text))
     if say:
         made_with["say"] = say

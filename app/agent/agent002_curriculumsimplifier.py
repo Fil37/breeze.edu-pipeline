@@ -242,18 +242,24 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                    else ask_json(llm_call, prompt))
         if ready:                          # a beat no drawing shows is caught here, for cents, not at the storyboard
             series.unpair(outline)
-            problems = series.outline_problems(outline, ready)
+            problems = series.outline_problems(outline, ready, part=research.get("series"))
             for _ in range(3):
                 if not problems:
                     break
                 print(f"--- {AGENT}: the outline asked again: {problems}", file=sys.stderr, flush=True)
                 outline = ask_json(llm_call, prompt + f"\nYour answer:\n{json.dumps(outline, ensure_ascii=False)}\nIt had to be fixed: " + "; ".join(problems))
                 series.unpair(outline)
-                problems = series.outline_problems(outline, ready)
+                problems = series.outline_problems(outline, ready, part=research.get("series"))
             if outline.get("missing_drawing"):          # said now, for cents: forced on another drawing, the review sent it back three times (the capacitor, 2026-12-25)
                 raise ValueError(f"a drawing is missing for this part, it must be made first: {outline['missing_drawing']}"[:900])
             if problems:
                 raise ValueError(("the outline of this part cannot be shown with the drawings that exist: " + "; ".join(problems))[:600])
+            part = research.get("series") or {}
+            if series.compares(part) and decide.refused(decide.COMPARED, {"question": part.get("question"), "scenes_in_order": outline["learning_outline"]}):
+                again = ask_json(llm_call, prompt + f"\nYour answer:\n{json.dumps(outline, ensure_ascii=False)}\nIt had to be fixed: the two things are explained one after the other, the parallel is not seen. {series.COMPARE}")
+                series.unpair(again)
+                if not again.get("missing_drawing") and not series.outline_problems(again, ready, part=part):
+                    outline = again
             most, once = {}, set()
             for turn in range(5):              # a drawing that cannot say this beat: another plan, without it (the same one came back, refused again: 9 trials of 20, 2026-12-25)
                 pairs = list(zip(outline["pictures"], outline["learning_outline"]))
@@ -279,7 +285,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                         problems = [f"{thin}. {rule}"]
                     for _ in range(4):
                         outline = series.unpair(ask_json(llm_call, prompt + f"\nYour answer:\n{json.dumps({k: v for k, v in outline.items() if k != 'drawings'}, ensure_ascii=False)}\nIt had to be fixed: " + "; ".join(problems)))
-                        problems = series.outline_problems(outline, left, most)
+                        problems = series.outline_problems(outline, left, most, research.get("series"))
                         problems += [f"beat {n}: {p} was refused for this very beat: change what the beat says" for n, (p, b) in enumerate(zip(outline.get("pictures") or [], outline.get("learning_outline") or []), 1) if (p, b) in back]
                         if not problems or outline.get("missing_drawing"):
                             break

@@ -35,6 +35,19 @@ BESIDE = re.compile(r"\bni\b|;|\bmais pas\b|\bet non\b", re.IGNORECASE)
 PLAN_TRIES = 3             # corrections of a plan: one part's sentence was too long, and the whole subject went back to the old long video (2026-12-25)
 TITLE_MAX = 70             # YouTube's title, agent007's MAX_TITLE
 
+TWO_THINGS = re.compile(r"différence|différen[ct]|distingu|\bcompar", re.IGNORECASE)      # its answer says one thing of each: « one fact » cannot be asked of it
+COMPARE = ("The question asks for a DIFFERENCE between two things: nobody understands it from one thing explained, then the other. Name the two things at once, then do THE SAME test on both, with the same object, and say it is the same test (« on refait la "
+           "même expérience »); the result on one is told right beside the result on the other; then a second test, again on both. Every test done on one is done on the other. Nothing comes between the two halves of a test, and what serves no test (where one "
+           "of them comes from, its shape, its history) is left out. The end puts the results side by side, test by test, in everyday words: never a chain of arrows (one does not cause the other), never a letter for a name. ")
+
+
+def compares(part):
+    """This question asks for a difference: « Quelle différence entre électricité et magnétisme ? » showed one field, its lines, the other field, a wire, then E → v → B; every rule wanted one
+    idea, on one example, each picture different: none said to do the same test on both, and the user did not see the parallel (2026-12-27)."""
+    return bool(TWO_THINGS.search(str((part or {}).get("question") or "")))
+
+
+WORDING = "its idea says"      # how a sentence is written: asked again, never a reason to stop a video (« quelle est la différence entre un champ électrique et un champ magnétique », 2026-12-27)
 PLAN_PROMPT = """You split a subject into short videos for COMPLETE BEGINNERS (French speakers, age {age}): people who never studied it.
 Subject and research: {research}
 One video = ONE idea, explained slowly on ONE example, in one minute at least: an idea that is told in a few seconds is joined to the next one. If the subject needs several ideas to be understood (each one a
@@ -44,6 +57,8 @@ No word stronger than the truth in a question or an idea (« toutes les couleurs
 When the subject is itself a question (« Comment marchent les tranches d'impôt ? »), part 1 ANSWERS IT, on the simplest case with round numbers; what comes before
 or around it in real life (a deduction, a special case, a household's situation, the name of a rate) comes after, or is left out. An earlier step is a part
 only when nobody could understand the answer without it. A subtraction or a division alone is never a part.
+When the question asks for a DIFFERENCE between two things, these lines come before the others: the "idea" says what each one does in the same case (« dans le premier ..., dans le second ... », 30 words); the "example" is ONE object put through the same one or two tests in
+both; "shows" is first the drawing that has both side by side. It is one part when these tests are enough; where one of the two comes from is another subject.
 Leave out what the main question does not need (history, records, side topics).
 For each part:
 - "question": the one question it answers, said aloud (never « -t-on », « -t-il »), in everyday words, no technical word the earlier parts did not explain (60 characters at most);
@@ -72,7 +87,7 @@ def plan_problems(planned, most=MAX_PARTS, ready=None):
             if not str(part.get(key) or "").strip():
                 problems.append(f'part {n}: "{key}" is missing')
         idea = str(part.get("idea") or "")
-        if BESIDE.search(idea) or len(idea.split()) > IDEA_WORDS:
+        if (BESIDE.search(idea) and not TWO_THINGS.search(str(part.get("question") or ""))) or len(idea.split()) > IDEA_WORDS:
             problems.append(f"part {n}: its idea says several things or what the thing is not: one fact, {IDEA_WORDS} words at most, no « ni », no « ; »")
         words = part.get("new_words") or []
         if not isinstance(words, list) or len(words) > NEW_WORDS_MAX:
@@ -132,8 +147,10 @@ def plan(research, age, domain, most=MAX_PARTS, ask=None, strays=None, prepares=
             break
         planned = ask(prompt + f"\nYour answer:\n{json.dumps(planned, ensure_ascii=False)}\nIt had to be fixed, keep the rest: " + "; ".join(problems))
         problems = plan_problems(planned, most, ready)
-    left = lambda p: [x for x in plan_problems(p, most, ready) if SMALL not in x]      # noqa: E731      # asked for above; still small, the outline finds its other drawings: never « off the subject » for it
-    problems = [x for x in problems if SMALL not in x]
+    left = lambda p: [x for x in plan_problems(p, most, ready) if SMALL not in x and WORDING not in x]      # noqa: E731      # asked for above; still small, the outline finds its other drawings: never « off the subject » for it
+    if any(WORDING in x for x in problems):
+        print(f"--- series: kept as it is: {[x for x in problems if WORDING in x]}", file=sys.stderr, flush=True)
+    problems = [x for x in problems if SMALL not in x and WORDING not in x]
     asked = research.get("imposed_topic")
     apart = lambda: bool(strays and asked and not problems and strays({"subject_asked": asked, "video": {k: planned["parts"][0].get(k) for k in ("question", "idea", "example")},      # noqa: E731
                                                                        "next_parts": [p.get("question") for p in planned["parts"][1:]]}))
@@ -152,9 +169,6 @@ def plan(research, age, domain, most=MAX_PARTS, ask=None, strays=None, prepares=
                     "what prepares it is one sentence of that same part, or is left out. One part is right when it says it all.")
         if not left(again) and not early(again):
             planned = again
-    if problems and all("its idea says" in p for p in problems):      # only a sentence too long: the plan is right, the long video of before is not
-        print(f"--- series: kept as it is: {problems}", file=sys.stderr, flush=True)
-        problems = []
     if problems:
         raise ValueError("the series plan does not hold: " + "; ".join(problems)[:300])
     return planned                          # one part too: the same rules for a beginner, ready drawings only (2026-12-25: such a subject fell back on the old long video)
@@ -219,7 +233,7 @@ def unpair(outline):
     return outline
 
 
-def outline_problems(outline, ready, most=None):
+def outline_problems(outline, ready, most=None, part=None):
     """Each beat of a part has its picture, named, ready, and no picture carries more than two beats: checked before a word is written."""
     if outline.get("missing_drawing"):
         return ["you say no drawing shows it: read the list once more, name by name; if one shows this very thing happening, give the beats; if really none does, answer the same \"missing_drawing\" again"]
@@ -235,6 +249,9 @@ def outline_problems(outline, ready, most=None):
         problems.append("TABLE after TAX_BRACKETS writes again the same amounts: SUMMARY_FLOW for the last beat")
     if "MAGNIFIER" in pictures and "OPTICS" in pictures:
         problems.append("OPTICS beside MAGNIFIER: rays and formulas a beginner cannot read: MAGNIFIER, its three pictures, then SUMMARY_FLOW")
+    if compares(part):                      # the lines of a field, a wire, then a phase plane, came between the two halves of the comparison (2026-12-27)
+        problems += [f"beat {n + 1}: {name} comes between two beats of {pictures[n - 1]}, the comparison is lost: leave it out, or do this test on both things with {pictures[n - 1]}" for n, name in enumerate(pictures)
+                     if 0 < n and name != pictures[n - 1] and pictures[n - 1] in pictures[n + 1:]]
     if not SCENES[0] <= len(beats) <= SCENES[1]:
         problems.append(f"{len(beats)} beats: {SCENES[0]} to {SCENES[1]}, for one minute at least")
     return problems
@@ -534,6 +551,8 @@ def settle(outline, domain, ask, part=None, doubts=None):
             by = {r.get("beat"): s for r, s in zip(rows, states)}
             states = [by[n] for n in range(1, len(pictures) + 1)] if set(range(1, len(pictures) + 1)) <= set(by) else states[:len(pictures)]
         states = [{k: v for k, v in (s if isinstance(s, dict) else {}).items() if k != "step"} for s in states]
+        if compares({"question": (outline.get("series") or {}).get("question") or outline.get("question") or (lesson or {}).get("question")}):      # two things side by side: an arrow would say that one causes the other
+            states = [{**s, "parts": [{**p, "apart": True} if isinstance(p, dict) else p for p in s["parts"]]} if p_ == "SUMMARY_FLOW" and isinstance(s.get("parts"), list) else s for p_, s in zip([*pictures, "SUMMARY_FLOW"], states)]
         refused = {pictures[r["beat"] - 1]: str(r["impossible"]) for r in rows if r.get("impossible") and isinstance(r.get("beat"), int) and 1 <= r["beat"] <= len(pictures) and pictures[r["beat"] - 1] != "SUMMARY_FLOW"}
         if refused:
             raise Stuck("; ".join(f"{p} cannot show this: {why}" for p, why in refused.items())[:900], dict.fromkeys(refused, 0), beats=[r["beat"] for r in rows if r.get("impossible") and isinstance(r.get("beat"), int)])
@@ -870,6 +889,7 @@ def outline_note(research, ready=None):
     ending = (f"then the next part's question, « {part['next_question']} »" if part.get("next_question")
               else "then the whole path of the series in one picture: this is its last part" if part["of"] > 1 else "in one picture: nothing is announced after it")
     return ("\n" + _facts_of(part) + f"The video lasts ONE MINUTE at least: {SCENES[0]} beats, {most} at most, whose drawings have about {math.ceil(THIN / STEP_WORDS) + 1} steps in all, ALL on that one idea (a beat that answers a false belief, or says what the thing is not, is another subject: leave it out); the rest of the research belongs to the other parts: leave it out.\n"
+            + (COMPARE + "So a beat is one test on both things, the same drawing may come back in every beat, and the last beat is the results side by side (a drawing that has this table, else SUMMARY_FLOW, one part for each thing).\n" if compares(part) else "") +
             "These rules come before the ones above: no beat on a misconception. The viewer is a complete beginner. The beats go in small steps on the same example: 1. a thing everybody knows, and the question"
             + ("" if part["part"] == 1 else " (one short reminder of the part before)") + "; 2. the simplest case possible, seen slowly; "
             "3. one step more; 4. the full example; 5. the answer, " + ending + ".\n"
@@ -887,7 +907,7 @@ def script_rules(outline):
     if not part:
         return ""
     return ("\n" + _facts_of(part) + f"""FOR A COMPLETE BEGINNER, these rules come before the others:
-- The video lasts one minute at least: {WORDS[0]} words or more in all, about 16 on each step of a drawing (20 at most). The time goes to what is seen and why it happens, never to a repetition.
+{"- " + COMPARE + chr(10) if compares(part) else ""}- The video lasts one minute at least: {WORDS[0]} words or more in all, about 16 on each step of a drawing (20 at most). The time goes to what is seen and why it happens, never to a repetition.
 - {SCENES[0]} to {SCENES[1]} scenes, all on the one idea. A subject of another part is not even mentioned, but for the last sentence.
 - Before anything moves, say in plain words what is on screen (« ces huit cases », « à gauche, une pile »); then what happens; then what it means.
 - Say what the thing IS and DOES, never what it is not: no scene for a false belief, no « ni ... ni ».
@@ -915,7 +935,8 @@ def qa_note(script):
         return ""
     return ("\n\n7. " + _facts_of(part) + "   It is for a COMPLETE BEGINNER. Read it as one: report as \"factual\", with reject_to \"agent003\", a text starting with « débutant : », "
             "only for a scene where that person is lost: a technical word neither new here, nor explained earlier, nor shown; a step missing between two sentences; "
-            "a second idea opened, above all one RESERVED to another part. What the other parts explain is not missing here. "
+            "a second idea opened, above all one RESERVED to another part"
+            + ("; a comparison that is not one: a test done on one of the two things and not on the other, or a parallel the voice never says. Its two halves are ONE idea" if compares(part) else "") + ". What the other parts explain is not missing here. "
             "The last scene announces the next video, or recalls the path of the series (nothing when the video is alone): asked for, neither a second idea nor an unfinished end. Lower \"simplicity\" for it.")
 
 

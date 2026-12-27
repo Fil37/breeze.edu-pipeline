@@ -10,6 +10,7 @@ Nine ideas that no drawing could show (trials of 2026-12-25: the plan forced ano
   TIDE_PULL     two high tides at once: the Moon pulls the near water more than the Earth, and the Earth more than the far water
   HEAT_PUMP     a fridge: a fluid takes the heat inside, a compressor pushes it, it gives it up outside
   HIGH_LOW      a low sound and a high one: how many vibrations in the same time
+  TWO_FIELDS    what an electric field and a magnetic field do to a charge, and a current to compasses
   LIGHT_LIMIT   the speed of light as a limit: the same push again and again, never 100 %
   EARDRUM       an ear under water: the pressure outside pushes the eardrum in
   RAINDROP      a rainbow: white light split by a drop, one colour from each drop to the eye
@@ -18,7 +19,7 @@ Nine ideas that no drawing could show (trials of 2026-12-25: the plan forced ano
 
 import math
 
-from app.pieces.draw import BLUE, GREEN, ORANGE, RED, Drawing, Piece, _Random, check_numbers, fr, short_text
+from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, _Random, check_numbers, fr, short_text
 
 WIDE, TALL = (1500, 660), (640, 680)
 
@@ -1040,6 +1041,188 @@ LIGHT_LIMIT_DOC = ('{"step": n} the first n layers; kind "pushes": 1 an electron
                    'light itself is not drawn, and nothing in it is a rocket')
 
 
+# ---- TWO_FIELDS
+def two_fields_problem(state):
+    return None if state.get("kind", "rest") in ("rest", "thrown", "recap", "wire") else 'TWO_FIELDS "kind": "rest", "thrown", "recap" or "wire"'
+
+
+def two_fields_draw(state, width, height):
+    """The same charge, the same test, in an electric field and in a magnetic field, side by side. (The first version drew one field after the other: the parallel was never seen, the
+    user did not understand it, 2026-12-27.) And what a current does to compasses."""
+    kind, up, D, says = state.get("kind", "rest"), is_tall(width, height), Drawing(width, height), []
+    size, ball = (25, 17) if up else (32, 21)
+    if kind == "wire":
+        cx, cy, ring, needle = width / 2, height / 2 + (0 if up else 10), 205 if up else 215, 40
+        spots = [math.radians(a) for a in range(30, 390, 60)]
+        where = [(cx + ring * math.cos(a), cy - ring * math.sin(a)) for a in spots]
+        tip = lambda x, y, a, way: (x + way * needle * math.cos(a), y - way * needle * math.sin(a))      # noqa: E731
+
+        def needles(layer, before, after):
+            made = []
+            for (x, y), a, b in zip(where, before, after):
+                turn = (b - a + math.pi) % (2 * math.pi) - math.pi
+                angles = [a + turn * n / 12 for n in range(13)]
+                for way, tint in ((-1, "muted"), (1, RED)):
+                    made.append(layer.anim("line", {"x2": [tip(x, y, t, way)[0] for t in angles], "y2": [tip(x, y, t, way)[1] for t in angles]}, 1.2, x1=float(x), y1=float(y), c=tint, w=9))
+            return made
+        north = [math.pi / 2] * 6
+        turned, back = [a + math.pi / 2 for a in spots], [a - math.pi / 2 for a in spots]
+        stages = ((north, north, "pas de courant", "ink", None, "a wire seen from above, no current; six compasses around it, their red tips all pointing north"),
+                  (north, turned, "courant vers nous", PURPLE, "dot", "the current is switched on, coming towards us: the needles turn and go around the wire, a magnetic field circles it"),
+                  (turned, back, "courant inversé", PURPLE, "cross", "the current is reversed: every needle turns right round, the field circles the other way"),
+                  (back, north, "courant coupé", "ink", None, "the current is cut: the needles go back to the north, the field around the wire is gone"))
+        for n, (before, after, name, tint, mark, say) in enumerate(stages, 1):
+            layer = D.layer()
+            if n == 1:
+                for x, y in where:
+                    layer.circle(x, y, needle + 12, fill="card", c="ink", w=3)
+                layer.circle(cx, cy, 30, fill="card", c="ink", w=5)
+                layer.text(cx, cy + 66, "fil", size=size, c="text", bold=True)
+            gone = needles(layer, before, after)
+            gone.append(layer.text(width / 2 if up else cx + 330, 36 if up else cy + 10, name, size=size + 4, c=tint, anchor="middle" if up else "start", bold=True))
+            if mark == "dot":
+                gone.append(layer.circle(cx, cy, 9, fill="ink", c="ink", w=0))
+            elif mark:
+                gone += [layer.line(cx - 14, cy - 14, cx + 14, cy + 14, c="ink", w=5), layer.line(cx - 14, cy + 14, cx + 14, cy - 14, c="ink", w=5)]
+            if mark:
+                gone.append(layer.path([(cx + 116 * math.cos(t), cy - (1 if mark == "dot" else -1) * 116 * math.sin(t)) for t in [math.pi * k / 24 for k in range(49)]], c=PURPLE, w=4, draw=False, flow=60))
+            if n < 4:
+                for item in gone:
+                    item["until"] = n
+            says.append(say)
+        return D.out(says=says)
+    half = width / 2
+    left, right = (12, half - 14), (half + 14, width - 12)
+    if not up:
+        left, right = (60, half - 40), (half + 40, width - 60)
+    middle_of = lambda box: (box[0] + box[1]) / 2      # noqa: E731
+
+    def moving(layer, xs, ys, span, **more):
+        layer.anim("circle", {"cx": xs, "cy": ys}, span, r=ball, fill=RED, c="ink", w=3, **more)
+        layer.anim("text", {"x": xs, "y": [y + 10 for y in ys]}, span, s="+", size=30, c="#FFFFFF", anchor="middle", bold=True, **more)
+
+    def still(layer, x, y):
+        return [layer.circle(x, y, ball, fill=RED, c="ink", w=3), layer.text(x, y + 10, "+", size=30, c="#FFFFFF", bold=True)]
+
+    if kind == "recap":
+        first = 0 if up else 230
+        across = [(first + (width - first) * n / 2, first + (width - first) * (n + 1) / 2) for n in (0, 1)]
+        foot = 84 if up else 62
+        head, tall = 56, (height - 56 - foot) / 2
+        strip = 42 if up else 0
+        one = D.layer()
+        for box, name, tint in zip(across, ("champ électrique", "champ magnétique"), (ORANGE, PURPLE)):
+            one.text(middle_of(box), 34, name, size=size + 1, c=tint, bold=True)
+        one.line(across[1][0], 8, across[1][0], height - foot, c="muted", w=3)
+        for n, name in enumerate(("charge posée", "charge lancée")):
+            y = head + tall * n
+            one.line(6, y, width - 6, y, c="muted", w=3)
+            if up:
+                one.rect(half - 120, y + 5, 240, 38, fill="card", c="border", sw=2, rx=8)
+            one.text(half if up else first / 2, y + (33 if up else tall / 2 + 10), name, size=size - (0 if up else 3), c="text", bold=True)
+        spot = lambda col, row: (middle_of(across[col]), head + tall * row + strip + (tall - strip - 56) / 2 + 4)      # noqa: E731
+        reach = (tall - strip - 56) / 2 - ball - 8
+        cell = lambda layer, col, row, words: layer.text(middle_of(across[col]), head + tall * (row + 1) - 18, words, size=size - 1, c=(ORANGE, PURPLE)[col], bold=True)      # noqa: E731
+        steps = [n / 20 for n in range(21)]
+        x, y = spot(0, 0)
+        moving(one, [x for _ in steps], [y - reach + 2 * reach * t * t for t in steps], 1.6, loop=True)
+        cell(one, 0, 0, "elle part")
+        two = D.layer()
+        still(two, *spot(1, 0))
+        cell(two, 1, 0, "rien ne se passe")
+        three, (x, y) = D.layer(), spot(0, 1)
+        way = [(x - 100 + 200 * t, y - reach + 2 * reach * t * t) for t in steps]
+        three.path(way, c=RED, w=3, dash=True, draw=False)
+        moving(three, [a for a, _ in way], [b for _, b in way], 1.6, loop=True)
+        cell(three, 0, 1, "plus vite" if up else "route courbée, plus vite")
+        four, (x, y) = D.layer(), spot(1, 1)
+        turn = [2 * math.pi * n / 60 for n in range(61)]
+        ring = [(x + reach * math.sin(t), y + reach * math.cos(t)) for t in turn]
+        four.path(ring, c=RED, w=3, dash=True, draw=False)
+        moving(four, [a for a, _ in ring], [b for _, b in ring], 2.6, loop=True)
+        cell(four, 1, 1, "même vitesse" if up else "elle tourne, même vitesse")
+        five = D.layer()
+        lines = ("l'électrique pousse toujours la charge,", "le magnétique seulement si elle bouge")
+        for n, line in enumerate(lines if up else (" ".join(lines),)):
+            five.text(half, height - (44 if up else 14) + 34 * n, line, size=size + (1 if up else 2), c="text", bold=True)
+        return D.out(says=["the two fields side by side, electric on the left, magnetic on the right; first line, the charge put down: in the electric field it leaves by itself", "the charge put down in the magnetic field: nothing happens",
+                           "second line, the charge thrown: in the electric field its path bends and it goes faster", "the charge thrown in the magnetic field: it goes round, always at the same speed (never « sans accélérer »)",
+                           "the difference, written below: the electric field always pushes the charge, the magnetic field only when it moves"])
+    top, low = 124, height - (150 if kind == "thrown" else 100)
+    ys = (top, low)
+
+    def electric(layer):
+        layer.text(middle_of(left), 48, "champ électrique", size=size + 2, c=ORANGE, bold=True)
+        for y, tint, sign in ((top - 32, RED, "+"), (low, BLUE, "−")):
+            layer.rect(left[0], y, left[1] - left[0], 32, fill=tint, c=None, sw=0, rx=4)
+            for n in range(5):
+                layer.text(left[0] + (left[1] - left[0]) * (n + 0.5) / 5, y + 26, sign, size=30, c="#FFFFFF", bold=True)
+        for n in range(4):
+            x = left[0] + 12 + (left[1] - left[0] - 24) * n / 3
+            layer.line(x, top + 12, x, low - 12, c=ORANGE, w=4, arrow=True)
+
+    def magnetic(layer):
+        layer.text(middle_of(right), 48, "champ magnétique", size=size + 2, c=PURPLE, bold=True)
+        across, down = (4, 5) if up else (7, 5)
+        for i in range(across):
+            for j in range(down):
+                x, y = right[0] + 14 + (right[1] - right[0] - 28) * i / (across - 1), top - 10 + (low + 20 - top) * j / (down - 1)
+                layer.line(x - 8, y - 8, x + 8, y + 8, c=PURPLE, w=3)
+                layer.line(x - 8, y + 8, x + 8, y - 8, c=PURPLE, w=3)
+
+    one = D.layer()
+    electric(one)
+    if kind == "rest":
+        says.append("on the left, an electric field between two plates, orange arrows from + to −")
+        magnetic(D.layer())
+        says.append("on the right, a magnetic field, purple crosses: it goes straight into the screen")
+        middle, fall = sum(ys) / 2, [(n / 20) ** 2 for n in range(21)]
+        for box, words, tint in ((left, "elle part toute seule", ORANGE), (right, "elle ne bouge pas", PURPLE)):
+            layer, x = D.layer(), middle_of(box)
+            if box is left:
+                moving(layer, [x for _ in fall], [middle - 60 + (low - ball - 4 - middle + 60) * t for t in fall], 1.8, delay=1.4)
+            else:
+                still(layer, x, middle)
+            layer.text(x, low + 76, words, size=size, c=tint, bold=True)
+        says += ["« premier test » (said by the voice, the second one is announced too), a + charge put down at rest in the electric field: it leaves by itself, towards the − plate", "the same charge put down at rest in the magnetic field: it does not move, nothing pushes it"]
+        return D.out(says=says)
+    magnetic(one)
+    wide = left[1] - left[0]
+    start, radius = (left[0] + wide * 0.12, top + ball + 10), min((low - top) / 2 - ball - 6, (right[1] - right[0]) / 2 - ball - 12)
+    ring = [(middle_of(right) + radius * math.sin(t), sum(ys) / 2 + radius * math.cos(t)) for t in [2 * math.pi * n / 60 for n in range(61)]]
+    way = [(start[0] + wide * 0.74 * t, start[1] + (low - ball - 4 - start[1]) * t * t) for t in [n / 20 for n in range(21)]]
+    for n, (x, y) in enumerate((start, ring[0]), 1):
+        for item in [*still(one, x, y), one.line(x + ball + 4, y, x + ball + (56 if up else 90), y, c=GREEN, w=8, arrow=True)]:
+            item["until"] = n
+    one.text(half, height - 14, "même charge, même vitesse au départ", size=size, c=GREEN, bold=True)["until"] = 3
+    says.append("second test, the same + charge thrown sideways, at the same speed (green arrows), in the two fields")
+    two = D.layer()
+    two.path(way, c=RED, w=4, dash=True, draw=False)
+    moving(two, [x for x, _ in way], [y for _, y in way], 1.8, delay=0.8)
+    two.text(middle_of(left), low + 74, "sa route se courbe", size=size, c=ORANGE, bold=True)
+    three = D.layer()
+    three.path(ring, c=RED, w=4, dash=True, draw=False)
+    moving(three, [x for x, _ in ring], [y for _, y in ring], 2.6, loop=True)
+    three.text(middle_of(right), low + 74, "elle tourne en rond", size=size, c=PURPLE, bold=True)
+    says += ["in the electric field its path bends towards the − plate", "in the magnetic field it goes round in a circle (never « sans accélérer »: its direction changes; say « sans aller plus vite »)"]
+    four, long = D.layer(), 90 if up else 220
+    gain = math.hypot(wide * 0.74, 2 * (low - ball - 4 - start[1])) / (wide * 0.74)      # its speed at the end over its speed at the start
+    long = min(long, (wide - 20) / gain)
+    for box, end, tint, words in ((left, long * gain, ORANGE, "vitesse : elle augmente"), (right, long, PURPLE, "vitesse : la même")):
+        four.anim("rect", {"width": [long, end]}, 1.8, x=box[0] + 10, y=height - 58, height=18, fill=tint, c=None, sw=0, rx=0)
+        four.text(box[0] + 10, height - 12, words, size=size - 1, c=tint, anchor="start", bold=True)
+    says.append("two bars under the fields (bars, not a counter), its speed: in the electric field it grows, in the magnetic field it stays the same")
+    return D.out(says=says)
+
+
+TWO_FIELDS_DOC = ('{"step": n} the first n layers; the two fields always side by side, electric on the left, magnetic on the right, and the same + charge in both. In this order: kind "rest" (first test): 1 the electric field between two plates, 2 the magnetic field, crosses going into the '
+                  'screen, 3 the charge put down at rest in the electric field: it leaves by itself, 4 at rest in the magnetic field: it does not move; '
+                  'kind "thrown" (second test): 1 the same charge thrown at the same speed in both, 2 electric: its path bends, 3 magnetic: it goes round, 4 its speed: grows in the electric field, stays the same in the magnetic one; '
+                  'kind "recap" (the closing picture of the comparison, no SUMMARY_FLOW after it): the two tests in lines, the two fields in columns, 1 put down, electric, 2 put down, magnetic, 3 thrown, electric, 4 thrown, magnetic, 5 the difference in one sentence; '
+                  'kind "wire" (another subject: a current makes a magnetic field): 1 a wire seen from above and six compasses pointing north, 2 the current on: the needles go around the wire, 3 the current reversed: they turn right round, 4 the current cut: north again; '
+                  'initial_state {"kind": "rest"}. No figure is written; no magnet and no hand is drawn. The charge is thrown at a right angle to the magnetic field: one moving along the field would not be deviated')
+
+
 MATHS = {"PAIRS": Piece(WIDE, pairs_problem, pairs_draw, PAIRS_DOC, TALL), "THREE_DOORS": Piece(WIDE, doors_problem, doors_draw, DOORS_DOC, TALL)}
 CIRCUITS = {"MEMORY_LOOP": Piece(WIDE, memory_problem, memory_draw, MEMORY_DOC, TALL), "SOUND_STEPS": Piece(WIDE, sound_problem, sound_draw, SOUND_DOC, TALL),
             "PIXEL_MIX": Piece(WIDE, pixel_problem, pixel_draw, PIXEL_DOC, TALL), "RECTIFIER": Piece(WIDE, rectifier_problem, rectifier_draw, RECTIFIER_DOC, TALL)}
@@ -1050,7 +1233,8 @@ NATURE = {"SKY_LIGHT": Piece(WIDE, sky_problem, sky_draw, SKY_DOC, TALL), "HIGH_
           "EARDRUM": Piece(WIDE, eardrum_problem, eardrum_draw, EARDRUM_DOC, TALL), "RAINDROP": Piece(WIDE, raindrop_problem, raindrop_draw, RAINDROP_DOC, TALL),
           "HIGH_LOW": Piece(WIDE, high_low_problem, high_low_draw, HIGH_LOW_DOC, TALL),
           "TIDE_PULL": Piece(WIDE, tide_problem, tide_draw, TIDE_DOC, TALL),
-          "LIGHT_LIMIT": Piece(WIDE, light_limit_problem, light_limit_draw, LIGHT_LIMIT_DOC, TALL)}
+          "LIGHT_LIMIT": Piece(WIDE, light_limit_problem, light_limit_draw, LIGHT_LIMIT_DOC, TALL),
+          "TWO_FIELDS": Piece(WIDE, two_fields_problem, two_fields_draw, TWO_FIELDS_DOC, TALL)}
 WHAT = {
     "MEMORY_LOOP": "how a circuit remembers a 0 or a 1: two inverters in a loop, a push changes the value, it stays when the push is over (no other drawing can loop a gate back)",
     "SOUND_STEPS": "how binary numbers become a sound: numbers, stairs of voltage, a smooth wave (digital to analogue)",
@@ -1059,6 +1243,7 @@ WHAT = {
     "HEAT_PUMP": "how a fridge, a freezer or an air conditioner makes cold: a fluid takes the heat inside, a compressor pushes it, it gives the heat up outside",
     "EARDRUM": "why the ears hurt under water (or in a plane): the pressure pushes the eardrum in (DEPTH_PRESSURE shows only the water)",
     "LIGHT_LIMIT": "why nothing goes faster than light: an electron pushed again and again with the same energy, faster by less each time, never 100 % (kind pushes), then the energy each speed asks for, without end at 100 % (kind cost)",
+    "TWO_FIELDS": "the difference between an electric and a magnetic field: the same charge, the same test in both, side by side: put down (kind rest), thrown (kind thrown), then the two tests in a table (kind recap); or compasses turning around a wire when the current passes (kind wire, another subject); FIELD_LINES only draws the shape of a field",
     "RAINDROP": "how a rainbow is made: white light split inside a raindrop, one colour from each drop to the eye, then the arc",
     "RECTIFIER": "how a charger turns alternating current into a current that always goes the same way: four diodes, two pass at a time, the voltage across the lamp is a row of bumps (then SMOOTHING fills the hollows)",
     "PIXEL_MIX": "how a screen makes every colour: one dot of it seen very large, its red, green and blue lamps, lit more or less, what the eye sees, and the 16 777 216 mixes",

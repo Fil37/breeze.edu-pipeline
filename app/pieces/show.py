@@ -78,7 +78,7 @@ WHAT = {
                       "(the powers: 1, i, −1, −i), a sum, a conjugate, the n-th roots"),
     "POLYGON": "a polygon's sides, angles, area and perimeter (Pythagoras on a right triangle)",
     "MATRIX": "a matrix bending the plane (its determinant as the area factor), or a product cell by cell",
-    "VECTOR_FIELD": "a field of arrows and a particle's path in it",
+    "VECTOR_FIELD": "mathematics, for who knows them: the arrows of a differential system and one path in its phase plane (never an electric or a magnetic field: TWO_FIELDS)",
     "SURFACE_3D": "a surface z = f(x, y) in 3D and its level curves",
 }
 TIMELINE = "TIMELINE"
@@ -433,7 +433,7 @@ A_DATE = re.compile(r"\b(?:en|depuis|dès|vers|avant|après|années?|janvier|fé
                     r"(?:1[89]\d\d|20[0-4]\d)\b(?! (?:points|euros|ohms?|volts?|mètres|fois))", re.I)       # « 2000 euros » is no date
 
 
-SEVERAL = {"LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
+SEVERAL = {"TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
 
 
 def beats_of(name):
@@ -442,13 +442,14 @@ def beats_of(name):
 
 
 # How many steps each drawing has on its usual example (test_true_drawings.py compares them with the drawings): what the plan of a series is measured with.
-HOLDS = {"LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 6, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
+HOLDS = {"TWO_FIELDS": 4, "LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 6, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
 
 
 def holds(names):
     """The steps these drawings give one video, the closing picture included. One cut in stages ("upto") is seen once, step after step; another can come back with a second case."""
     staged = lambda n: any("upto" in s for s in STAGES.get(n, []))      # noqa: E731
-    return sum(HOLDS.get(n, 4) * (1 if staged(n) else 2) for n in dict.fromkeys(names) if n != "SUMMARY_FLOW") + HOLDS["SUMMARY_FLOW"]
+    # its kinds are as many pictures: counted for two, three tests side by side were « too little », and a graph of mathematics was added between two of them (2026-12-27)
+    return sum(HOLDS.get(n, 4) * (1 if staged(n) else max(2, len(STAGES.get(n, [])))) for n in dict.fromkeys(names) if n != "SUMMARY_FLOW") + HOLDS["SUMMARY_FLOW"]
 
 
 TIMES = re.compile(r"(\d[\d\s\u202f\xa0]*(?:,\d+)?|\bun|\bdeux|\btrois|\bdix|\bcent)?\s*(\bmille|\bmillions?|\bmilliards?)?\s*(?:de\s+)?fois\s+(?:plus|moins)", re.I)
@@ -496,7 +497,7 @@ def compared_twice(scenes):
 
 
 # The same drawing taken further from one beat to the next.
-STAGES = {"LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
+STAGES = {"TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "ANGLE_SUM": [{"kind": "measure"}, {"kind": "fold"}, {"kind": "parallel"}], "SMOOTHING": [{"c": []}, {"c": [100]}, {"c": [100, 1000]}],
           "SQUARES_SUM": [{"legs": [3, 4]}, {"legs": [6, 8]}], "GATE_SWITCHES": [{"gate": "or"}, {"gate": "and"}], "MONEY_PRINT": [{"upto": 2}, {"upto": 3}, {"upto": 4}], "PAIRS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "MEMORY_LOOP": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "SOUND_STEPS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "THREE_DOORS": [{"upto": 1}, {"upto": 2}, {"upto": 4}], "EVAPORATION": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TIDE_PULL": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "HEAT_PUMP": [{"upto": 2}, {"upto": 3}, {"upto": 5}, {"upto": 6}],
@@ -655,6 +656,12 @@ def no_symbol(symbol, others):
     symbol = str(symbol or "").strip()
     if re.search(r"[<>=\-]{2,}|^[<>]$", symbol):
         return f"« {symbol} » is an arrow typed with signs: the picture draws its arrows itself; a figure, a sign or a word seen in the video"
+    letter = re.fullmatch(r"[^\W\d_]", symbol) and symbol not in "xyπ"
+    if letter and not any(re.search(rf"(?<![\w'’]){symbol}(?![\w'’])", str(s.get("narration_text") or "") + " " + " ".join(placed.steps_of(s) or [])) for s in others):      # « E », « v », « B » closed a video that had never named them (2026-12-27)
+        return f"« {symbol} » is a letter that the video never showed: nobody knows what it stands for: a figure, a sign or a drawing seen in the video"
+    signed = re.fullmatch(r"[+−-] ?([^\W\d_]{1,3})", symbol)
+    if signed and symbol not in " ".join(str(s.get("narration_text") or "") + " ".join(placed.steps_of(s) or []) for s in others):      # « +E », told « plus eu » (2026-12-27)
+        return f"« {symbol} » is a sign and a letter that the video never wrote, nobody can read it: a figure or a sign seen in the video"
     if not re.fullmatch(r"[^\W\d_]{3,}\.?", symbol) or symbol.lower() in SIGNS:
         return None
     seen = " ".join([str(s.get("narration_text") or "") for s in others] + [" ".join(placed.steps_of(s) or []) + json.dumps(shown(s) or "", ensure_ascii=False) for s in others])
@@ -681,6 +688,8 @@ def closing_problems(state, others, domain, in_series=True):
             found.append(f"SUMMARY_FLOW draws two \"{kind}\", that nobody can tell apart: one of them stays, {instead} for the other")
         elif kind in ("curve", "bars") and FALLS.search(str(part.get("label"))):
             found.append(f"SUMMARY_FLOW: \"{kind}\" is drawn growing, over « {part['label']} »: {instead}")      # « gains décroissants » under bars that climb (2026-12-27)
+        elif kind == "bars" and re.search(r"infini|sans (?:fin|limite)", str(part.get("label")), re.I):
+            found.append(f"SUMMARY_FLOW: \"bars\" are four bars that end, over « {part['label']} »: \"symbol\" \"∞\"")      # (2026-12-27)
         elif kind == "curve" and SWINGS.search(str(part.get("label"))):
             found.append(f"SUMMARY_FLOW: \"curve\" only climbs, over « {part['label']} »: \"wave\", that goes over and under its line")
         elif kind == "symbol" and re.search(r"\d ?(?:k|m)?V$", str(part.get("symbol")).strip()) and re.search(r"\bcourant\b", str(part.get("label")), re.I):

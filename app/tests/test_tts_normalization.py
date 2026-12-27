@@ -62,6 +62,10 @@ RULES = [
     ("Y a-t-il une solution ? x et y sont positifs", "Y a-t-il une solution ? ixe et i grec sont positifs"),
     ("On ajoute 2L1 à L3", "On ajoute 2 elle 1 à elle 3"),
     ("b c d e f g h i j k l m n o p q r s t u v w x y z", "bé cé dé eu effe gé ache i ji ka elle emme enne o pé ku erre esse té u vé double vé ixe i grec zède"),
+    # a unit over another: « kilomètres S » in the first sentence of a real video (2026-12-27)
+    ("à 300 000 km/s", "à 300 000 kilomètres par seconde"),
+    ("5 kg/m³, 12 €/mois, 3 N/m", "5 kilos par mètre au cube, 12 euros par mois, 3 newtons par mètre"),
+    ("2 kPa, 4 eV, 3 L, 5 $", "2 kilopascals, 4 électronvolts, 3 litres, 5 dollars"),
     ("il parcourt 100 m en 10 s", "il parcourt 100 mètres en 10 secondes"),
 ]
 
@@ -70,6 +74,25 @@ def report(label, problems, notes=()):
     print(f'{"FAIL" if problems else "PASS"}  {label}' + "".join(f"\n      {n}" for n in notes)
           + "".join(f"\n      problem: {p}" for p in problems))
     return not problems
+
+
+def case_in_words():
+    """What ElevenLabs is sent: numbers in words (98 % was said « 88 »), their times given back to the text."""
+    from app.models.visual_brief_schema import RACE_SPEED_UNITS
+    from app.tts_manager import back_to_digits, in_words
+    problems = []
+    for text, want in (("à 98 %, puis 98,6 %.", "à quatre-vingt-dix-huit pour cent, puis quatre-vingt-dix-huit virgule six pour cent."), ("21 poussées, 1 seconde, 1 volt, 21 jours", "vingt et une poussées, une seconde, un volt, vingt et un jours"),
+                       ("300 000 km/s", "trois cent mille kilomètres par seconde"), ("1 000 000 € et 3 000 000 m", "un million d'euros et trois millions de mètres"), ("0,05 A", "zéro virgule zéro cinq ampères"),
+                       ("le 1er à 10h30, Covid-19", "le 1er à 10h30, Covid-19"), ("1,3 poussée", "un virgule trois poussée"), ("(23 personnes) à 1, l'une", "(vingt-trois personnes) à un, l'une")):
+        said = normalize_text_for_tts(text)
+        written, counts = in_words(said)
+        if written != want:
+            problems.append(f"{text!r} -> {written!r}, expected {want!r}")
+        back = back_to_digits([(n / 2, w) for n, w in enumerate(written.split())], said, counts)
+        if [w for _, w in back] != said.split() or [t for t, _ in back] != sorted(t for t, _ in back):
+            problems.append(f"{text!r}: the times given back: {back}")
+    problems += [f"5 {u} -> {normalize_text_for_tts(f'5 {u}')}" for u in RACE_SPEED_UNITS if "/" in normalize_text_for_tts(f"5 {u}") or "par" not in normalize_text_for_tts(f"5 {u}") and "à l'heure" not in normalize_text_for_tts(f"5 {u}")]
+    return report("0. numbers and units in words for ElevenLabs", problems)
 
 
 def case_example():
@@ -155,5 +178,5 @@ def case_foreign_voice():
     return report("5. settings: a language channel's examples read by a voice of that language", problems)
 
 
-results = [case_example(), case_rules(), case_engines(), case_cues(), case_foreign_voice()]
+results = [case_in_words(), case_example(), case_rules(), case_engines(), case_cues(), case_foreign_voice()]
 sys.exit(0 if all(results) else 1)

@@ -642,6 +642,9 @@ Answer with JSON only:
 A scene that has "told": rewrite "told" ([{{"step": 1, "say": "..."}}], what is said while each step of its drawing appears, in order, 0 for what an earlier scene already showed; narration_text is made of them), not narration_text."""
 TARGETED_DROP = """- a scene (never the first nor the last) whose idea another scene already shows is left out rather than rewritten: answer {"scene_id": ..., "drop": true} for it;
 """
+# « 98,6 % : vitesse plafonnée » sent back three times: the voice was corrected each time, the label stayed in the video (2026-12-27)
+TARGETED_PICTURE = """- the words written in the scene's own picture ("show"."state": labels, symbols, sentence) are read by the viewer too: when what the QA found wrong is written there, or means the same thing there, correct it there, and return the whole "show" with the same "piece". Otherwise leave "show" out;
+"""
 TARGETED_SHOW = ', "show": {"piece": "...", "state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}'
 
 
@@ -657,7 +660,7 @@ def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False
     wanted = [i for i in ids if i in targets]
     script = {"scenes": old, "plan": (previous.get("plan") or {}).get("narration") if isinstance(previous.get("plan"), dict) else None}
     answer = ask_json(llm_call, TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
-                                                            pace=pace, rules=(TARGETED_DROP if in_series else "") + rules, show=TARGETED_SHOW if drawn else ""))
+                                                            pace=pace, rules=(TARGETED_DROP if in_series else "") + (TARGETED_PICTURE if drawn else "") + rules, show=TARGETED_SHOW if drawn else ""))
     for scene in (answer or {}).get("scenes") or []:
         if isinstance(scene, dict):
             placed.join_told(scene)

@@ -394,7 +394,7 @@ def parse_llm_json(text):
         return json.loads(mended(match.group(0)), strict=False)
 
 
-def mended(text):
+def mended(text, depth=0):
     """An answer whose only faults are a comma left out between two values, one too many before a closing bracket, or a quotation mark not escaped inside a text: said twice in a row by
     the writer, they stopped a real video (2026-12-27). Anything else is left as it is, and refused."""
     for _ in range(60):
@@ -404,6 +404,16 @@ def mended(text):
         except json.JSONDecodeError as exc:
             at = exc.pos
             before = text[:at].rstrip()
+            if exc.msg.startswith("Expecting ',' delimiter") and text[at:at + 1] in ("}", "]") and depth < 9:      # an object closed by « ] », or not closed (the scene that stopped a real video, incident 19)
+                right = "}" if text[at] == "]" else "]"
+                for tried in (before + right + text[at:], before + right + text[at + 1:]):
+                    tried = mended(tried, depth + 1)
+                    try:
+                        json.loads(tried, strict=False)
+                        return tried
+                    except json.JSONDecodeError:
+                        pass
+                return text
             if exc.msg.startswith("Expecting ',' delimiter") and at < len(text):
                 if text[at] in '"{[' and before[-1:] in '"}]' and (text[at] != '"' or "\n" in text[len(before):at] or before[-1:] != '"'):
                     text = before + "," + text[len(before):]

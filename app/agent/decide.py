@@ -29,6 +29,10 @@ ANSWERS_FIRST = ("Does the first video, alone, give the answer to the question t
                   "false": "This video only prepares the answer, or answers another question: the answer comes in a later video or never"}, 0.4)      # 70 past plans: the preparations 0.05 to 0.36, the answers 0.57 to 0.96
 
 
+COMPARED = ("Is the same test done on both of the things that are compared, so that a beginner sees the difference?",
+            {"true": "Each test is done on both things, and the two results are seen together", "false": "One thing is explained, then the other, each with its own demonstration: the beginner must find the parallel alone"}, 0.4)      # not measured yet: a « no » only asks the outline again, once
+
+
 def refused(asked, state):
     """True when Jev clearly says no to one of the two questions above; False when it does not, or cannot be asked. On 38 past scripts (2026-12-26): the voice that stopped before « that is
     the pain » 0.31, the screen's colours become a dimmed lamp 0.28, the good ones 0.85 to 0.98."""

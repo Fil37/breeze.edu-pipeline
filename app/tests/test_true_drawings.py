@@ -156,6 +156,33 @@ def case_second_chance():
     runners = lambda slow, unit="km/s": {"distance": 1, "distance_unit": "km", "runners": [{"label": "Électron", "speed": slow, "unit": unit}, {"label": "Lumière", "speed": 300000, "unit": "km/s"}]}      # noqa: E731
     if not show.half_empty("SPEED_RACE", runners(0.1, "mm/s")) or show.half_empty("SPEED_RACE", runners(5, "km/h")) or show.half_empty("SPEED_RACE", runners(0)) or not series.shifted(runners(0), runners(0.1)) or series.shifted(runners(11), runners(12)):
         problems.append("an electron at rest given the smallest speed allowed")
+    # a question on a difference: the same test on both, said to the plan, the outline, the writer and the review; the end without arrows nor unknown letters (2026-12-27)
+    lesson = {"subject": "s", "part": 1, "of": 1, "question": "Quelle différence entre électricité et magnétisme ?", "idea": "i", "example": "e"}
+    for name, text in (("outline", series.outline_note({"series": lesson}, {"TWO_FIELDS": "x"})), ("script", series.script_rules({"series": lesson}))):
+        if "THE SAME test on both" not in text or "THE SAME test on both" in (series.outline_note({"series": {**lesson, "question": "Pourquoi ?"}}, {}) + series.script_rules({"series": {**lesson, "question": "Pourquoi ?"}})):
+            problems.append(f"{name}: the comparison's rule missing, or given to another question")
+    if "a comparison that is not one" not in series.qa_note({"series": lesson}):
+        problems.append("the review does not look at the comparison")
+    fields = {"question": lesson["question"], "pictures": ["TWO_FIELDS"] * 3 + ["SUMMARY_FLOW"], "learning_outline": list("abcd")}
+    series.settle(fields, "physics_math", lambda p: json.loads(json.dumps({"drawings": [{"state": s} for s in ({"kind": "rest", "upto": 2}, {"kind": "rest"}, {"kind": "thrown"},
+        {"parts": [{"picture": "symbol", "symbol": "+", "label": "électrique : elle part"}, {"picture": "symbol", "symbol": "−", "label": "magnétique : rien"}], "sentence": "L'un pousse toujours"})]})), lesson)
+    if not all(p.get("apart") for p in fields["drawings"][-1]["state"].get("parts") or [{}]):
+        problems.append("a comparison closed on a chain of arrows")
+    if not any("never showed" in w for w in show.closing_problems({"parts": [{"picture": "symbol", "symbol": "B", "label": "dévie"}]}, [of(1, "TWO_FIELDS", {"kind": "thrown"})], "physics_math")):
+        problems.append("a letter nobody explained closes the video")
+    names = lambda *p: {"pictures": list(p), "learning_outline": [f"b{n}" for n in range(len(p))]}      # noqa: E731
+    ready = show.ready_names("physics_math")
+    if not any("comes between" in w for w in series.outline_problems(names("TWO_FIELDS", "TWO_FIELDS", "VECTOR_FIELD", "TWO_FIELDS"), ready, part=lesson)) or series.outline_problems(names(*["TWO_FIELDS"] * 4), ready, part=lesson)\
+            or series.outline_problems(names("TWO_FIELDS", "TWO_FIELDS", "FIELD_LINES", "TWO_FIELDS"), ready, part={"question": "Pourquoi ?"}) or series.small_parts({"parts": [{"shows": ["TWO_FIELDS"]}]}):
+        problems.append("a drawing between the two halves of a comparison, or three tests said too little")
+    table = {"question": lesson["question"], "pictures": ["TWO_FIELDS"] * 4, "learning_outline": list("abcd")}
+    series.settle(table, "physics_math", lambda p: json.loads(json.dumps({"drawings": [{"state": s} for s in ({"kind": "rest", "upto": 2}, {"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"})]})), lesson)
+    if series.too_thin(table):      # one more drawing asked for would come between the two halves again
+        problems.append(series.too_thin(table))
+    print("--- fields:", series.too_thin(table) or "one minute", [(d["piece"], d["state"], len(d["steps"])) for d in table["drawings"]])
+    for part, why in (({"picture": "bars", "label": "énergie infinie"}, "bars that end"), ({"picture": "symbol", "symbol": "+E", "label": "poussées"}, "never wrote")):
+        if not any(why in w for w in show.closing_problems({"parts": [part]}, [of(1, "LIGHT_LIMIT", {"kind": "cost"})], "physics_math")):
+            problems.append(f"closing: {part} let through")
     if not any("drawn growing" in w for w in show.closing_problems({"parts": [{"picture": "bars", "label": "Gains décroissants"}]}, [of(1, "LIGHT_LIMIT", {"kind": "cost"})], "physics_math")):
         problems.append("growing bars over a decrease")
     small = {"subject": "s", "parts": [{"question": "q", "idea": "une lampe varie", "example": "e", "new_words": [], "shows": ["RECTIFIER"]}]}

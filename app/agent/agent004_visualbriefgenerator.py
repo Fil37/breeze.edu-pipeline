@@ -1111,7 +1111,7 @@ STRICT RULES:
     COMPOUND; a currency converted, a rate moving: EXCHANGE.
   * Physics: electric or magnetic field lines (charges, a magnet, currents): FIELD_LINES; a lens, its rays and its
     image, or refraction and total reflection: OPTICS; a gas, its pressure, temperature, volume: GAS; an engine's
-    cycle: PV_CYCLE; how a fridge makes cold: HEAT_PUMP; ears that hurt under water: EARDRUM; why nothing goes faster than light: LIGHT_LIMIT; a rainbow: RAINDROP; the colours of a screen: PIXEL_MIX; alternating current made one-way by diodes: RECTIFIER; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
+    cycle: PV_CYCLE; how a fridge makes cold: HEAT_PUMP; ears that hurt under water: EARDRUM; why nothing goes faster than light: LIGHT_LIMIT; what an electric or a magnetic field does to a charge, a current to compasses: TWO_FIELDS; a rainbow: RAINDROP; the colours of a screen: PIXEL_MIX; alternating current made one-way by diodes: RECTIFIER; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of

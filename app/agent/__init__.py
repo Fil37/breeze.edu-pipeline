@@ -388,7 +388,49 @@ def parse_llm_json(text):
     match = re.search(r"\{.*\}|\[.*\]", text, re.DOTALL)
     if not match:
         raise ValueError("no JSON object in LLM answer")
-    return json.loads(match.group(0))
+    try:
+        return json.loads(match.group(0), strict=False)      # a line break left as it is inside a text
+    except ValueError:
+        return json.loads(mended(match.group(0)), strict=False)
+
+
+def mended(text):
+    """An answer whose only faults are a comma left out between two values, one too many before a closing bracket, or a quotation mark not escaped inside a text: said twice in a row by
+    the writer, they stopped a real video (2026-12-27). Anything else is left as it is, and refused."""
+    for _ in range(60):
+        try:
+            json.loads(text, strict=False)
+            return text
+        except json.JSONDecodeError as exc:
+            at = exc.pos
+            before = text[:at].rstrip()
+            if exc.msg.startswith("Expecting ',' delimiter") and at < len(text):
+                if text[at] in '"{[' and before[-1:] in '"}]' and (text[at] != '"' or "\n" in text[len(before):at] or before[-1:] != '"'):
+                    text = before + "," + text[len(before):]
+                elif before.endswith('"') and text[at] not in "}]":
+                    text = before[:-1] + '\\"' + text[len(before):]
+                else:
+                    return text
+            elif exc.msg.startswith("Expecting property name") and before.endswith('",') and text[at:at + 1] not in ('"', "}", ""):
+                text = before[:-2] + '\\",' + text[len(before):]      # « dite "c", tient »
+            elif text[at:at + 1] in ("}", "]") and before.endswith(","):
+                text = before[:-1] + text[at:]
+            elif before.endswith(",") is False and text[at:at + 1] == "," and text[at + 1:].lstrip()[:1] in ("}", "]"):
+                text = text[:at] + text[at + 1:]
+            else:
+                return text
+    return text
+
+
+def keep_bad(text, exc):
+    """What an answer that cannot be read said, kept to find why: only its error was left."""
+    folder = os.path.join(INSTANCE_DIR, "bad_answers")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, utc_now().replace(":", "-") + ".txt"), "w", encoding="utf-8") as f:
+            f.write(f"{exc}\n\n{text}")
+    except OSError:
+        pass
 
 
 def ask_json(call, prompt, **how):
@@ -398,7 +440,14 @@ def ask_json(call, prompt, **how):
         return parse_llm_json(text)
     except ValueError as exc:
         print(f"--- badly formed answer ({str(exc)[:120]}): asked once more", file=sys.stderr, flush=True)
-        return parse_llm_json(call(f"{prompt}\n\nYour previous answer was not valid JSON ({str(exc)[:120]}). Answer again, whole, with valid JSON only.", **how))
+        keep_bad(text, exc)
+        text = call(f"{prompt}\n\nYour previous answer was not valid JSON ({str(exc)[:120]}). Answer again, whole, with valid JSON only: inside a text, « » for quotation marks, never \".", **how)
+    try:
+        return parse_llm_json(text)
+    except ValueError as exc:                          # written well, badly closed: only its form is asked for
+        keep_bad(text, exc)
+        print(f"--- badly formed again ({str(exc)[:120]}): its form alone is repaired", file=sys.stderr, flush=True)
+        return parse_llm_json(call(f"This text should be valid JSON and is not ({str(exc)[:120]}). Give it back whole, the same words, only its form repaired, valid JSON only:\n{text}", **how))
 
 
 def find_route(routes, channel_id):

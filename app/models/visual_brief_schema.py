@@ -1200,7 +1200,7 @@ def race_problem(state):
         if not isinstance(runner.get("label"), str) or not runner["label"].strip() or len(runner["label"]) > RACE_LABEL_MAX:
             return f"a runner's label is a short text (at most {RACE_LABEL_MAX} characters), got {runner.get('label')!r}"
         if not is_number(runner.get("speed")) or runner["speed"] <= 0 or runner.get("unit") not in RACE_SPEED_UNITS:
-            return (f'a runner\'s "speed" is a number > 0 in "unit", one of {list(RACE_SPEED_UNITS)} (0.1 mm/s, '
+            return (f'a runner\'s "speed" is a number > 0 (a thing at rest does not race: another runner, that really moves, or another drawing; never a tiny speed in its place) in "unit", one of {list(RACE_SPEED_UNITS)} (0.1 mm/s, '
                     f'200000 km/s); got {runner.get("speed")!r} {runner.get("unit")!r}')
         if runner.get("icon", DEFAULT_OBJECT_ICON) not in OBJECT_ICON_NAMES:
             return f"a runner's icon is an OBJECT icon, got {runner.get('icon')!r}"

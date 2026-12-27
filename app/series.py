@@ -379,6 +379,8 @@ def shifted(old, new):
     flat = lambda v: [float(v)] if isinstance(v, (int, float)) and not isinstance(v, bool) else [n for x in (v if isinstance(v, list) else []) for n in flat(x)]      # noqa: E731
     out = []
     for key in old:
+        rows = [(p, q) for p, q in zip(old[key], new[key]) if isinstance(p, dict) and isinstance(q, dict) and p.get("label") and p.get("label") == q.get("label")] if isinstance(old[key], list) and isinstance(new.get(key), list) else []
+        out += [(0, q[k]) for p, q in rows for k, v in p.items() if v == 0 and not isinstance(v, bool) and isinstance(q.get(k), (int, float)) and q[k]]      # an electron at rest given the smallest speed allowed (2026-12-27)
         a, b = flat(old[key]), flat(new.get(key))
         for x, y in zip(a, b) if len(a) == len(b) else []:
             if x and y and x != y and abs(math.log10(abs(x / y)) - round(math.log10(abs(x / y)))) < 1e-6 and len(f"{abs(x):.6g}".replace(".", "").strip("0")) > 1:      # 1000 for 10 is an example; 340 for 3,4 is a false figure

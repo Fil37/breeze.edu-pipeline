@@ -153,6 +153,11 @@ def case_second_chance():
     if [d["state"].get("upto", d["state"].get("kind")) for d in light["drawings"][:3]] not in ([2, 5, 4], [2, 5, "cost"]) or series.too_thin(light) and "LIGHT_LIMIT" not in series.too_thin(light):
         problems.append(f"the speed of light, its two kinds: {[d['state'] for d in light['drawings']]}")
     print("--- light:", series.too_thin(light) or "one minute", [len(d["steps"]) for d in light["drawings"]])
+    runners = lambda slow, unit="km/s": {"distance": 1, "distance_unit": "km", "runners": [{"label": "Électron", "speed": slow, "unit": unit}, {"label": "Lumière", "speed": 300000, "unit": "km/s"}]}      # noqa: E731
+    if not show.half_empty("SPEED_RACE", runners(0.1, "mm/s")) or show.half_empty("SPEED_RACE", runners(5, "km/h")) or show.half_empty("SPEED_RACE", runners(0)) or not series.shifted(runners(0), runners(0.1)) or series.shifted(runners(11), runners(12)):
+        problems.append("an electron at rest given the smallest speed allowed")
+    if not any("drawn growing" in w for w in show.closing_problems({"parts": [{"picture": "bars", "label": "Gains décroissants"}]}, [of(1, "LIGHT_LIMIT", {"kind": "cost"})], "physics_math")):
+        problems.append("growing bars over a decrease")
     small = {"subject": "s", "parts": [{"question": "q", "idea": "une lampe varie", "example": "e", "new_words": [], "shows": ["RECTIFIER"]}]}
     tries = []
     if series.plan({"imposed_topic": "x"}, "16", "electronics", ask=lambda p: tries.append(p) or small, strays=lambda state: False) != small or not any("too little to show" in t for t in tries):

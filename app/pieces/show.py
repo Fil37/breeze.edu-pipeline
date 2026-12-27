@@ -644,6 +644,7 @@ def named_not_drawn(state, domain):
 
 
 SIGNS = {"oui", "non", "plus", "moins", "vrai", "faux", "der", "die", "das"}      # short words that say something alone in a box
+FALLS = re.compile(r"décro|decro|dimin|baiss|chute|\bmoins\b|rédui|perd|perte", re.I)      # what goes down
 SWINGS = re.compile(r"altern|\bondes?\b|sinus|oscill|vibr|\bsons?\b", re.I)
 
 
@@ -678,6 +679,8 @@ def closing_problems(state, others, domain, in_series=True):
             found.append(f"SUMMARY_FLOW: \"lamp\" is drawn lit, over « {part['label']} »: {instead}")      # a LED « grillée » shining (trial « led », 2026-12-26)
         elif kind != "symbol" and sum(p.get("picture") == kind for p in state["parts"] if isinstance(p, dict)) > 1:      # was said « never shown » of a switch that was: five answers could not repair it
             found.append(f"SUMMARY_FLOW draws two \"{kind}\", that nobody can tell apart: one of them stays, {instead} for the other")
+        elif kind in ("curve", "bars") and FALLS.search(str(part.get("label"))):
+            found.append(f"SUMMARY_FLOW: \"{kind}\" is drawn growing, over « {part['label']} »: {instead}")      # « gains décroissants » under bars that climb (2026-12-27)
         elif kind == "curve" and SWINGS.search(str(part.get("label"))):
             found.append(f"SUMMARY_FLOW: \"curve\" only climbs, over « {part['label']} »: \"wave\", that goes over and under its line")
         elif kind == "symbol" and re.search(r"\d ?(?:k|m)?V$", str(part.get("symbol")).strip()) and re.search(r"\bcourant\b", str(part.get("label")), re.I):
@@ -700,6 +703,11 @@ def half_empty(name, state):
         high = [abs(b["value"]) for b in state.get("bars") or [] if isinstance(b, dict) and isinstance(b.get("value"), (int, float))]
         if sum(v < 0.04 * max(high, default=0) for v in high) > 1:
             return "BAR_CHART: several bars too small to be seen beside the largest: one kind of thing only (prices, or quantities, never both), of comparable sizes"
+    if name == "SPEED_RACE":                 # « l'électron à 0,1 mm/s mettrait 95 064 ans »: at rest, refused, then given the smallest speed allowed (2026-12-27)
+        from app.agent.agent010_html_renderer import RACE_SPEED_UNITS
+        fast = [r["speed"] * RACE_SPEED_UNITS[r["unit"]] for r in state.get("runners") or [] if isinstance(r, dict) and isinstance(r.get("speed"), (int, float)) and r.get("unit") in RACE_SPEED_UNITS and r["speed"] > 0]
+        if fast and max(fast) > 1e9 * min(fast):
+            return "SPEED_RACE: one runner is over a billion times slower: it stands still, nothing is compared; two things that everybody knows moving (sound, a plane, a rocket, light)"
     rows = [r for r in state.get("rows") or [] if isinstance(r, list)] if name == "TABLE" else []
     if name == "TABLE" and len(rows) == 1:    # a table of one line, that changes nothing (r26)
         return "TABLE: one row compares nothing: 2 rows at least (before, after), or another drawing"

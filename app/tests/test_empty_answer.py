@@ -37,6 +37,31 @@ def main():
     cases = {"answered at once": one == ("ok", ["PROMPT"]),
              "empty, then answered": two[0] == "ok" and two[1] == ["PROMPT", "PROMPT" + agent.THINK_LESS],
              "empty twice: an error, two calls": isinstance(none[0], RuntimeError) and "empty answer" in str(none[0]) and len(none[1]) == 2}
+    import json
+    import tempfile
+    right = {"scenes": [{"say": 'La « limite », dite "c", tient.', "n": 1}, {"say": 'Il dit "oui"', "n": 2}]}
+    text = json.dumps(right, ensure_ascii=False, indent=1)
+    broken = {"a quotation mark not escaped": text.replace('\\"c\\"', '"c"').replace('\\"oui\\"', '"oui"'), "a comma left out between objects": text.replace("},", "}"),
+              "a comma left out between keys": text.replace('tient.",', 'tient."'), "a comma too many": text.replace("\n  }\n ]", ",\n  }\n ]")}
+    for name, bad in broken.items():
+        try:
+            json.loads(bad)
+            cases[f"{name}: the example is not broken"] = False
+        except ValueError:
+            try:
+                cases[f"{name}: repaired"] = agent.parse_llm_json(bad) == right
+            except ValueError as exc:
+                cases[f"{name}: repaired ({exc})"] = False
+    asked, replies = [], ['{"a": }', '{"a": ', '{"a": }', '{"a": 1}']
+    with tempfile.TemporaryDirectory() as folder, mock.patch.object(agent, "INSTANCE_DIR", folder):
+        try:
+            agent.ask_json(lambda p: (asked.append(p), replies[len(asked) - 1])[1], "P")
+            cases["three bad answers: an error"] = False
+        except ValueError:
+            cases["three bad answers: an error, all kept to read"] = len(asked) == 3 and len(os.listdir(os.path.join(folder, "bad_answers"))) >= 1
+        asked.clear()
+        replies[2] = '{"a": 1}'
+        cases["its form alone repaired, the third time"] = agent.ask_json(lambda p: (asked.append(p), replies[len(asked) - 1])[1], "P") == {"a": 1} and "only its form" in asked[2]
     for name, good in cases.items():
         print("PASS" if good else "FAIL", name)
     return 0 if all(cases.values()) else 1

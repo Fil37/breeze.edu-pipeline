@@ -37,6 +37,11 @@ def polygon_vertices(state):
         radius = side / (2 * math.sin(math.pi / n))
         return [(radius * math.cos(math.pi / 2 + 2 * math.pi * k / n - math.pi / n),
                  radius * math.sin(math.pi / 2 + 2 * math.pi * k / n - math.pi / n)) for k in range(n)]
+    if state.get("angles"):
+        a, b = (math.radians(v) for v in state["angles"])
+        base = state.get("side", 6)
+        x = base * math.tan(b) / (math.tan(a) + math.tan(b))
+        return [(0, 0), (base, 0), (x, x * math.tan(a))]
     return [tuple(v) for v in state["vertices"]]
 
 
@@ -65,6 +70,10 @@ def polygon_problem(state):
             return 'POLYGON "regular": the number of sides, 3 to 12'
         if state.get("side") is not None and not (number(state["side"]) and 0 < state["side"] <= 1000):
             return 'POLYGON "side": a length > 0'
+    elif state.get("angles") is not None:
+        a = state["angles"]
+        if not (isinstance(a, list) and len(a) == 2 and all(number(v) and 15 <= v <= 85 for v in a) and sum(a) <= 150):
+            return 'POLYGON "angles": a triangle by the two angles at its base, 15 to 85 degrees each ([50, 60]), "side" its base'
     else:
         v = state.get("vertices")
         if not (isinstance(v, list) and 3 <= len(v) <= 8 and all(
@@ -78,8 +87,10 @@ def polygon_problem(state):
             for j in range(i + 2, n):
                 if (i, j) != (0, n - 1) and _crossing(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]):
                     return "POLYGON: two sides cross: give the vertices in order around it"
+    if state.get("only") not in (None, "angles", "sides", "area"):
+        return 'POLYGON "only": "angles", "sides" (and the perimeter) or "area"'
     names = state.get("names")
-    count = state.get("regular") or len(state.get("vertices") or [])
+    count = state.get("regular") or (3 if state.get("angles") else len(state.get("vertices") or []))
     if names is not None and not (isinstance(names, list) and len(names) == count and all(short_text(x, 3) for x in names)):
         return 'POLYGON "names": one short name per vertex ("A", "B", "C")'
     if not short_text(state.get("unit"), 6):
@@ -141,15 +152,25 @@ def polygon_draw(state, width, height):
         a, b, c = names[(i - 1) % 3] + names[i], names[i] + names[(i + 1) % 3], names[(i + 1) % 3] + names[(i - 1) % 3]
         lines.append((f"Pythagore : {a}² + {b}² = {c}²", GREEN))
         lines.append((f"{fr(legs[0] ** 2, 4)} + {fr(legs[1] ** 2, 4)} = {fr(hyp ** 2, 4)}", GREEN))
+    only = state.get("only")
+    if only == "angles":                       # nothing else: the area and Pythagoras beside the angles were sent back three times (2026-12-25)
+        D.layers.remove(sides)
+        lines = [(" + ".join(f"{fr(a, 3)}°" for a in numbers["angles"]) + f" = {fr(sum(numbers['angles']), 4)}°", GREEN)]
+    elif only == "sides":
+        D.layers.remove(angles)
+        lines = lines[1:2]
+    elif only == "area":
+        D.layers.remove(angles)
+        lines = lines[:1]
     for i, (line, colour) in enumerate(lines):
-        area.text(side_x, 150 + 46 * i, line, size=26 if i < 2 else 22, c=colour, anchor="start", bold=i < 2)
+        area.text(side_x, 150 + 46 * i, line, size=34 if only else 26 if i < 2 else 22, c=colour, anchor="start", bold=i < 2)
     return D.out(**{k: (round(v, 6) if isinstance(v, float) else [round(x, 6) for x in v]) for k, v in numbers.items()})
 
 
 POLYGON_DOC = ('{"step": n} the first n layers: 1 the polygon and its vertices, 2 its sides\' lengths, 3 its angles (a '
                'square mark on a right angle), 4 its area and perimeter (and Pythagoras on a right triangle), all '
                'worked out; initial_state {"vertices": [[0, 0], [4, 0], [0, 3]] (in order around it), "names": ["A", "B", '
-               '"C"], "unit": "cm"} or {"regular": 6, "side": 2, "unit": "cm"}')
+               '"C"], "unit": "cm"}, or {"angles": [50, 60], "side": 6, "unit": "cm"}: a triangle by the two angles at its base, or {"regular": 6, "side": 2, "unit": "cm"}; "only": "angles" (then their sum) | "sides" (then the perimeter) | "area": what the idea is about, nothing else written')
 
 
 # ---- COMPLEX_PLANE

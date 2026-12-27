@@ -95,7 +95,8 @@ CHAIN_BOX, CHAIN_GAP, CHAIN_ROW = (250, 120), 80, 3         # CHAIN: a box, the 
 
 def table_widths(state):
     columns, rows = state.get("columns") or [], state.get("rows") or []
-    return [min(max(TABLE_COL[0], TABLE_CHAR * max([len(str(c))] + [len(str(r[j])) for r in rows if j < len(r)]) + 40), TABLE_COL[1])
+    word = lambda c: 19 * max([len(w) for w in str(c).split()] or [0]) + TABLE_PAD + 8      # noqa: E731      # the head is bold: « Manque » was cut in « Manqu / e » (2026-12-27)
+    return [min(max(TABLE_COL[0], word(c), TABLE_CHAR * max([len(str(c))] + [len(str(r[j])) for r in rows if j < len(r)]) + 40), TABLE_COL[1])
             for j, c in enumerate(columns)]
 
 

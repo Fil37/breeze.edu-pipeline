@@ -128,6 +128,7 @@ class ComponentType(str, Enum):
     DOPPLER = "DOPPLER"                      # a moving source: waves crowded in front, the frequencies heard
     # what the programmes ask to show (app/pieces/motion.py, daily.py, 2026-12-24)
     CANNON = "CANNON"
+    WEIGHTLESS = "WEIGHTLESS"
     PUSH = "PUSH"
     ENERGY_TRACK = "ENERGY_TRACK"
     DEPTH_PRESSURE = "DEPTH_PRESSURE"
@@ -140,6 +141,27 @@ class ComponentType(str, Enum):
     PERCENT_STEPS = "PERCENT_STEPS"
     MEAN_MEDIAN = "MEAN_MEDIAN"
     LOAN_MONEY = "LOAN_MONEY"
+    ANGLE_SUM = "ANGLE_SUM"
+    RATE_CHAIN = "RATE_CHAIN"
+    SQUARES_SUM = "SQUARES_SUM"
+    DOUBLING = "DOUBLING"
+    CHANCE = "CHANCE"
+    PAIRS = "PAIRS"                          # app/pieces/ideas.py, 2026-12-25
+    MONEY_PRINT = "MONEY_PRINT"
+    MEMORY_LOOP = "MEMORY_LOOP"
+    SOUND_STEPS = "SOUND_STEPS"
+    THREE_DOORS = "THREE_DOORS"
+    EVAPORATION = "EVAPORATION"
+    TIDE_PULL = "TIDE_PULL"
+    HIGH_LOW = "HIGH_LOW"
+    HEAT_PUMP = "HEAT_PUMP"
+    EARDRUM = "EARDRUM"
+    LIGHT_LIMIT = "LIGHT_LIMIT"
+    RAINDROP = "RAINDROP"
+    PIXEL_MIX = "PIXEL_MIX"
+    RECTIFIER = "RECTIFIER"
+    SKY_LIGHT = "SKY_LIGHT"
+    HIGH_ORBIT = "HIGH_ORBIT"
     ATOM_SPECTRUM = "ATOM_SPECTRUM"          # the hydrogen atom: its levels, the spectral lines of its jumps
     POLYGON = "POLYGON"                      # a polygon: sides, angles, area, perimeter (Pythagoras on a right triangle)
     COMPLEX_PLANE = "COMPLEX_PLANE"          # complex numbers in the plane: modulus, argument, product as a rotation, roots
@@ -162,8 +184,10 @@ class ComponentType(str, Enum):
     LED_RESISTOR = "LED_RESISTOR"            # the same LED with two or three resistors: its current, its light
     LAMPS = "LAMPS"                          # the same lamps in series and in parallel
     VOLTAGE_DIVIDER = "VOLTAGE_DIVIDER"      # a voltage split between two resistors
+    SMOOTHING = "SMOOTHING"                  # a capacitor holding a rectified voltage up
     RC_CHARGE = "RC_CHARGE"                  # a capacitor filling through a resistor
     PWM_LIGHT = "PWM_LIGHT"                  # a signal on part of the time, its mean, the lamp
+    TRANSISTOR_TAP = "TRANSISTOR_TAP"        # a tiny signal opens the way of a battery's current
     AMPLIFIER = "AMPLIFIER"                  # a sine times the gain, cut at the supply
     MATRIX = "MATRIX"                        # a 2 × 2 matrix bending the plane (determinant = area factor), or a product
     VECTOR_FIELD = "VECTOR_FIELD"            # a linear vector field, a trajectory in it, the kind of its origin
@@ -920,8 +944,13 @@ def phys_piece_problem(kind, state):
         if state.get("kind", "projectile") not in ("projectile", "uniform", "accelerated", "free_fall"):
             return f'KINEMATICS "kind" is projectile, uniform, accelerated or free_fall, got {state.get("kind")!r}'
         v0 = state.get("v0", [10, 5])
-        if not (isinstance(v0, list) and len(v0) == 2 and all(num(v) for v in v0) and 0 <= abs(v0[0]) + abs(v0[1]) <= 200):
-            return f'KINEMATICS "v0": [vx, vy] in m/s, got {v0!r}'
+        if not (isinstance(v0, list) and len(v0) == 2 and all(num(v) for v in v0) and 0 <= abs(v0[0]) + abs(v0[1]) <= (3e8 if state.get("kind") == "uniform" else 3000)):      # sound goes 340 m/s: refused over 200, it was drawn at 3,4 (trial « orage », 2026-12-27)
+            return f'KINEMATICS "v0": [vx, vy] in m/s (3000 at most, light speed for "uniform"), got {v0!r}'
+        time = state.get("time", 4)
+        if not (num(time) and 0 < time <= 1e6) or ("time" in state and state.get("kind") not in ("uniform", "accelerated")):
+            return f'KINEMATICS "time": how many seconds it moves, "uniform" or "accelerated" only, got {time!r}'
+        if state.get("kind") in ("uniform", "accelerated") and v0[1]:
+            return 'KINEMATICS "uniform" and "accelerated" go along a straight line: "v0": [speed, 0]'
         height = state.get("height", 0)
         if not (num(height) and 0 <= height <= 10000):
             return f'KINEMATICS "height": the metres above the ground at the start, 0 to 10000, got {height!r}'

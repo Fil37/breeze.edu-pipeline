@@ -153,9 +153,9 @@ def case_ready_drawings():
         problems.append("a part planned with a drawing that does not exist, or none")
     if not series.same_drawing(named("TAX_BRACKETS")) or series.same_drawing(named("LOAN")):
         problems.append("two parts on one drawing are not asked to be joined")
-    good = {"learning_outline": ["a", "b", "c"], "pictures": ["AMOUNT_SPLIT", "TAX_BRACKETS", "SUMMARY_FLOW"]}
-    if series.outline_problems(good, ready) or not series.outline_problems({**good, "pictures": ["AMOUNT_SPLIT", "BUILT", "TAX_BRACKETS"]}, ready) \
-            or not series.outline_problems({"learning_outline": ["a"] * 4, "pictures": ["TAX_BRACKETS"] * 4}, ready) or not series.outline_problems({**good, "pictures": None}, ready):
+    good = {"learning_outline": ["a", "b", "c", "d"], "pictures": ["AMOUNT_SPLIT", "TAX_BRACKETS", "TAX_BRACKETS", "SUMMARY_FLOW"]}      # four beats: one minute at least (2026-12-27)
+    if series.outline_problems(good, ready) or not series.outline_problems({**good, "pictures": ["AMOUNT_SPLIT", "BUILT", "TAX_BRACKETS", "SUMMARY_FLOW"]}, ready) \
+            or not series.outline_problems({"learning_outline": ["a"] * 4, "pictures": ["TAX_BRACKETS"] * 4}, ready) or not series.outline_problems({"learning_outline": ["a"] * 3, "pictures": ["AMOUNT_SPLIT", "TAX_BRACKETS", "SUMMARY_FLOW"]}, ready) or not series.outline_problems({**good, "pictures": None}, ready):
         problems.append("the outline's pictures are not checked")
     if "BUILT" in show.show_rules("economics", built=False) or "\n- TAX_BRACKETS:" not in series.outline_note({"series": {**PART("a"), "subject": "x", "part": 1, "of": 2}}, ready):
         problems.append("a built drawing is still offered, or the list is not given")

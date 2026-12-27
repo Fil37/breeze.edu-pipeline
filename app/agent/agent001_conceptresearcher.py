@@ -31,6 +31,7 @@ HEALTH: not_healthy if fewer than 2 sources verified live, if the live research 
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -39,9 +40,10 @@ from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
-from app.agent import (INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
+from app.agent import (ask_json, INSTANCE_DIR, channel_dir, db_connect, find_route, finish, llm_call,
                        load_json, parse_llm_json, run_standalone, save_json, skill_active)
 from app import provenance, series, story_contract
+from app.agent import decide
 from app.pieces.show import drawn_channel
 from app import web_research
 
@@ -165,12 +167,16 @@ Topics that performed well recently: {top}. NEVER pick any of these saturated to
 # as build stages (research "format": "project").
 # A build ("réaliser un banc"), in a channel where things are built: "pas à pas" alone is not one (the maths
 # run "le pivot de Gauss pas à pas" of 2026-11-06 became "a solver mounted on a board, switched on").
-PROJECT_WORDS = re.compile(r"\b(?:réalis\w*|construi\w*|fabriqu\w*|monter|montage|projet|banc)\b", re.IGNORECASE)
+# Only what the maker does: « comment la pluie et le soleil fabriquent-ils un arc-en-ciel » became a glass ball on an optical bench, in 8 scenes (2026-12-26).
+PROJECT_WORDS = re.compile(r"\b(?:réaliser|réalisons|réalisation|construire|construisons|fabriquer|fabriquons|fabrication|monter|montage|projet|banc)\b", re.IGNORECASE)
 PROJECT_DOMAINS = ("electronics", "physics_math")
+# A question about the world is explained, whatever verb it holds: « comment un GPS arrive-t-il à trouver sa position » was a problem to solve, « pourquoi les différents métaux... » a
+# course (2026-12-26). « Comment calcule-t-on... » stays: someone does it.
+EXPLAINED = re.compile(r"^\s*(?:pourquoi|quel(?:le)?s?\s+(?:est|sont)|qu['’]est-ce)\b|\w-(?:t-)?(?:ils?|elles?)\b", re.IGNORECASE)
 
 
 def is_project(topic, route):
-    return bool(topic and route.get("domain") in PROJECT_DOMAINS and PROJECT_WORDS.search(topic))
+    return bool(topic and route.get("domain") in PROJECT_DOMAINS and PROJECT_WORDS.search(topic) and not EXPLAINED.search(topic))
 
 
 # A worked problem ("résoudre un problème", "trouver le prix"): the problem is stated, set up and solved,
@@ -197,6 +203,8 @@ def video_format(topic, route):
     one scene each), else None (one concept explained, from its misconception)."""
     if is_project(topic, route):
         return "project"
+    if topic and re.match(r"\s*pourquoi\b|(?!\s*quel).*\w-(?:t-)?(?:ils?|elles?)\b", topic, re.IGNORECASE):
+        return None
     if topic and PROBLEM_WORDS.search(topic):
         return "problem"
     if topic and (COURSE_WORDS.search(topic) or topic_items(topic)):
@@ -288,7 +296,7 @@ def novelty(research, past, route):
     match = same_words(concept, past)
     if match:
         return {"duplicate_of": match, "reason": "mêmes mots-clés qu'un sujet déjà traité", "by": "words"}
-    answer = parse_llm_json(llm_call(NOVELTY_PROMPT.format(
+    answer = ask_json(llm_call, (NOVELTY_PROMPT.format(
         name=route["name"], past="\n".join(f"- {t}" for t in past), concept=concept,
         misconceptions=research.get("misconceptions", []))))
     duplicate = answer.get("duplicate_of") if isinstance(answer, dict) else None
@@ -353,7 +361,7 @@ def ground_episode(research, episode, config, gather=None, ask=None):
     """An episode of the German programme with its facts from live sources (skill wider_sources, see
     web_research.gather_episode): (research, dossier). No source or no answer: the episode as it was."""
     gather = gather or web_research.gather_episode
-    ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
+    ask = ask or (lambda prompt: ask_json(llm_call, prompt))
     dossier = gather(episode, config)
     if not dossier.get("pages"):
         return research, dossier
@@ -445,12 +453,15 @@ def ground(research, topic, story, gather=None, ask=None, domain=None, config=No
     with the LLM's search_terms (Wikipedia titles), else the topic, else the concept. No page found (offline,
     nothing on Wikipedia): the draft is kept as it is, and the summary says why."""
     gather = gather or web_research.gather
-    ask = ask or (lambda prompt: parse_llm_json(llm_call(prompt)))
+    ask = ask or (lambda prompt: ask_json(llm_call, prompt))
     terms = [str(t).strip() for t in (research.get("search_terms") or []) if str(t).strip()][:5 if story else 2]
     query = terms[0] if terms else (topic or str(research.get("concept") or ""))
     wider = skill_active("wider_sources")
     config = {**(config or {}), "crossref": skill_active("publication_status"), "wikidata": skill_active("story_dates")}
     dossier = gather(query, story=story, domain=domain, config=config, extras=wider)
+    bare = re.sub(r"\s*\([^)]*\)", "", query).strip()
+    if not dossier.get("pages") and not dossier.get("error") and bare and bare != query:      # « Condensateur (électricité) » is no title: « Condensateur » is
+        dossier = gather(bare, story=story, domain=domain, config=config, extras=wider)
     for term in terms[1:] if not dossier.get("error") else []:
         extra = gather(term, story=story, max_pages=1 if story else 2, domain=domain, config=config, extras=False)
         known = {p["url"] for p in dossier["pages"]}
@@ -556,7 +567,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                                age=route["target_age_band"],
                                persona=route["persona"], choice=choice + (STORY_TERMS if story_mode() else ""))
         try:
-            research = parse_llm_json(llm_call(prompt))
+            research = ask_json(llm_call, prompt)
         except (RuntimeError, ValueError) as exc:
             return finish(channel_id, AGENT, "research", "critical", output_path, error=str(exc))
         check["attempts"] = attempt
@@ -617,10 +628,21 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     live = research["live_research"]
     if in_parts and not research.get("format"):        # too much for one video: one idea each, this run makes the first
         try:
-            planned = series.plan(research, route["target_age_band"], route["domain"], (settings.get("series") or {}).get("max_parts", series.MAX_PARTS))
+            for turn in (1, 2):                        # a badly formed answer twice: the old long video was made instead of the series (2026-12-25)
+                try:
+                    planned = series.plan(research, route["target_age_band"], route["domain"], (settings.get("series") or {}).get("max_parts", series.MAX_PARTS),
+                                          strays=lambda state: decide.refused(decide.ON_SUBJECT, state),
+                                          prepares=lambda state: decide.refused(decide.ANSWERS_FIRST, state))
+                    break
+                except json.JSONDecodeError:
+                    if turn == 2:
+                        raise
             if planned:
                 series.report(planned)
                 research = series.part_research(series.add(channel_id, planned, research), 0)
+        except series.OffSubject as exc:               # another subject than the one asked, or the old long video: neither is wanted
+            save_json(output_path, research)
+            return finish(channel_id, AGENT, "research", "critical", output_path, data={"concept": research.get("concept")}, error=str(exc)[:900])
         except (RuntimeError, ValueError) as exc:      # one video, as before, and said
             print(f"--- {AGENT}: not split into parts: {str(exc)[:300]}", file=sys.stderr, flush=True)
     save_json(output_path, research)

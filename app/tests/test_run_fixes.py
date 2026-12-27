@@ -204,9 +204,9 @@ def case_race():
         except ValueError:
             pass
     race = renderer.race_data(RACE["entities"][0]["initial_state"], "#000000")
-    if [r["time"] for r in race["runners"]] != ["2 h 47 min", "5 ns"] or race["ratio"] != "Signal : 2\u202f000 milliards de fois plus rapide":
+    if [r["time"] for r in race["runners"]] != ["2 h 47 min", "5 milliardièmes de seconde"] or race["ratio"] != "Signal : 2\u202f000 milliards de fois plus rapide":
         problems.append(f"times or ratio: {race['runners']}, {race['ratio']!r}")
-    if [renderer.race_time(x) for x in (3e-5, 150, 86400 * 11)] != ["30 µs", "2 min 30 s", "11 jours"]:
+    if [renderer.race_time(x) for x in (3e-5, 150, 86400 * 11)] != ["30 millionièmes de seconde", "2 min 30 s", "11 jours"]:
         problems.append("durations in words")
     data = renderer.page_data(RACE, 12, None)
     data["events"] = RACE["actions"]
@@ -219,6 +219,10 @@ def case_race():
         problems.append(f"the race: {found}")
     if found["end"]["x"][0] > 0.01 or found["end"]["x"][1] < 800 or found["end"]["times"] != [1, 1] or found["end"]["ratio"] != 1:
         problems.append(f"the end: {found['end']}")
+    data["events"] = [{"at": 0.5, "action": "set_state", "target": "r", "state": {"ready": True}}]        # its first step alone: nobody has left yet
+    still = open_pages({"line": data}, """() => { window.seek(9); return [...document.querySelectorAll('.race-runner')].map(r => parseFloat(r.style.left)); }""")["line"]
+    if still != [0, 0]:
+        problems.append(f"on the line, before the start: {still}")
     if found["conflicts"]:
         problems.append(f"conflicts {found['conflicts']}")
     badges = {"scene_id": "2", "text_overlay": {"title": "Deux vitesses"}, "connections": [], "actions": [],

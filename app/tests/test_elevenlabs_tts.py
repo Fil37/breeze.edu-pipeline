@@ -84,7 +84,9 @@ def check(label, folder, name, key, expected_engine, expect_warning, url=None):
 
 def main(folder):
     results = []
-    if KEY:
+    if os.environ.get("LBREEZE_NO_PAID") == "1":
+        print("SKIP  1. ElevenLabs: no paid call asked for (run_tests.py free)")
+    elif KEY:
         results.append(check("1. ElevenLabs: the phrase as .mp3, with word timings", folder, "elevenlabs", KEY,
                              "elevenlabs", False))
     else:

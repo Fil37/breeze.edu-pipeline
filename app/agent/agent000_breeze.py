@@ -53,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app.agent as helpers
 from app import costs
 from app import run_supervision
-from app.pieces import choice, timing
+from app.pieces import choice, placed
 from app.agent import skill_active
 from app.pieces.show import drawn_channel
 from app.render import look
@@ -377,9 +377,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     break
                 revisions, redraws = revisions + 1, redraws + 1
                 # a piece whose steps follow the words: agent004 alone would draw the same again (three revisions paid for nothing, 2026-12-24)
-                pieces = {str(s.get("scene_id")): (s.get("show") or {}).get("piece")
-                          for s in (load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes", [])}
-                writer = any(f["to"] == "agent003" or timing.words_decide(pieces.get(str(f["scene_id"]))) for f in seen)
+                writer = any(f["to"] == "agent003" for f in seen) or placed.of_the_script(
+                    (load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes") or [], {str(f["scene_id"]) for f in seen})
                 feedback = {"rejection_notes": "Each scene was drawn and looked at with the words said over it: this is what the viewer sees wrong. Change only these scenes.",
                             "blocking_issues": [{"scene_id": f["scene_id"], "text": f"vu à l'image : {f['text']}", "kind": "factual", "severity": "blocking"} for f in seen],
                             "revision": revisions, "tries": sent_back(seen)}

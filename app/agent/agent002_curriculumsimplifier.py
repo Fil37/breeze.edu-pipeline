@@ -13,6 +13,7 @@ HEALTH: not_healthy if aha_moment is empty;
         the contract after one retry.
 """
 
+import json
 import os
 import sys
 
@@ -21,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import (channel_dir, find_route, finish, llm_call, load_json,
                        ask_json, run_standalone, save_json)
 from app import channel_profiles, compute_catalog, provenance, series, story_contract
+from app.agent import decide
 from app.pieces.show import drawn_channel, ready_names, show_names
 
 AGENT = "agent002"
@@ -234,20 +236,61 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             prompt = prompt.replace("\nAnswer with JSON only", (DRAWN_OUTLINE + ("(the list below)\n" if ready else show_names(domain)) + series.outline_note(research, ready)).replace("{", "{{").replace("}", "}}")
                                     + "Answer with JSON only", 1)
         prompt = prompt.format(age=route["target_age_band"], research=told).replace(
-            "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + compute_catalog.prompt_section(domain)
+            "\nAnswer with JSON only", channel_profiles.section(domain, "plan") + ("" if ready else compute_catalog.prompt_section(domain))      # a beginner's part: its drawings work out their own figures (a fall of 2 m was forced into the boat's video, 2026-12-25)
             + "\nAnswer with JSON only", 1)
         outline = (story_outline(prompt, research.get("timeline") or []) if kind == "story"
                    else ask_json(llm_call, prompt))
         if ready:                          # a beat no drawing shows is caught here, for cents, not at the storyboard
+            series.unpair(outline)
             problems = series.outline_problems(outline, ready)
-            if problems:
+            for _ in range(3):
+                if not problems:
+                    break
                 print(f"--- {AGENT}: the outline asked again: {problems}", file=sys.stderr, flush=True)
-                outline = ask_json(llm_call, prompt + "\nYour answer had to be fixed: " + "; ".join(problems))
+                outline = ask_json(llm_call, prompt + f"\nYour answer:\n{json.dumps(outline, ensure_ascii=False)}\nIt had to be fixed: " + "; ".join(problems))
+                series.unpair(outline)
                 problems = series.outline_problems(outline, ready)
+            if outline.get("missing_drawing"):          # said now, for cents: forced on another drawing, the review sent it back three times (the capacitor, 2026-12-25)
+                raise ValueError(f"a drawing is missing for this part, it must be made first: {outline['missing_drawing']}"[:900])
             if problems:
                 raise ValueError(("the outline of this part cannot be shown with the drawings that exist: " + "; ".join(problems))[:600])
+            most, once = {}, set()
+            for turn in range(5):              # a drawing that cannot say this beat: another plan, without it (the same one came back, refused again: 9 trials of 20, 2026-12-25)
+                pairs = list(zip(outline["pictures"], outline["learning_outline"]))
+                try:
+                    series.settle(outline, domain, lambda p: ask_json(llm_call, p), research.get("series"), decide.not_shown)
+                    if thin := series.too_thin(outline):
+                        raise series.Stuck(thin, {})
+                    break
+                except series.Stuck as exc:
+                    thin = str(exc) if str(exc).startswith("too little to show") else ""
+                    if turn == 4 or not (exc.most or exc.missing or thin):
+                        raise
+                    gone, rules, back = series.second_chance(exc, pairs, once)
+                    most = {**most, **gone}
+                    left = {name: what for name, what in ready.items() if most.get(name) != 0}
+                    print(f"--- {AGENT}: another plan, {most}: {str(exc)[:300]}", file=sys.stderr, flush=True)
+                    limits = series.docs_for(domain, [name for name in exc.limits if name not in most])
+                    rules += [f"{name} cannot show this example: take other drawings of the list" if n == 0 else f"{name} in one beat only" for name, n in most.items() if name not in gone]
+                    rule = "; ".join(rules) + (f". Their limits:\n{limits}\n" if limits else "") or "a drawing of the list that shows this very thing, or \"missing_drawing\" if none does"
+                    problems = [f"{str(exc)[:500]}. So: {rule}; change the example itself if the drawings left ask for it"]
+                    if thin:
+                        rule = "keep the beats that are right, add one or two" + ("; " + "; ".join(rules) if rules else "")
+                        problems = [f"{thin}. {rule}"]
+                    for _ in range(4):
+                        outline = series.unpair(ask_json(llm_call, prompt + f"\nYour answer:\n{json.dumps({k: v for k, v in outline.items() if k != 'drawings'}, ensure_ascii=False)}\nIt had to be fixed: " + "; ".join(problems)))
+                        problems = series.outline_problems(outline, left, most)
+                        problems += [f"beat {n}: {p} was refused for this very beat: change what the beat says" for n, (p, b) in enumerate(zip(outline.get("pictures") or [], outline.get("learning_outline") or []), 1) if (p, b) in back]
+                        if not problems or outline.get("missing_drawing"):
+                            break
+                        problems.append(rule)
+                    if outline.get("missing_drawing"):
+                        raise ValueError(f"a drawing is missing for this part, it must be made first: {outline['missing_drawing']}"[:900]) from exc
+                    if problems:
+                        raise
         # the worked examples, calculated now: the script is written with their results (app/compute_catalog.py)
-        computed, dropped = compute_catalog.resolve(outline.pop("computed", None), len(outline.get("learning_outline") or []))
+        asked = outline.pop("computed", None)
+        computed, dropped = compute_catalog.resolve(None if ready else asked, len(outline.get("learning_outline") or []))
         if computed:
             outline["computed"] = computed
         if dropped:

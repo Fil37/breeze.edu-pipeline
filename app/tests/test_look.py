@@ -54,7 +54,7 @@ def main():
     lines = look.said_lines("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", look.estimated_words("À 0 V, le courant est bloqué. Dès que vous appliquez 5 V, la lampe s'allume.", 8), 8)
     if len(lines) < 2 or lines[0][1] != lines[1][0] or lines[-1][1] != 8:
         problems.append(f"the voice cut in lines: {lines}")
-    problems += backup_problems(shots)
+    problems += backup_problems(shots) + confirm_problems(shots)
     live = os.environ.get("NEON_AI_GATEWAY_TOKEN") or look_key()
     if live:
         look.VERDICTS.clear()
@@ -65,6 +65,19 @@ def main():
     for p in problems:
         print("      problem:", p)
     return 1 if problems else 0
+
+
+def confirm_problems(shots):
+    """A backup's refusal counts when a second model sees it too, or cannot answer."""
+    def ask(content, _model):
+        said = " ".join(c.get("text", "") for c in content)
+        if "REPROACH: down" in said:
+            raise RuntimeError("down")
+        return '{"pictures": [{"id": "1", "sees": "x", "real": %s}]}' % ("true" if "REPROACH: missing" in said else "false")
+    one = shots[0]
+    found = [{"id": one["id"], "text": t} for t in ("missing cable", "no metaphor", "down")]
+    got = [f["text"] for f in look.confirmed(found, [one], ask, "x")]
+    return [] if got == ["missing cable", "down"] else [f"confirmed: {got}"]
 
 
 def backup_problems(shots):

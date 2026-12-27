@@ -20,6 +20,21 @@ def money(value, unit):
     return f"{fr(round(value), 12)} {unit}" if abs(value - round(value)) < 0.005 else draw.money(value, unit)
 
 
+def rounded(value, total):
+    """To the hundred on a big loan: « ≈ 51 801 € » written, « 51 800 € » said, and a revision for one euro (trial « credit », 2026-12-26)."""
+    return round(value / 100) * 100 if total >= 50000 and abs(value - round(value / 100) * 100) > 0.005 else round(value)
+
+
+def about(value):
+    """« ≈ 524 € » for 523,81 €: written next to a payment in cents, « 524 € » was taken for a wrong sum."""
+    return "" if abs(value - round(value)) < 0.005 else "≈ "
+
+
+def cents(value, unit):
+    """« 193,33 € »: 60 times 193 is not what is paid back, and the review counted it."""
+    return money(value, unit) if abs(value - round(value)) < 0.005 else f"{value:,.2f}".replace(",", " ").replace(".", ",") + f" {unit}"
+
+
 def _parts(v, most):
     return (isinstance(v, list) and 1 <= len(v) <= most
             and all(isinstance(p, dict) and p.get("label") and short_text(p["label"], 26) and number(p.get("value")) and 0 < p["value"] < 1e12 for p in v))
@@ -98,19 +113,27 @@ def basket_problem(state):
     return None if short_text(state.get("item"), 18) and short_text(state.get("unit"), 8) else 'BASKET "item": a short name'
 
 
+def whole(cash, price):
+    """(how many, the price): a rate said with one decimal gave 20,04 € for « 20 € », then five things for 100,20 € and two revisions (trial « epargne », 2026-12-26).
+    Only a gap nobody can check: at 1 % the drawing itself wrote 1,11 € for « + 10 % » on 1 €, that no revision could repair (r27, 2026-12-27)."""
+    n = cash / price
+    return (round(n), cash / round(n)) if round(n) and abs(n - round(n)) <= 0.0025 * n else (n, price)
+
+
 def basket_draw(state, width, height):
     unit, years, item, D = unit_of(state), state.get("years", [0, 5, 10]), state.get("item") or "paniers", Drawing(width, height)
     if phone.is_tall(width, height):
         cash, prices = [state["money"] * (1 + state.get("raise", 0) / 100) ** y for y in years], [state["price"] * (1 + state["rate"] / 100) ** y for y in years]
-        return phone.basket(state, width, height, money, unit, [round(c / p, 4) for c, p in zip(cash, prices)], [round(p, 4) for p in prices], cash, years, item)
+        return phone.basket(state, width, height, money, unit, [round(whole(c, p)[0], 4) for c, p in zip(cash, prices)], [round(whole(c, p)[1], 4) for c, p in zip(cash, prices)], cash, years, item)
     gap, counts, prices = (height - 110) / len(years), [], []
     for i, year in enumerate(years):
         cash = state["money"] * (1 + state.get("raise", 0) / 100) ** year
         price = state["price"] * (1 + state["rate"] / 100) ** year
-        n, y, layer = cash / price, 20 + gap * i, D.layer()
+        n, price = whole(cash, price)
+        y, layer = 20 + gap * i, D.layer()
         counts.append(round(n, 4))
         prices.append(round(price, 4))
-        layer.text(40, y + 62, "Aujourd'hui" if year == 0 else f"Dans {year} ans", size=30, c="text", anchor="start", bold=True)
+        layer.text(40, y + 62, "Aujourd'hui" if year == 0 else f"Dans {year} an" + ("s" if year > 1 else ""), size=30, c="text", anchor="start", bold=True)
         layer.rect(280, y + 12, 190, 84, fill=GREEN, c="ink", sw=3, rx=8)
         layer.text(375, y + 65, money(cash, unit), size=32, c="#FFFFFF", bold=True)
         layer.text(560, y + 65, f"÷ {money(price, unit)}", size=30, c=RED if i else "text", bold=True)
@@ -118,29 +141,30 @@ def basket_draw(state, width, height):
             share, x = min(1.0, n - j), 690 + 60 * j
             layer.rect(x, y + 22, 50, 64, fill="card", c="border", sw=2, rx=6)
             layer.rect(x, y + 22, 50 * share, 64, fill=ORANGE, c=ORANGE, sw=0, rx=6)["delay"] = 0.3 + 0.12 * j
-        layer.text(690, y + 128, f"{fr(n, 2 if n < 10 else 3)} {item}", size=26, c=ORANGE, anchor="start", bold=True)
+        layer.text(690, y + 128, f"{fr(n, 2 if n < 10 else 3, item)}", size=26, c=ORANGE, anchor="start", bold=True)
     end, change = D.layer(), (counts[-1] / counts[0] - 1) * 100
     end.text(width / 2, height - 24, f"Prix : + {fr(state['rate'], 3)} % par an" + (f", argent : + {fr(state['raise'], 3)} % par an" if state.get("raise") else ", même argent")
              + f"  →  on achète {fr(abs(change), 2)} % de {'moins' if change < 0 else 'plus'}", size=30, c="accent", bold=True)
     return D.out(counts=counts, prices=prices)
 
 
-BASKET_DOC = ('{"step": n} the first n layers: one date a step (the money, the price of one thing then, how many it buys, counted on screen), last the change worked out; '
-              'initial_state {"money": 100, "price": 20, "item": "paniers", "rate": 5 (% a year, the prices), "years": [0, 5, 10], optional "raise": 2 (% a year, the money: a '
-              'wage, a savings rate), "unit": "€"} (inflation, buying power, a real rate: the same note buys less)')
+BASKET_DOC = ('{"step": n} the first n layers: one date a step (today, then « dans 5 ans »: the voice says the later price of that date, never « maintenant »; the money, the price of one thing then, how many it buys, counted on screen), last the change worked out; '
+              'initial_state {"money": 100, "price": 20, "item": "paniers", "rate": 5 (% a year, the prices: a yearly rise, never a doubling), "money" / "price": 2 to 12 things at the start, "years": [0, 5, 10], optional "raise": 2 (% a year, the money: a '
+              'wage, a savings rate), "unit": "€"} (inflation, buying power, a real rate: the same note buys less; about inflation the item is a whole basket, "paniers de courses", never one product: one price that rises is not inflation)')
 
 
 # ---- LOAN: what a monthly payment is made of
 def loan_numbers(state):
     """(monthly payment, [(interest, capital, still owed)] a year)."""
-    owed, i, n = float(state["amount"]), state["rate"] / 1200, state["years"] * 12
+    times = 1 if state.get("payments") == "year" else 12
+    owed, i, n = float(state["amount"]), state["rate"] / 100 / times, state["years"] * times
     pay, years = owed * i / (1 - (1 + i) ** -n), []
     for _ in range(state["years"]):
         interest = 0.0
-        for _ in range(12):
+        for _ in range(times):
             interest += owed * i
             owed -= pay - owed * i
-        years.append((interest, pay * 12 - interest, max(0.0, owed)))
+        years.append((interest, pay * times - interest, max(0.0, owed)))
     return pay, years
 
 
@@ -148,6 +172,8 @@ def loan_problem(state):
     problem = check_numbers(state, {"amount": (10, 1e8, True), "rate": (0.1, 40, True), "years": (1, 30, True)})
     if problem:
         return "LOAN " + problem
+    if state.get("payments") not in (None, "month", "year"):
+        return 'LOAN "payments": "month" (the usual one) or "year"'
     return None if isinstance(state["years"], int) and short_text(state.get("unit"), 8) else 'LOAN "years": a whole number'
 
 
@@ -156,31 +182,40 @@ def loan_draw(state, width, height):
     if phone.is_tall(width, height):
         return phone.loan(state, width, height, money, unit, pay, years)
     x0, base, tall, step = 60, height - 90, height - 230, (width - 560) / len(years)
-    k, bar = tall / (pay * 12), max(8, step * 0.74)
+    a_year = pay * (1 if state.get("payments") == "year" else 12)
+    k, bar = tall / a_year, max(8, step * 0.74)
     first = D.layer()
     first.text(x0, 50, f"Emprunt : {money(state['amount'], unit)} à {fr(state['rate'], 3)} % sur {state['years']} an" + ("s" if state["years"] > 1 else ""), size=32, c="text", anchor="start", bold=True)
-    first.text(x0, 96, f"Mensualité : {money(pay, unit)}", size=32, c="accent", anchor="start", bold=True)
+    first.text(x0, 96, f"{'Payé chaque année' if state.get('payments') == 'year' else 'Mensualité'} : {cents(pay, unit)}", size=32, c="accent", anchor="start", bold=True)
     first.line(x0 - 10, base, x0 + step * len(years) + 10, base, c="ink", w=4)
+    for i in range(len(years)):                 # the same payment every year, before what it is made of: « sur vingt-cinq ans » was said over an empty axis (two revisions, 2026-12-26)
+        first.rect(x0 + step * i, base - tall, bar, tall, fill="card", c="muted", sw=2, rx=2)
     cost, back = D.layer(), D.layer()
     for i, (interest, capital, _) in enumerate(years):
         x = x0 + step * i
         cost.rect(x, base - k * (interest + capital), bar, k * interest, fill=RED, c=RED, sw=0, rx=2)["delay"] = 0.05 * i
         back.rect(x, base - k * capital, bar, k * capital, fill=BLUE, c=BLUE, sw=0, rx=2)["delay"] = 0.05 * i
     for i in sorted({0, len(years) - 1}):
-        cost.text(x0 + step * i + bar / 2, base + 36, f"An {i + 1}", size=24, c="muted")
+        cost.text(x0 + step * i + bar / 2, base + 34, f"An {i + 1}", size=24, c="muted")
+        due = state["amount"] - sum(c for _, c, _ in years[:i])         # what the interest is worked out on
+        owed_then = cost.text(x0 + step * i + bar / 2, base + 70, f"dette : {about(due)}{money(rounded(due, a_year * state['years']), unit)}", size=26, c="text", bold=True)
     tx = width - 440
-    cost.text(tx, 210, "Intérêts", size=30, c=RED, anchor="start", bold=True)
+    # paid once a year, « 10 % de 100 € » is what a beginner works out: it is written
+    cost.text(tx, 210, f"Intérêts, an 1 : {cents(years[0][0], unit)}" if state.get("payments") == "year" else "Intérêts", size=30, c=RED, anchor="start", bold=True)
     back.text(tx, 262, "Dette remboursée", size=30, c=BLUE, anchor="start", bold=True)
-    total, end = pay * 12 * state["years"], D.layer()
+    total, end = a_year * state["years"], D.layer()
+    if len(years) > 1:                          # « la dette est remboursée » said over the 11 693 € of the last year (2026-12-26)
+        owed_then["until"] = 3
+        end.text(x0 + step * (len(years) - 1) + bar / 2, base + 70, f"à la fin : {money(0, unit)}".replace("0,00", "0"), size=26, c="text", bold=True)
     for j, (name, value, colour) in enumerate((("Emprunté", state["amount"], BLUE), ("Coût du crédit", total - state["amount"], RED), ("Remboursé en tout", total, "text"))):
         end.text(tx, 360 + 84 * j, name, size=26, c="muted", anchor="start")
-        end.text(tx, 398 + 84 * j, money(value, unit), size=34, c=colour, anchor="start", bold=True)
+        end.text(tx, 398 + 84 * j, (cents(value, unit) if total < 1000 else about(value) + money(rounded(value, total), unit)), size=34, c=colour, anchor="start", bold=True)
     return D.out(monthly=round(pay, 2), cost=round(total - state["amount"], 2), first_interest=round(years[0][0], 2))
 
 
-LOAN_DOC = ('{"step": n} the first n layers: 1 the loan and its monthly payment worked out, 2 year by year the interest in each payment (large at first, then less), 3 the debt '
-            'paid back in the rest of it, 4 what was borrowed, what the credit cost, what is paid in all; initial_state {"amount": 10000, "rate": 5 (% a year), "years": 5, '
-            '"unit": "€"} (without insurance or fees: say it)')
+LOAN_DOC = ('{"step": n} the first n layers: 1 the loan and its monthly payment worked out, 2 year by year the interest in each payment (large at first, then less) over the debt left at the start of the first and of the last year, 3 the debt '
+            'paid back in the rest of it, 4 the debt at 0 at the end, what was borrowed, what the credit cost, what is paid in all; initial_state {"amount": 10000, "rate": 5 (% a year), "years": 5, '
+            '"unit": "€", optional "payments": "year"} (without insurance or fees: say it; the debt goes down every month, so 100 € at 10 % over 1 year cost 5,50 €, not 10: when the voice works out « 10 % of 100 € = 10 € », "payments": "year", paid back once a year)')
 
 
 # ---- PERCENT_STEPS: percentages one after the other do not add up
@@ -214,21 +249,23 @@ def percent_draw(state, width, height):
             layer.line(X(i - 1) + w / 2 + 12, base + 40, X(i) - w / 2 - 12, base + 40, c=colour, w=4, arrow=True)
             layer.text((X(i - 1) + X(i)) / 2, base - 24, f"{'+' if c > 0 else '−'} {fr(abs(c), 3)} %", size=30, c=colour, bold=True)
             layer.text((X(i - 1) + X(i)) / 2, base + 76, f"× {fr(1 + c / 100, 4)}", size=26, c="muted")
+    if n < 3:                              # one change: « en tout » said the answer before the question (2026-12-25)
+        return D.out(values=[round(v, 4) for v in values], whole=round((values[-1] / values[0] - 1) * 100, 4))
     end, whole = D.layer(), (values[-1] / values[0] - 1) * 100
     end.line(X(0) - w / 2, base - k * values[0], X(n - 1) + w / 2 + 20, base - k * values[0], c="accent", w=4, dash=True)
     end.text(width / 2, 50, "En tout : " + ("retour au départ" if abs(whole) < 0.005 else f"{'+' if whole > 0 else '−'} {fr(abs(whole), 3)} %"), size=36, c="accent", bold=True)
     return D.out(values=[round(v, 4) for v in values], whole=round(whole, 4))
 
 
-PERCENT_DOC = ('{"step": n} the first n layers: 1 the starting amount, then one change a step (its bar, its %, what it multiplies by), last the whole change worked out, against the '
+PERCENT_DOC = ('{"step": n} the first n layers: 1 the starting amount, then one change a step (its bar, its %, what it multiplies by), last, from two changes on, the whole change worked out, against the '
                'starting level; initial_state {"start": 100, "changes": [20, -20], "unit": "€"} (1 to 4: a price up 20 % then down 20 % does not come back)')
 
 
 # ---- MEAN_MEDIAN: one very rich person moves the mean, not the middle one
 def mean_problem(state):
     v = state.get("values")
-    if not (isinstance(v, list) and len(v) in (3, 5, 7) and all(number(x) and 0 < x < 1e9 for x in v)):
-        return 'MEAN_MEDIAN "values": 3, 5 or 7 amounts (an odd number: one is in the middle)'
+    if not (isinstance(v, list) and 3 <= len(v) <= 9 and all(number(x) and 0 < x < 1e9 for x in v)):
+        return 'MEAN_MEDIAN "values": 3 to 9 amounts, one for each person before the rich one comes'
     problem = check_numbers(state, {"newcomer": (1, 1e12, True)})
     if problem:
         return "MEAN_MEDIAN " + problem
@@ -255,7 +292,7 @@ def mean_draw(state, width, height):
         n, mean = len(values), sum(values) / len(values)
         middle = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
         mx, below = X((n - 1) / 2), sum(v < mean for v in values)
-        mark = X(below - 0.5) if below < n else X(n - 1)
+        mark = mx if min(values) == max(values) else X(below - 0.5) if below < n else X(n - 1)
         layer = D.layer()
         layer.line(mx, y - 122, mx, y - 88, c=GREEN, w=6, arrow=True)
         layer.text(mx, y - 134, f"Médiane : {money(middle, unit)}", size=28, c=GREEN, bold=True)
@@ -276,7 +313,7 @@ def mean_draw(state, width, height):
 
 
 MEAN_DOC = ('{"step": n} the first n layers: 1 the people in a line, from the poorest to the richest, 2 the median (the one in the middle), 3 the mean, 4 a very rich person joins them, '
-            '5 the new median, hardly moved, 6 the new mean, far above almost everyone; initial_state {"values": [1500, 1700, 1800, 2000, 2500] (3, 5 or 7), "newcomer": 100000, '
+            '5 the new median, hardly moved, 6 the new mean, far above almost everyone; initial_state {"values": [1500, 1700, 1800, 2000, 2500] (3 to 9), "newcomer": 100000 (one MORE person: ten people in all are 9 values and the newcomer, the same count and amounts as the other drawings of the video), '
             '"unit": "€"}')
 
 
@@ -315,7 +352,71 @@ BANK_DOC = ('{"step": n} the first n layers: 1 the bank\'s two columns, 2 the lo
             'more money in the economy, 5 paid back: both are erased; initial_state {"amount": 10000, "name": "Léa", "unit": "€"} (money created by a loan; the interest and the '
             'rules that limit it are said, not drawn)')
 
+# ---- RATE_CHAIN: the central bank's rate, the bank's margin on top, the rate of a loan; then the first one moves
+def chain_problem(state):
+    rates = state.get("rates", [1, 2])
+    if not (isinstance(rates, list) and 1 <= len(rates) <= 2 and all(number(v) and 0 < v <= 20 for v in rates)):
+        return 'RATE_CHAIN "rates": the central bank\'s rate in %, before and after ([1, 2]), or [1]: before it moves'
+    problem = check_numbers(state, {"margin": (0.1, 15, True), "amount": (100, 1e7, True)})
+    if problem:
+        return "RATE_CHAIN " + problem
+    return None if short_text(state.get("unit"), 8) else 'RATE_CHAIN "unit": a short text'
+
+
+def chain_draw(state, width, height):
+    rates = list(dict.fromkeys(state.get("rates", [1, 2])))
+    (r0, r1), margin, amount, unit = (rates[0], rates[-1]), state["margin"], state["amount"], unit_of(state)
+    up = phone.is_tall(width, height)
+    D, base = Drawing(width, height), height - (170 if up else 90)
+    k, bar = (base - 90) / (max(r0, r1) + margin), 110 if up else 190
+    xs = (width * 0.27, width * 0.7) if up else (width * 0.2, width * 0.52)
+    pc = lambda v: f"{fr(v, 3)} %"      # noqa: E731
+    says, layers = [], []
+    for i, rate in enumerate(rates):
+        x, colour, word = xs[i], (BLUE, RED)[i], ("Avant", "Après")[i]
+        low, top = D.layer(), D.layer()
+        if not i:
+            low.line(30, base, (width - 30) if up else width * 0.68, base, c="ink", w=4)
+        else:
+            low.line(xs[0] + bar / 2, base - k * r0, x - bar / 2, base - k * r1, c=RED, w=4, dash=True, arrow=True)
+        low.rect(x - bar / 2, base - k * rate, bar, k * rate, fill=colour, c=colour, sw=0, rx=4)
+        low.text(x, base - k * rate / 2 + 14, pc(rate), size=34 if up else 40, c="#FFFFFF", bold=True)
+        if len(rates) > 1:
+            low.text(x, base + 42, word, size=28, c="muted", bold=True)
+        if i:
+            top.line(xs[0] + bar / 2, base - k * (r0 + margin), x - bar / 2, base - k * (r1 + margin), c=ORANGE, w=4, dash=True, arrow=True)
+        top.rect(x - bar / 2, base - k * (rate + margin), bar, k * margin, fill=ORANGE, c=ORANGE, sw=0, rx=4)["from"] = [0, -60]
+        if not up:                             # whose share each colour is: a red bar at 6 % was read as the loan (2026-12-25)
+            side, anchor = (x - bar / 2 - 16, "end") if not i else (x + bar / 2 + 16, "start")
+            low.text(side, base - k * rate / 2 + 10, "Banque centrale", size=24, c=colour, anchor=anchor, bold=True)
+            top.text(side, base - k * (rate + margin / 2) + 10, "Marge", size=24, c=ORANGE, anchor=anchor, bold=True)
+        top.text(x, base - k * (rate + margin / 2) + 12, f"+ {pc(margin)}", size=30 if up else 34, c="#FFFFFF", bold=True)
+        top.text(x, base - k * (rate + margin) - 18, f"Crédit : {pc(rate + margin)}", size=30 if up else 34, c="text", bold=True)
+        says += [f"the central bank lends to the banks at {pc(rate)}" if not i else f"the central bank moves its rate to {pc(rate)}",
+                 f"the bank adds its own {pc(margin)}: the loan costs {pc(rate + margin)}" if not i else f"the bank still adds {pc(margin)}: the loan now costs {pc(rate + margin)}"]
+    if len(rates) == 1:
+        cost, pay = amount * (r0 + margin) / 100, D.layer()
+        px, py = (width * 0.7, base - 250) if up else (width * 0.68, 200)
+        for j, (line, size, colour) in enumerate(((money(amount, unit), 34 if up else 44, "text"), ("pendant 1 an", 28, "muted"), (money(cost, unit), 40 if up else 56, RED), ("d'intérêts", 28, "muted"))):
+            pay.text(px, py + 66 * j, line, size=size, c=colour, bold=colour != "muted")
+        return D.out(credit=[r0 + margin], cost=[cost], says=says + [f"on {money(amount, unit)} for one year, the interest is {money(cost, unit)}"])
+    end, cost = D.layer(), [amount * (r + margin) / 100 for r in (r0, r1)]
+    if up:
+        end.text(width / 2, height - 70, f"{money(amount, unit)} pendant 1 an :", size=28, c="text", bold=True)
+        end.text(width / 2, height - 26, f"{money(cost[0], unit)} → {money(cost[1], unit)} d'intérêts", size=30, c=RED, bold=True)
+    else:
+        tx = width * 0.84
+        for j, (line, size, colour) in enumerate(((f"{money(amount, unit)}", 40, "text"), ("pendant 1 an", 30, "muted"), (f"{money(cost[0], unit)}", 44, BLUE), ("puis", 28, "muted"), (f"{money(cost[1], unit)}", 52, RED), ("d'intérêts", 30, "muted"))):
+            end.text(tx, 150 + 66 * j, line, size=size, c=colour, bold=colour != "muted")
+    return D.out(credit=[r0 + margin, r1 + margin], cost=cost, says=says + [f"on {money(amount, unit)} for one year, the interest goes from {money(cost[0], unit)} to {money(cost[1], unit)}"])
+
+
+CHAIN_DOC = ('{"step": n} the first n layers: 1 the central bank\'s rate, 2 the bank\'s margin on top of it: the rate of the loan, 3 the central bank\'s rate moved, 4 the loan\'s rate that follows it, '
+             '5 the interest of one year on an amount, before and after; initial_state {"rates": [1, 2] (before, after, in %; [1]: steps 1 and 2, then the interest of one year), "margin": 3 (what the bank adds, in %), "amount": 1000, "unit": "€"}')
+
+
 PIECES = {
+    "RATE_CHAIN": Piece((1500, 660), chain_problem, chain_draw, CHAIN_DOC, (640, 680)),
     "AMOUNT_SPLIT": Piece((1500, 640), split_problem, split_draw, SPLIT_DOC, (640, 680)),
     "BASKET": Piece((1500, 640), basket_problem, basket_draw, BASKET_DOC, (640, 660)),
     "LOAN": Piece((1500, 660), loan_problem, loan_draw, LOAN_DOC, (640, 680)),
@@ -324,6 +425,7 @@ PIECES = {
     "LOAN_MONEY": Piece((1500, 560), bank_problem, bank_draw, BANK_DOC, (640, 540)),
 }
 WHAT = {
+    "RATE_CHAIN": "a central bank raising (or lowering) its rate, and the loans that follow: its rate, the bank's margin on top, what the borrower pays, before and after",
     "AMOUNT_SPLIT": "an amount taken apart or built up, part by part: a payslip from gross to net, what a price is made of, the value added at each stage",
     "BASKET": "inflation and buying power: the same money buys fewer things as prices rise",
     "LOAN": "a loan: what each payment is made of, interest and debt paid back, and what the credit costs in all",

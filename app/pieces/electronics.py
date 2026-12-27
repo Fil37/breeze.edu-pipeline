@@ -24,9 +24,9 @@ def between(v, low, high):
     return number(v) and low <= v <= high
 
 
-def values_list(state, key, default, low, high, most=3):
+def values_list(state, key, default, low, high, most=3, least=2):
     values = state.get(key, default)
-    return values if isinstance(values, list) and 2 <= len(values) <= most and all(between(v, low, high) for v in values) else None
+    return values if isinstance(values, list) and least <= len(values) <= most and all(between(v, low, high) for v in values) else None
 
 
 def ohms(v):
@@ -432,6 +432,8 @@ def led_tall(state, width, height):
         circuit.line(x0 - 16, level + 12, x0 + 16, level + 12, c="ink", w=9)
         circuit.text(x0 + 42, level + 12, fr(volts, 3, "V"), size=30, anchor="start", bold=True)
         circuit.text(mid, top - 26, ohms(r), size=34, bold=True)
+        circuit.circle(x1, level, 30, fill="card", c=RED, w=4)
+        circuit.text(x1 - 42, level + 9, "LED", size=24, c=RED, anchor="end", bold=True)
         light = D.layer()
         if not burnt:
             light.path(loop, c=ORANGE, w=5, flow=1, draw=False)
@@ -465,6 +467,8 @@ def led_draw(state, width, height):
         circuit.text(x0 + 48, 288, fr(volts, 3, "V"), size=30, anchor="start", bold=True)
         circuit.add("rect", x=mid - 62, y=70, w=124, h=40, fill="var(--card)", c="var(--ink)", sw=4, rx=5, op=1)
         circuit.text(mid, 52, ohms(r), size=38, bold=True)
+        circuit.circle(x1, 266, 36, fill="card", c=RED, w=4)       # the LED, not lit yet: the voice names it, the circuit had a hole there (two revisions, 2026-12-26)
+        circuit.text(x1 - 52, 276, "LED", size=28, c=RED, anchor="end", bold=True)
         light = D.layer()
         colour = RED
         if burnt:
@@ -578,8 +582,8 @@ def lamps_draw(state, width, height):
 
 # ---- VOLTAGE_DIVIDER: how a voltage splits between two resistors, for two or three values of the second
 def divider_problem(state):
-    if not between(state.get("voltage", 5), 1, 48) or not between(state.get("r1", 10_000), 10, 1e6):
-        return 'VOLTAGE_DIVIDER "voltage": 1 to 48 (V), "r1": 10 to 1000000 (ohms, the upper resistor)'
+    if not between(state.get("voltage", 5), 1, 400) or not between(state.get("r1", 10_000), 10, 1e6):
+        return 'VOLTAGE_DIVIDER "voltage": 1 to 400 (V), "r1": 10 to 1000000 (ohms, the upper resistor)'
     if values_list(state, "r2", [1000, 10_000, 40_000], 10, 1e6) is None:
         return 'VOLTAGE_DIVIDER "r2": 2 or 3 values in ohms of the lower resistor (a sensor in the dark, then in the light...)'
     return None
@@ -713,10 +717,150 @@ def rc_draw(state, width, height):
     return D.out(tau=tau)
 
 
+# ---- TRANSISTOR_TAP: a tiny signal opens and closes the way of a battery's current
+def tap_problem(state):
+    small, gain, supply = state.get("input", 0.01), state.get("gain", 100), state.get("supply", 9)
+    if not (between(small, 0.001, 0.2) and between(gain, 5, 500) and between(supply, 3, 24)):
+        return 'TRANSISTOR_TAP "input": the tiny signal, 0.001 to 0.2 (V), "gain": 5 to 500, "supply": the battery, 3 to 24 (V)'
+    if small * gain > supply / 2:
+        return f'TRANSISTOR_TAP: {fr(small * gain, 3)} V at the loudspeaker is too much for a battery of {fr(supply, 3)} V: "input" times "gain" at most half of "supply"'
+    return None if state.get("upto", 4) in (1, 2, 3, 4) else 'TRANSISTOR_TAP "upto": 1 (the microphone), 2 (then battery and transistor), 3 (then it opens) or 4 (then what comes out)'
+
+
+def tap_draw(state, width, height):
+    small, gain, supply, upto, D = state.get("input", 0.01), state.get("gain", 100), state.get("supply", 9), state.get("upto", 4), Drawing(width, height)
+    volts = lambda v: f"{fr(1000 * v, 3)} mV" if v < 1 else f"{fr(v, 3)} V"      # noqa: E731
+    up = tall(width, height)
+    if up:
+        mic, tap, bat, out, box, size = (95, 400), (330, 400), (330, 90), (540, 400), 120, 26
+    else:
+        mic, tap, bat, out, box, size = (220, 430), (820, 430), (820, 110), (1330, 430), 180, 34
+    wave = lambda x, y, w, a, n: [(x + w * k / 60, y - a * math.sin(2 * math.pi * n * k / 60)) for k in range(61)]      # noqa: E731
+    pipe, reach = 40 if up else 56, 150 if up else 260
+    one = D.layer()
+    r0 = 34 if up else 50
+    one.line(mic[0], mic[1] + r0, mic[0], mic[1] + r0 + 60, c="ink", w=8)
+    one.circle(mic[0], mic[1], r0, fill="card", c="ink", w=5)
+    for k in (-1, 0, 1):
+        one.line(mic[0] - r0 * 0.62, mic[1] + k * r0 * 0.4, mic[0] + r0 * 0.62, mic[1] + k * r0 * 0.4, c="ink", w=3)
+    one.text(mic[0], mic[1] - r0 - 24, "Micro", size=size, c="text", bold=True)
+    one.path(wave(mic[0] - reach / 2 + (10 if up else 0), mic[1] + r0 + 110, reach * 0.8, 9, 3), c=BLUE, w=5)
+    one.text(mic[0], mic[1] + r0 + 170, volts(small), size=size + 4, c=BLUE, bold=True)
+    says = [f"a microphone: a voice makes a tiny signal in it, {volts(small)}"]
+    if upto > 1:
+        two = D.layer()
+        two.line(mic[0] + r0, mic[1], tap[0] - box / 2, tap[1], c=BLUE, w=5)
+        two.rect(tap[0] - pipe / 2, bat[1] + 40, pipe, tap[1] - bat[1] - 40, fill="card", c="ink", sw=4, rx=0)
+        two.rect(tap[0], tap[1] - pipe / 2, out[0] - tap[0] - 60, pipe, fill="card", c="ink", sw=4, rx=0)
+        two.rect(bat[0] - 80, bat[1] - 45, 160, 90, fill=GREEN, c="ink", sw=4, rx=8)
+        two.rect(bat[0] + 80, bat[1] - 18, 14, 36, fill="ink", c="ink", sw=0, rx=2)
+        two.text(bat[0], bat[1] + 12, f"{fr(supply, 3)} V", size=size, c="#FFFFFF", bold=True)
+        two.text(bat[0] - 100, bat[1] + 12, "Pile", size=size, c="text", anchor="end", bold=True)
+        two.rect(tap[0] - box / 2, tap[1] - box / 2, box, box, fill="card", c=ORANGE, sw=7, rx=14)
+        two.text(tap[0], tap[1] + box / 2 + 44, "Transistor", size=size, c=ORANGE, bold=True)
+        s = 0.62 if up else 1
+        two.rect(out[0] - 60 * s, out[1] - 45 * s, 45 * s, 90 * s, fill="card", c="ink", sw=5, rx=4)
+        two.poly([(out[0] - 15 * s, out[1] - 45 * s), (out[0] + 55 * s, out[1] - 100 * s), (out[0] + 55 * s, out[1] + 100 * s), (out[0] - 15 * s, out[1] + 45 * s)], fill="card", op=1, c="ink", w=5)
+        two.text(out[0], out[1] - 100 * s - 26, "Haut-parleur" if not up else "Enceinte", size=size, c="text", bold=True)
+        two.rect(tap[0] - box * 0.34, tap[1] - 9, box * 0.68, 18, fill=RED, c="ink", sw=3, rx=3)
+        says.append(f"a battery of {fr(supply, 3)} volts, a loudspeaker, and between them the transistor, closed like a tap: the battery's current does not pass")
+    if upto > 2:
+        three, span = D.layer(), 1.6
+        three.rect(tap[0] - box / 2 + 5, tap[1] - box / 2 + 5, box - 10, box - 10, fill="card", c=None, sw=0, rx=10)
+        three.path([(tap[0], tap[1] - box / 2), (tap[0], tap[1]), (tap[0] + box / 2, tap[1])], c=CYAN, w=pipe * 0.5, draw=False, op=0.35)
+        slide = [box * 0.13 * abs(math.sin(math.pi * k / 16)) for k in range(17)]
+        three.anim("rect", {"x": [tap[0] - box * 0.34 - v for v in slide]}, span, loop=True, delay=0, y=tap[1] - 9, w=box * 0.34, h=18, rx=3, fill=RED, c="ink", sw=3)
+        three.anim("rect", {"x": [tap[0] + v for v in slide]}, span, loop=True, delay=0, y=tap[1] - 9, w=box * 0.34, h=18, rx=3, fill=RED, c="ink", sw=3)
+        down, along = tap[1] - bat[1] - 50, out[0] - 60 - tap[0]
+        for j in range(7):                     # the battery's current, by puffs
+            place = []
+            for k in range(33):
+                d = (down + along) * ((k / 32 + j / 7) % 1)
+                place.append((tap[0], bat[1] + 50 + d) if d < down else (tap[0] + d - down, tap[1]))
+            seen = [0 if abs(((k / 32 + j / 7) % 1) - 0.5) > 0.455 else 1 for k in range(33)]      # gone while it comes back to the battery
+            three.anim("circle", {"cx": [p[0] for p in place], "cy": [p[1] for p in place], "opacity": seen}, 2 * span, loop=True, delay=0, r=pipe * 0.22, fill=CYAN, c=None, w=0)
+        three.text(tap[0] + box / 2 + 20, bat[1] + (90 if not up else 60), "gros courant" if not up else "courant", size=size, c=CYAN, anchor="start", bold=True)
+        says.append("the tiny signal opens and closes the transistor in its own rhythm: the big current of the battery passes to the loudspeaker in the same rhythm")
+    if upto > 3:
+        four, y = D.layer(), out[1] + (150 if up else 190)
+        four.path(wave(out[0] - reach * 0.62, y, reach * (0.95 if up else 1.2), 52 if up else 72, 3), c=RED, w=7)
+        four.text(out[0] - (20 if up else 0), y + (100 if up else 126), f"× {fr(gain, 3)} = {volts(small * gain)}", size=size + 6, c=RED, bold=True)
+        says.append(f"the loudspeaker gets the same wave, {fr(gain, 3)} times bigger: {volts(small * gain)}; its energy comes from the battery")
+    return D.out(out=small * gain, says=says)
+
+
+# ---- SMOOTHING: the bumps of the mains once rectified, a capacitor filling the hollows
+def smooth_problem(state):
+    if not between(state.get("voltage", 12), 3, 400) or not between(state.get("load", 100), 10, 10_000):
+        return 'SMOOTHING "voltage": the top of the bumps, 3 to 400 (V; the mains: 325), "load": what the lamp is worth, 10 to 10000 (ohms)'
+    c = state.get("c", [100, 1000])
+    if not (isinstance(c, list) and len(c) <= 2 and all(between(v, 10, 10_000) for v in c) and c == sorted(set(c))):
+        return 'SMOOTHING "c": [] (no capacitor yet), 1 or 2 capacitors in microfarads (µF), 10 to 10000, the small one first (e.g. [100, 1000])'
+    return None
+
+
+BUMP = 0.01                    # seconds: the mains at 50 Hz, both halves turned the same way
+
+
+def smoothed(u, farad, load, bumps=4, per=60):
+    """[volts] over the bumps, the capacitor already going: it follows a bump up, then gives back until the next one."""
+    out, v = [], u
+    for n in range((bumps + 2) * per + 1):
+        t = n * BUMP / per
+        v = max(u * abs(math.sin(math.pi * t / BUMP)), v * math.exp(-BUMP / per / (load * farad)) if farad else 0)
+        out.append(v)
+    return out[2 * per:]
+
+
+def smooth_draw(state, width, height):
+    u, load, caps = state.get("voltage", 12), state.get("load", 100), state.get("c", [100, 1000])
+    D, up = Drawing(width, height), tall(width, height)
+    rows = len(caps) + 1
+    row, x0, x1, lamp = height / rows, 60 if up else 230, width - (170 if up else 450), width - (90 if up else 360)
+    curves = [smoothed(u, c * 1e-6, load) for c in (0, *caps)]
+    lows, says = [], []
+    for k, curve in enumerate(curves):
+        top, low = k * row + (70 if up else 46), (k + 1) * row - 34
+        X, Y = lambda n: x0 + (x1 - x0) * n / (len(curve) - 1), lambda v: low - (low - top) * v / u      # noqa: B023, E731
+        layer, name = D.layer(), "La tension" if not k else fr(caps[k - 1], 4, "µF")       # as the voice says it, never « 1 mF »
+        layer.line(x0, low, x1 + 10, low, c="ink", w=3)
+        if up:
+            layer.text(x0, top - 26, name, size=30, anchor="start", bold=True)
+        else:
+            for j, part in enumerate(name.split() if not k else [name]):
+                layer.text(x0 - 24 if not k else 110, (top + low) / 2 + (12 + 34 * (j - 0.5) if not k else 66), part, size=28 if not k else 34, anchor="end" if not k else "middle", bold=True)
+        if k:                                  # the capacitor itself: « voici un condensateur » over a curve alone was refused, three times (2026-12-25)
+            cx, cy, arm = (x0 + 250, top - 36, 22) if up else (110, (top + low) / 2 - 14, 44)
+            layer.line(cx, cy - arm, cx, cy - 8, c="ink", w=4)
+            layer.line(cx, cy + 8, cx, cy + arm, c="ink", w=4)
+            for side in (-8, 8):
+                layer.line(cx - arm * 0.9, cy + side, cx + arm * 0.9, cy + side, c=GREEN, w=7)
+            layer.text(cx + 40 if up else cx, cy + 10 if up else cy - arm - 12, "Condensateur", size=24, c=GREEN, anchor="start" if up else "middle", bold=True)
+            layer.path([(X(n), Y(v)) for n, v in enumerate(curves[0])], c="muted", w=2, dash=True, draw=False)
+            spare = [(X(n), Y(v)) for n, v in enumerate(curve)] + [(X(n), Y(v)) for n, v in reversed(list(enumerate(curves[0])))]
+            layer.poly(spare, fill=GREEN, op=0.3)
+        layer.path([(X(n), Y(v)) for n, v in enumerate(curve)], c=GREEN if k else BLUE, w=6)
+        lows.append(max(0.0, round(min(curve), 2)))
+        wide, mid = 26 if up else 38, (top + low) / 2           # a bulb, its cap below, its name: a plain disc was never seen as a lamp (2026-12-25)
+        layer.rect(lamp - wide * 0.42, mid + wide - 4, wide * 0.84, wide * 0.6, fill="#94A3B8", c="ink", sw=3, rx=4)
+        if not k:                              # once: the halos of the others need the room
+            layer.text(lamp, mid - wide - (16 if up else 24), "Lampe", size=24 if up else 28, bold=True)
+        if k:
+            glow(layer, lamp, (top + low) / 2, lows[-1] / u, radius=26 if up else 38)
+        else:                                  # off and on, over and over: the lamp flickers
+            layer.circle(lamp, (top + low) / 2, 26 if up else 38, fill="card", c="ink", w=3)
+            layer.anim("circle", {"opacity": [1, 0.6, 0, 0.6, 1]}, 0.5, loop=True, cx=lamp, cy=(top + low) / 2, r=26 if up else 38, fill=ORANGE)
+        layer.text(lamp + (0 if up else 96), (top + low) / 2 + (78 if up else 14), f"{fr(lows[-1], 2)} à {fr(u, 3, 'V')}", size=24 if up else 36, c="text", anchor="middle" if up else "start", bold=True)
+        says.append(f"no capacitor: the voltage goes in bumps, from 0 to {fr(u, 3)} volts, a hollow each time: the lamp flickers" if not k else
+                    f"a capacitor of {fr(caps[k - 1], 4)} microfarads, drawn on its row: it fills at each bump and gives back in the hollow (in green): the voltage stays between {fr(lows[-1], 2)} and {fr(u, 3)} volts"
+                    + (", the bigger the flatter" if k > 1 else ""))
+    return D.out(lows=[round(v, 2) for v in lows], says=says)
+
+
 # ---- PWM_LIGHT: a signal on part of the time, its mean voltage, the lamp
 def pwm_problem(state):
-    if not between(state.get("voltage", 5), 1, 48) or values_list(state, "duty", [20, 50, 90], 0, 100) is None:
-        return 'PWM_LIGHT "voltage": 1 to 48 (V), "duty": 2 or 3 shares of the time on, in % (e.g. [20, 50, 90])'
+    if not between(state.get("voltage", 5), 1, 48) or values_list(state, "duty", [20, 50, 90], 0, 100, least=1) is None:
+        return 'PWM_LIGHT "voltage": 1 to 48 (V), "duty": a list of 1 to 3 shares of the time on, in % (e.g. [20, 50, 90])'
     return None
 
 
@@ -1063,6 +1207,10 @@ def hair_draw(state, width, height):
 
 
 PIECES = {
+    "TRANSISTOR_TAP": Piece(SIZE, tap_problem, tap_draw,
+                            '{"step": n} the first n layers: 1 a microphone and its tiny signal, 2 a battery, a loudspeaker and between them the transistor, closed like a tap, 3 the tiny signal opens and closes it: '
+                            'the battery\'s big current passes in the same rhythm, 4 the same wave, bigger, at the loudspeaker; initial_state {"input": 0.01 (V), "gain": 100, "supply": 9 (V, the battery), '
+                            '"upto": 4 (1 to 4: the steps wanted)}', TALL),
     "HAIR_SCALE": Piece(SIZE, hair_problem, hair_draw,
                         '{"step": n}: 1 a hair, seen very large, 2 its width enlarged: transistors, 3 « plus de 1 000 côte à côte »: '
                         'how small a transistor is (recent chips); initial_state {}', TALL),
@@ -1112,6 +1260,9 @@ PIECES = {
     "RC_CHARGE": Piece(SIZE, rc_problem, rc_draw,
                        '{"step": n}: 1 the circuit and the axes, then the capacitor filled up to 1, 2, 3 and 5 time constants, '
                        'its voltage and the time read; initial_state {"r": 10000, "c": 0.0001, "voltage": 5} (ohms, farads)', TALL),
+    "SMOOTHING": Piece(SIZE, smooth_problem, smooth_draw,
+                       '{"step": n}: 1 the rectified mains, its bumps and hollows, the lamp flickering, then for each capacitor the voltage it holds up, what it gives back in the '
+                       'hollows in green, the lamp steadier; initial_state {"voltage": 12, "load": 100 (ohms), "c": [100, 1000] ([] : the bumps alone; 1 or 2 values in µF, the small one first)}', TALL),
     "PWM_LIGHT": Piece(SIZE, pwm_problem, pwm_draw,
                        '{"step": n} for each share in turn: the signal on and off, then its mean voltage and the lamp; '
                        'initial_state {"voltage": 5, "duty": [20, 50, 90]} (% of the time on, 2 or 3)', TALL),
@@ -1122,20 +1273,22 @@ PIECES = {
 }
 # what each one is for, as the script writer chooses it (app/pieces/show.py)
 WHAT = {
+    "TRANSISTOR_TAP": "how a transistor amplifies a sound: a tiny signal from a microphone opens and closes the way of a battery's big current to a loudspeaker",
     "TRANSISTOR_SWITCH": "what ONE transistor does: a switch moved by a voltage, 0 V blocks, 5 V lets the current through to a lamp",
     "HAIR_SCALE": "how small a transistor is: more than 1 000 side by side across a hair",
     "CHIP_ZOOM": "what is inside a chip: a crowd of tiny switches (transistors) at work",
-    "BIT_VALUES": "how zeros and ones write a number: cases worth 8, 4, 2, 1, the ones lit add up to 5 (each worth doubles from RIGHT to left: say « 1, 2, 4, 8 », or « 8, 4, 2 et 1 » without « en doublant »; 4 cases stop at 15; it lights each case needed ONCE, from left to right, then the total: never a case alone, then another alone)",
+    "BIT_VALUES": "how zeros and ones write a number: cases worth 8, 4, 2, 1, the ones lit are added (each worth doubles from RIGHT to left: say « 1, 2, 4, 8 », or « 8, 4, 2 et 1 » without « en doublant »; 4 cases stop at 15; it lights each case needed ONCE, from left to right, then the total: never a case alone, then another alone)",
     "POWER_CUT": "what a processor, a memory and a disk each keep: a file loaded, then the power cut, only the disk still holds it",
     "TEXT_BITS": "how a machine receives a text: real letters, their numbers, their bits, the voltages on a wire (never for a number: the character « 5 » is 53, not 5: a number is BIT_VALUES)",
     "CODE_RUN": "how a program is translated and run: a real line of code, its real machine code, the registers changing",
-    "GATE_SWITCHES": "how transistors decide: two switches, the four cases, the lamp (AND in series, OR side by side)",
+    "GATE_SWITCHES": "how two commands decide, drawn as two ordinary switches (no transistor drawn): the four cases, the lamp (AND in series, OR side by side)",
     "BINARY_ADD": "how a machine counts: an addition in base 2 with its carries",
-    "CLOCK_RACE": "clock, frequency, instructions per cycle, cores: two processors over the same time, what each finishes",
+    "CLOCK_RACE": "clock and frequency: two processors over the same time, their ticks, what each finishes (no cores drawn)",
     "LED_RESISTOR": "Ohm's law on an LED: what each resistor does to the current and the light, the LED that burns out",
     "LAMPS": "series and parallel: the same lamps wired both ways, volts, amps and light",
-    "VOLTAGE_DIVIDER": "a voltage split in two, a sensor read by a microcontroller",
-    "RC_CHARGE": "a capacitor filling, a delay, the time constant",
-    "PWM_LIGHT": "dimming a light or slowing a motor by switching on and off (PWM)",
+    "VOLTAGE_DIVIDER": "a voltage split in two by two resistors, the output read (no sensor, no microcontroller drawn)",
+    "RC_CHARGE": "a capacitor filling slowly through a resistor, a delay, the time constant (it only fills: smoothing is SMOOTHING)",
+    "SMOOTHING": "a capacitor smoothing a voltage: the bumps of the mains, the hollows it fills by giving back what it stored, a small one then a big one",
+    "PWM_LIGHT": "dimming a lamp by switching on and off (PWM; no motor drawn)",
     "AMPLIFIER": "a signal amplified, and cut when the supply is reached (saturation, AOP, transistor)",
 }

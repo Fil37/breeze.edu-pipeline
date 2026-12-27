@@ -35,7 +35,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import channel_dir, find_route, finish, llm_call, load_json, ask_json, run_standalone, save_json
 from app.language_examples import foreign_quotes, tokens
 from app import channel_profiles, compute_catalog, provenance, series, story_contract
+from app.agent import decide
 from app.qa_feedback import feedback_section, targeted_scenes
+from app.pieces import placed
 from app.pieces.show import drawn_channel, show_problems, show_rules, undrawable
 
 AGENT = "agent003"
@@ -463,6 +465,7 @@ def script_problems(answer, domain=None, acts=None, outline=None, drawn=False):
     scenes = answer.get("scenes") or []
     return (undefined_acronyms(scenes, answer.get("plan")) + bare_digits(scenes, answer.get("plan"))
             + (repeated_examples(scenes) if domain == "language" else [])
+            + series.made_problems(scenes, outline) + series.length_problems(scenes, outline) + series.opening_problems(scenes, outline)
             + (show_problems(scenes, domain, in_series=(outline or {}).get("series") or False) if drawn else [])
             + acts_problems(scenes, acts) + episode_problems(scenes, outline or {})
             + story_problems(scenes, outline)
@@ -497,6 +500,7 @@ screen shows); every number, unit and name; every fact; the order of the ideas; 
 its example; the words in the plan that announce each part; about the same length (within 10 %).
 IMPORTANT: PERFECT FRENCH. Answer with JSON only, the same shape:
 {{"scenes": [{{"scene_id": 1, "narration_text": "..."}}], "plan": "..."}}"""
+PLAN_LOST = "the plan lost the words announcing its parts"
 EDIT_LENGTH = 0.15         # the edited script's words: within this share of the original's
 
 
@@ -526,7 +530,7 @@ def edit_problems(before, after, plan_cues=()):
             problems.append(f"scene {a.get('scene_id')}: the numbers changed")
     plan = after.get("plan")
     if before.get("plan") is not None and (not isinstance(plan, str) or any(c.lower() not in plan.lower() for c in plan_cues)):
-        problems.append("the plan lost the words announcing its parts")
+        problems.append(PLAN_LOST)
     words = lambda texts: sum(len(str(t).split()) for t in texts)
     w0, w1 = words(s.get("narration_text") for s in old), words(b.get("narration_text") for b in new if isinstance(b, dict))
     if w0 and abs(w1 - w0) > EDIT_LENGTH * w0:
@@ -545,39 +549,103 @@ def copy_edit(answer, domain, acts, outline, drawn=False):
     except Exception as exc:               # the edit is a bonus: never the reason a script is lost
         return answer, f"copy-edit skipped ({type(exc).__name__}: {exc})"
     cues = [str(p.get("cue") or "") for p in (plan or {}).get("parts") or [] if p.get("cue")]
+    given, texts = isinstance(after, dict) and after.get("scenes"), before["scenes"]
+    if isinstance(given, list) and len(given) == len(texts):      # a scene whose figures, quotes or length changed stays as it was, not the seven others with it
+        size = lambda t: len(str(t).split())      # noqa: E731
+        right = lambda a, b: isinstance(b, dict) and not [p for p in edit_problems({"scenes": [a]}, {"scenes": [b]}) if p.startswith("scene")] \
+            and abs(size(b["narration_text"]) - size(a["narration_text"])) <= max(3, EDIT_LENGTH * size(a["narration_text"]))      # noqa: E731
+        after = {**after, "scenes": [b if right(a, b) else {**a} for a, b in zip(texts, given)]}
     problems = edit_problems(before, after if isinstance(after, dict) else {}, cues)
-    edited = json.loads(json.dumps(answer))
+    if PLAN_LOST in problems:                  # only the plan stays as it was: every correction of the scenes was thrown away for it, on each trial of 2026-12-25
+        problems, after = [p for p in problems if p != PLAN_LOST], {**after, "plan": before["plan"]}
+    edited, back = json.loads(json.dumps(answer)), []
     if not problems:
-        for scene, text in zip(edited["scenes"], after["scenes"]):
+        count = lambda script: len(script_problems(script, domain, acts, outline, drawn)[0])      # noqa: E731
+        for number, (scene, text) in enumerate(zip(edited["scenes"], after["scenes"])):
+            was = json.loads(json.dumps(scene))
+            again = placed.retold(scene, text["narration_text"].strip()) if scene.get("told") else None
+            if scene.get("told") and again is None:       # its passages cannot be found again: this scene stays as it was
+                continue
             scene["narration_text"] = text["narration_text"].strip()
+            if again:
+                scene["told"] = again
+                placed.join_told(scene)
+            if scene["narration_text"] != was["narration_text"]:        # scene by scene: one that says a word too many on a step had every correction thrown away (13 times of 16, 2026-12-27)
+                alone = {**edited, "scenes": [*edited["scenes"][:number], was, *edited["scenes"][number + 1:]]}
+                if count(edited) > count(alone):
+                    edited["scenes"][number] = was
+                    back.append(str(scene.get("scene_id")))
         if plan:
-            edited["plan"]["narration"] = after["plan"].strip()
-        old, new = script_problems(answer, domain, acts, outline, drawn)[0], script_problems(edited, domain, acts, outline, drawn)[0]
-        if len(new) > len(old):
-            problems = [f"new problems: {new}"]
+            spoken, edited["plan"]["narration"] = edited["plan"]["narration"], after["plan"].strip()
+            if count(edited) > count({**edited, "plan": {**edited["plan"], "narration": spoken}}):
+                edited["plan"]["narration"] = spoken
     if problems:
         return answer, f"copy-edit dropped: {problems}"
     changed = sum(a.get("narration_text") != b["narration_text"] for a, b in zip(answer["scenes"], edited["scenes"]))
-    return edited, f"copy-edit: {changed} scene(s) rewritten"
+    return edited, f"copy-edit: {changed} scene(s) rewritten" + (f", scene(s) {', '.join(back)} kept as they were (new problems)" if back else "")
+
+
+TRUE_PROMPT = """You check the facts of a short French educational video for beginners BEFORE anything is drawn. Its voice, scene by scene, cut in passages; DRAWN: what each step's picture shows, worked
+out by the program, exact.
+{scenes}
+Find ONLY the passages that say something false, or stronger than the truth: an absolute that is not (« instantanément », « parfaitement régulière », « toujours », « garantit », « complètes »), a figure
+rounded and said as exact, a cause that is not the cause, a maximum said as the final value, a certainty about what is only likely, a sentence that does not agree with DRAWN at that step.
+Not a fault: a simplification that stays true, what is left out, a round figure said with « environ », style, a question, the announcement of the next video.
+For each: the passage's scene and number, and "say": the WHOLE passage again with the least change (take the word out, or soften it: « presque », « environ », « peut », « jusqu'à »), as short,
+the same figures, no new object, no new idea. Answer with JSON only: {{"wrong": [{{"scene_id": "2", "passage": 1, "why": "...", "say": "..."}}]}}, {{"wrong": []}} when all is right."""
+
+
+def made_true(answer, domain, outline, drawn):
+    """The facts read before the drawings: « instantanément », « parfaitement régulière », « le prix final » were found once everything was drawn, a revision each (5 of the 19 of
+    2026-12-27). A passage is replaced only when it keeps its figures and brings no new problem; the reading is a bonus, never the reason a script is lost."""
+    scenes = [s for s in answer.get("scenes") or [] if isinstance(s, dict) and s.get("told")]
+    if not scenes:
+        return answer
+    listed = "\n".join(f"scene {s.get('scene_id')}, DRAWN: {placed.listed(placed.due(s) or []) or 'one picture'}\n" + "\n".join(f"   passage {n} (step {t['step']}): {t['say']}" for n, t in enumerate(s["told"], 1)) for s in scenes)
+    try:
+        found = ask_json(llm_call, TRUE_PROMPT.format(scenes=listed))
+        rows = [r for r in found.get("wrong") or [] if isinstance(r, dict)]
+    except Exception as exc:
+        print(f"--- {AGENT}: facts not read ({type(exc).__name__}: {str(exc)[:120]})", file=sys.stderr, flush=True)
+        return answer
+    figures = lambda t: sorted(re.findall(r"\d+(?:[.,]\d+)?", t))      # noqa: E731
+    count = lambda script: len(script_problems(script, domain, outline.get("acts"), outline, drawn)[0])      # noqa: E731
+    for row in rows:
+        scene = next((s for s in answer["scenes"] if str(s.get("scene_id")) == str(row.get("scene_id"))), None)
+        n, say = row.get("passage"), str(row.get("say") or "").strip()
+        if not scene or not isinstance(n, int) or not 1 <= n <= len(scene.get("told") or []) or not say:
+            continue
+        was = scene["told"][n - 1]["say"]
+        if say == was or figures(say) != figures(was) or ("?" in was) != ("?" in say) or len(say.split()) > len(was.split()) + 4:
+            continue
+        new = json.loads(json.dumps(scene))
+        new["told"][n - 1]["say"] = say
+        placed.join_told(new)
+        one = {**answer, "scenes": [new if s is scene else s for s in answer["scenes"]]}
+        if count(one) <= count(answer):
+            answer = one
+            print(f"--- {AGENT}: scene {row['scene_id']}, made true: « {was} » -> « {say} » ({str(row.get('why'))[:160]})", file=sys.stderr, flush=True)
+    return answer
 
 
 TARGETED_PROMPT = """You revise the narration of a short animated educational video. Here is its whole script (JSON):
 {script}
 
 The QA asked for corrections on scene(s) {ids} only. Rewrite ONLY those scenes:
-- fix exactly what the QA asked, nothing else;
+- fix exactly what the QA asked, nothing else, with the least change: take out or soften the words that are wrong; what is missing is never added by naming a thing that this scene's picture does not show (a regulator named at the end, and drawn nowhere, cost another revision);
 - keep each scene's role in the video, the facts and the words the other scenes rely on, and the language;
 - keep about the same length; the narrator speaks about {pace} words per second: set duration_sec accordingly;
 - never change, return or renumber the other scenes.
 {rules}
 Answer with JSON only:
-{{"scenes": [{{"scene_id": ..., "narration_text": "...", "duration_sec": 15, "key_visual_moment": "..."{show}}}]}}"""
+{{"scenes": [{{"scene_id": ..., "narration_text": "...", "duration_sec": 15, "key_visual_moment": "..."{show}}}]}}
+A scene that has "told": rewrite "told" ([{{"step": 1, "say": "..."}}], what is said while each step of its drawing appears, in order, 0 for what an earlier scene already showed; narration_text is made of them), not narration_text."""
 TARGETED_DROP = """- a scene (never the first nor the last) whose idea another scene already shows is left out rather than rewritten: answer {"scene_id": ..., "drop": true} for it;
 """
 TARGETED_SHOW = ', "show": {"piece": "...", "state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}'
 
 
-def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False):
+def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False, domain=None):
     """A revision the QA aimed at some scenes asks the model for those scenes only (user request 2026-12-07: the
     Riemann revision for one word of scene 9 rewrote all 14 scenes, renumbered them, and agent004 redrew all 14).
     Returns the previous script with the rewritten scenes, or None (the full rewrite is then asked) when there is
@@ -590,6 +658,9 @@ def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False
     script = {"scenes": old, "plan": (previous.get("plan") or {}).get("narration") if isinstance(previous.get("plan"), dict) else None}
     answer = ask_json(llm_call, TARGETED_PROMPT.format(script=json.dumps(script, ensure_ascii=False), ids=", ".join(wanted),
                                                             pace=pace, rules=(TARGETED_DROP if in_series else "") + rules, show=TARGETED_SHOW if drawn else ""))
+    for scene in (answer or {}).get("scenes") or []:
+        if isinstance(scene, dict):
+            placed.join_told(scene)
     gone = [str(s.get("scene_id")) for s in (answer or {}).get("scenes") or [] if in_series and isinstance(s, dict) and s.get("drop") is True]
     gone = [i for i in gone if i in wanted and i not in (ids[0], ids[-1])][:max(0, len(ids) - series.SCENES[0])]
     new = {str(s.get("scene_id")): s for s in (answer or {}).get("scenes") or []
@@ -602,7 +673,8 @@ def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False
         if sid in gone:
             continue
         if sid in targets:
-            done = dict(scene, narration_text=new[sid]["narration_text"].strip())
+            done = dict(scene, narration_text=new[sid]["narration_text"].strip(), told=new[sid].get("told"))
+            placed.join_told(done)
             try:
                 done["duration_sec"] = float(new[sid].get("duration_sec") or 0) or len(done["narration_text"].split()) / pace
             except (TypeError, ValueError):
@@ -613,6 +685,8 @@ def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False
                 done["film"] = new[sid]["film"]
             if isinstance(new[sid].get("show"), dict):          # a drawn channel's picture, chosen again
                 done["show"] = new[sid]["show"]
+                if in_series and domain and undrawable([done], domain, False) and not undrawable([scene], domain, False):      # a piece that does not exist (POTENTIOMETER): the picture it had
+                    done["show"] = scene["show"]
             scene = done
         scenes.append(scene)
     plan = previous.get("plan")
@@ -621,6 +695,65 @@ def targeted_script(previous, targets, rules, pace, drawn=False, in_series=False
         if isinstance(plan, dict) and isinstance(plan.get("parts"), list):
             plan = {**plan, "parts": [p for p in plan["parts"] if str(p.get("scene_id")) not in gone]}
     return {"scenes": scenes, "plan": plan, "question": previous.get("question")}
+
+
+RECHECKS = 3
+
+
+def named(problem):
+    """The scenes a problem speaks of."""
+    head = problem.split(":")[0]
+    return set(re.findall(r"\bscenes? (\d\w*)", head)) | set(re.findall(r"(?:\band|,) (\d\w*)\b", head) if head.startswith("scenes") else [])
+
+
+def with_answer(answer, rules, pace, drawn, domain, outline):
+    """The voice says the answer in words before it stops: the eardrum bent on screen and « that is the pain » was never said, the review let it through (trial « plongeur », 2026-12-26).
+    The last scene alone is asked again, once, and kept only when it brings no new problem."""
+    part = outline.get("series") or {}
+    voice = lambda a: {"question": part.get("question"), "voice_of_the_video": " ".join(str(s.get("narration_text") or "") for s in a["scenes"])}      # noqa: E731
+    if not part.get("question") or not answer.get("scenes") or not decide.refused(decide.ANSWERED, voice(answer)):
+        return answer
+    last = str(answer["scenes"][-1].get("scene_id"))
+    print(f"--- {AGENT}: the answer is never said: scene {last} asked again", file=sys.stderr, flush=True)
+    again = targeted_script(answer, {last}, rules + f"\nThis last scene stops before the answer. The video's question: « {part['question']} ». Say its answer in plain words on the last step of the drawing"
+                            f" (the idea: {part.get('idea') or ''}), every step of the drawing told, nothing named that is not drawn.\n", pace, drawn, True, domain)
+    if not again:
+        return answer
+    again = series.impose(again, outline)
+    hard = lambda a: [p for p in script_problems(a, domain, outline.get("acts"), outline, drawn)[0] if not p.startswith(SOFT)]      # noqa: E731
+    return again if len(hard(again)) <= len(hard(answer)) else answer
+
+
+def recheck(answer, rules, pace, drawn, domain, outline, targets=None):
+    """Scenes read by the script's checks after the QA had them rewritten, or (targets) still wrong in a first text: what is wrong in them is asked again,
+    only there, the other scenes untouched. The best answer is kept."""
+    mine = targets is not None
+    targets = targets if mine else targeted_scenes() or set()
+
+    def wrong(script):
+        return [p for p in script_problems(script, domain, outline.get("acts"), outline, drawn)[0] if not p.startswith((*((SOFT,) if isinstance(SOFT, str) else SOFT), "plan:")) and (not named(p) or named(p) & targets)]      # "plan:": no scene can repair it
+    problems, tried = wrong(answer), []
+    for _ in range(RECHECKS):
+        left = {str(s.get("scene_id")) for s in answer["scenes"]} & targets
+        if not problems or not left:
+            break
+        print(f"--- {AGENT}: the rewritten scene(s) asked again: {problems}", file=sys.stderr, flush=True)
+        again = targeted_script(answer, left, rules + "\nYour rewriting of these scenes still has these problems, fix them all:\n" + "\n".join(f"- {p}" for p in [*problems, *tried])
+                                + "\n", pace, drawn, bool(outline.get("series")), domain)
+        if again and mine:                     # a first text: its pictures were made with the plan
+            again = series.impose(again, outline)
+        tried = []
+        for sid in sorted(left) if again else []:              # scene by scene: a right one was thrown away with a wrong one, and the same list asked again, word for word
+            new = next((s for s in again["scenes"] if str(s.get("scene_id")) == sid), None)
+            one = {**answer, "scenes": [new if str(s.get("scene_id")) == sid else s for s in answer["scenes"] if new or str(s.get("scene_id")) != sid], "plan": again.get("plan") if not new else answer.get("plan")}
+            more = wrong(one)
+            if len(more) < len(problems):
+                answer, problems = one, more
+            else:                              # what was wrong in the refused try, told too
+                tried += [f"(your last try) {p}" for p in more if p not in problems]
+    if problems:
+        print(f"--- {AGENT}: the rewritten scene(s) still have: {problems}", file=sys.stderr, flush=True)
+    return answer
 
 
 def kept_words(scenes, previous):
@@ -655,11 +788,13 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             least, most = round(STORY_WORDS[0] * factor), round(STORY_WORDS[1] * factor)
         domain = (find_route(routes, channel_id) or {}).get("domain")
         drawn = domain != "language" and drawn_channel(channel_id)      # the picture is chosen with the words
-        drawing = show_rules(domain, about=json.dumps(outline, ensure_ascii=False), built=not outline.get("series")) + series.script_rules(outline) if drawn else ""
+        drawing = show_rules(domain, about=json.dumps(outline, ensure_ascii=False), built=not outline.get("series"),
+                             made=None if qa_feedback else outline.get("pictures") if outline.get("drawings") else None) + series.script_rules(outline) + series.made_note(outline) if drawn else ""
         if outline.get("series"):          # one idea, about two minutes, for a beginner (app/series.py)
             least, most = (round(n * pace / WORDS_PER_SEC) for n in series.WORDS)
+            least = min(least, series.room(outline)) if series.room(outline) < series.THIN else least       # 110 words asked twice of drawings that had room for 60: refused, never repaired (trial « epargne », 2026-12-27)
         rules = drawing + qa_section + style_rules(outline, domain) + (FORMULA_RULES if domain in FORMULA_DOMAINS else "") + (LANGUAGE_RULES if domain == "language" else "")
-        answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace, drawn, bool(outline.get("series"))) if qa_feedback else None
+        answer = targeted_script(load_json(output_path), targeted_scenes(), rules, pace, drawn, bool(outline.get("series")), domain) if qa_feedback else None
         if answer:
             print(f"--- {AGENT}: targeted revision: only scene(s) {', '.join(sorted(targeted_scenes()))} asked again",
                   file=sys.stderr, flush=True)
@@ -674,10 +809,17 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
             + (STORY_RULES.format(least=least, most=most) if story else "")
             + drawing + "\nAnswer with JSON only", 1)
         if drawn:
+            if outline.get("drawings"):
+                prompt = prompt.replace('"narration_text": "...", "duration_sec"', '"told": [{"step": 1, "say": "..."}, {"step": 2, "say": "..."}], "duration_sec"')
             prompt = prompt.replace('"key_visual_moment": "..."}]', '"key_visual_moment": "...", "show": {"piece": "...", '
                                     '"state": {...}, "need": "...", "why": "...", "idea": "...", "sees": "...", "result": "..."}}]')
+        shorter = lambda script: {**script, "scenes": [placed.tightened(s, lambda p: ask_json(llm_call, p)) if isinstance(s, dict) else s for s in script.get("scenes") or []]} if outline.get("series") else script      # noqa: E731
+        if answer:
+            answer = shorter(series.announced(answer, outline))
+        if answer:                         # checked too: a scene rewritten for the QA went on with its mistakes, and came back as one more revision (2026-12-25)
+            answer = recheck(answer, rules, pace, drawn, domain, outline)
         targeted, built = bool(answer), not outline.get("series")        # a part of a series shows ready drawings only
-        answer = answer or ask_json(llm_call, prompt)
+        answer = answer or shorter(series.impose(ask_json(llm_call, prompt), outline))
         acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
         # a channel with its own length (the German run 5 of 2026-11-20: 419 words for 270 to 330) is held to it
         capped = isinstance((settings.get("voice_by_channel", {}).get(channel_id) or {}).get("words"), list)
@@ -685,7 +827,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         too_long = capped and words > most
         # once more, told what: a viewer never lost on a word, nor rushed. A part of a series: up to three times, correcting its own
         # script (2026-12-22: written again from nothing, the same picture came back twice)
-        for _ in range(3 if outline.get("series") else 1):
+        for _ in range(2 if outline.get("series") else 1):
             too_long = capped and words > most
             if targeted or not (acronyms or words < least or too_long):
                 break
@@ -693,17 +835,26 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                 + ([LONG_NOTE.format(words=words, most=most)] if too_long else [])
             print(f"--- {AGENT}: asked again: {notes}", file=sys.stderr, flush=True)
             before = f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n" if outline.get("series") else ""
-            again = ask_json(llm_call, prompt + before + RETRY_NOTE.format(problems="\n".join(notes)))
+            again = series.impose(ask_json(llm_call, prompt + before + RETRY_NOTE.format(problems="\n".join(notes))), outline)
+            again = shorter(again)
             left, more = script_problems(again, domain, outline.get("acts"), outline, drawn)
             shortfall = lambda n: max(0, least - n) + (max(0, n - most) if capped else 0)
             if again.get("scenes") and len(left) <= len(acronyms) and (len(left), shortfall(more)) < (len(acronyms), shortfall(words)):
                 answer, acronyms, words = again, left, more
+        hard = [p for p in acronyms if not p.startswith(SOFT)]
+        if outline.get("series") and not targeted and hard and answer.get("scenes"):      # what is left after a whole rewriting: only the scenes concerned
+            ids = {str(s.get("scene_id")) for s in answer["scenes"]}
+            answer = recheck(answer, rules, pace, drawn, domain, outline, set().union(*map(named, hard)) & ids or ids)
+            acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
         stuck = undrawable(answer.get("scenes") or [], domain, built) if drawn else []
         if stuck:                              # the same impossible picture after every attempt: the stronger model, once
             print(f"--- {AGENT}: pictures that cannot be drawn, asked to the stronger model: {stuck}", file=sys.stderr, flush=True)
             again = ask_json(llm_call, prompt + f"\nYour previous answer, to correct (keep what is right):\n{json.dumps(answer, ensure_ascii=False)}\n"
                                             + RETRY_NOTE.format(problems="\n".join(stuck + [a for a in acronyms if a not in stuck])), difficult=True)
-            if again.get("scenes") and len(undrawable(again["scenes"], domain, built)) < len(stuck):
+            again = series.impose(again, outline)              # its text comes in passages, as everywhere else (trial « pwm » crashed on it)
+            for scene in again.get("scenes") or []:
+                placed.join_told(scene)
+            if again.get("scenes") and all(s.get("narration_text") for s in again["scenes"]) and len(undrawable(again["scenes"], domain, built)) < len(stuck):
                 answer = again
                 acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
                 stuck = undrawable(answer["scenes"], domain, built)
@@ -712,6 +863,9 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         if answer.get("scenes"):
             answer, note = copy_edit(answer, domain, outline.get("acts"), outline, drawn)
             print(f"--- {AGENT}: {note}", file=sys.stderr, flush=True)
+            answer = with_answer(answer, rules, pace, drawn, domain, outline)
+            if outline.get("series") and drawn:
+                answer = made_true(answer, domain, outline, drawn)
             acronyms, words = script_problems(answer, domain, outline.get("acts"), outline, drawn)
     except (RuntimeError, ValueError) as exc:
         return finish(channel_id, AGENT, "script", "critical", output_path, error=str(exc))
@@ -724,7 +878,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         print(f"--- {AGENT}: targeted revision: scene(s) {', '.join(kept)} kept word for word", file=sys.stderr, flush=True)
 
     soft = [a for a in acronyms if a.startswith(SOFT)]
-    acronyms = [a for a in acronyms if not a.startswith(SOFT)]
+    soft += [a for a in acronyms if "nothing is said on step(s)" in a]      # asked again up to three times by then: a label may be wrong, the voice is read by the review
+    acronyms = [a for a in acronyms if a not in soft]
     if soft:
         print(f"--- {AGENT}: left as it is: {soft}", file=sys.stderr, flush=True)
     broken = story_problems(scenes, outline)
@@ -757,7 +912,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     provenance.register_artifact(run_id, channel_id, "script.json", AGENT)
 
     longest = STORY_MAX_SEC if outline.get("format") == "story" else 200
-    shortest = 40 if outline.get("series") else 60        # a part of a series: one idea, 110 words at least
+    shortest = 50 if outline.get("series") else 60        # a part of a series: one idea; its real length is held by its words (series.WORDS)
     status = "healthy" if shortest <= script["total_duration_sec"] <= longest and not acronyms and words >= least else "not_healthy"
     short = [s.get("scene_id") for s in scenes if len(str(s.get("narration_text", "")).split()) < MIN_SCENE_WORDS]
     return finish(channel_id, AGENT, "script", status, output_path,

@@ -15,6 +15,7 @@ width, height) -> {"layers": [...], ...}; doc: what agent004 tells the LLM (set_
 """
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -22,6 +23,7 @@ COLORS = {"ink": "var(--ink)", "text": "var(--text)", "muted": "var(--muted)", "
           "card": "var(--card)", "border": "var(--border)", "bg": "var(--bg)",
           "second": "var(--second, #F59E0B)"}   # the second colour of a theme (chalk: gold), else orange
 BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK = "#3B82F6", "#F59E0B", "#10B981", "#EF4444", "#8B5CF6", "#06B6D4", "#EC4899"
+WATER = "#1C9AD6"           # water is blue on every channel: a theme's own blue may be an ink (grey on the paper of the physics channel)
 PALETTE = (BLUE, ORANGE, GREEN, RED, PURPLE, CYAN, PINK)
 
 
@@ -32,6 +34,39 @@ class Piece:
     draw: Callable
     doc: str
     tall: tuple = None        # its size in the vertical video, when draw() composes it in height (height over 0.8 width)
+
+    def __post_init__(self):
+        """Every drawing can stop on a step, "upto": the next scene goes on with the SAME example. Without it, the same drawing in two scenes was only accepted with other values, and the
+        model invented them: a siren at 400 then 2 Hz, a fridge at 1 000 then 1 200 J (trials of 2026-12-26). A piece whose notes speak of "upto" does it itself."""
+        if '"upto"' in self.doc:
+            return
+        whole, why = self.draw, self.problem
+
+        def problem(state):
+            if not isinstance(state, dict) or "upto" not in state:
+                return why(state)
+            rest, upto = {k: v for k, v in state.items() if k != "upto"}, state["upto"]
+            wrong = why(rest)
+            if wrong:
+                return wrong
+            most = len(whole(rest, *self.size)["layers"])
+            return None if isinstance(upto, int) and not isinstance(upto, bool) and 1 <= upto <= most else f'"upto": how many of its steps are drawn, 1 to {most} with these values'
+
+        def draw(state, width, height):
+            if "upto" not in state:
+                return whole(state, width, height)
+            return cut(whole({k: v for k, v in state.items() if k != "upto"}, width, height), state["upto"])
+        self.problem, self.draw = problem, draw
+
+
+def cut(drawn, upto):
+    """The first `upto` layers of a drawing, as they are when nothing comes after: what a later layer would dim or take away stays."""
+    layers = []
+    for layer in drawn["layers"][:upto]:
+        items = [{k: v for k, v in item.items() if not (k in ("until", "with") and isinstance(v, int) and v >= upto)} for item in layer["items"]]
+        gone = isinstance(layer.get("fade_after"), int) and layer["fade_after"] >= upto
+        layers.append({**{k: v for k, v in layer.items() if not (gone and k in ("fade_after", "hide"))}, "items": items})
+    return {**drawn, "layers": layers, **({"says": drawn["says"][:upto]} if drawn.get("says") else {})}
 
 
 def colour(c):
@@ -55,7 +90,16 @@ def fr(v, digits=3, unit=""):
         if "." in text:
             text = text.rstrip("0").rstrip(".")
         text = text.replace(",", " ").replace(".", ",")
-    return f"{text} {unit}".strip() if unit else text
+    return f"{text} {one_of(unit) if abs(v) < 2 else unit}".strip() if unit else text
+
+
+SAME_ALONE = {"repas", "fois", "mois", "pois", "bras", "cours", "tas", "bus", "souris", "avis", "colis", "jus", "tapis", "prix", "bois", "corps", "temps"}
+
+
+def one_of(unit):
+    """« billets » -> « billet », « places de cinéma » -> « place de cinéma »: « 1 billets » was written on a drawing (trial « rarete », 2026-12-27)."""
+    head, *rest = str(unit).split(" ") or [""]
+    return " ".join([head[:-1] if head.endswith("s") and head.isalpha() and (len(head) > 3 or head == "ans") and head.lower() not in SAME_ALONE else head, *rest])
 
 
 def money(v, unit="€"):
@@ -222,8 +266,28 @@ class _Random:
         return self.x / 233280
 
 
+ASKED = None          # while limits_of() listens: the specs check_numbers was given
+
+
+def limits_of(piece):
+    """The limits of a drawing's values that its notes do not say, read in its own check: « "rate" 0.1 to 60 ». 21 drawings of 79 kept theirs to themselves: savings were planned with a
+    price doubling in a year, refused three times by BASKET, then told by a table of one line (r26, 2026-12-27)."""
+    global ASKED
+    ASKED = []
+    try:
+        piece.problem({})
+    except (KeyError, TypeError, ValueError, IndexError):      # a drawing that needs its values: what was asked before is enough
+        pass
+    asked, ASKED = ASKED, None
+    said = lambda v: re.search(rf"(?<![\d.]){re.escape(f'{v:g}')}(?!\d)", piece.doc)      # noqa: E731
+    plain = lambda v: f"{v:.0f}" if v == int(v) else f"{v:g}"      # noqa: E731
+    return ", ".join(f'"{k}" {plain(low)} to {plain(high)}' for spec in asked for k, (low, high, _) in spec.items() if not (said(low) and said(high)))
+
+
 def check_numbers(state, spec):
     """spec: {key: (low, high, required)} -> the first problem, or None."""
+    if ASKED is not None:
+        ASKED.append(spec)
     for key, (low, high, required) in spec.items():
         v = state.get(key)
         if v is None and not required:

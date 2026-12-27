@@ -420,6 +420,10 @@ def power_of_ten(v):
     """1.5e9 -> "1,5 × 10⁹"; a value under a million is written in full."""
     if v < 1e6:
         return fr(v, 6)
+    for size, name in ((1e9, "milliard"), (1e6, "million")):
+        if size <= v < 1e12:                       # said by the voice as it is read: « dix puissance neuf » means nothing to a beginner (2026-12-27)
+            lead = round(v / size, 2)
+            return f"{fr(lead)} {name}{'s' if lead >= 2 else ''}"
     power = math.floor(math.log10(v) + 1e-12)
     lead, high = round(v / 10 ** power, 2), str(power).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
     return f"10{high}" if lead == 1 else f"{fr(lead)} × 10{high}"
@@ -437,13 +441,19 @@ def magnitude_problem(state):
         return 'MAGNITUDE_BARS "what": what is counted, 40 characters at most'
     if not short_text(sentence, 40):
         return 'MAGNITUDE_BARS "sentence": 40 characters at most'
+    from app.pieces.show import times_said
+    ratios = [a["value"] / b["value"] for a in bars for b in bars if a["value"] > b["value"]]
+    if ratios and any(all(abs(n / r - 1) > 0.05 for r in ratios) for n in times_said(sentence)):
+        return f'MAGNITUDE_BARS "sentence": « {sentence} », and its bars are {", ".join(fr(float(f"{r:.2g}")) for r in ratios)} times apart: this figure, with « environ »'
     return None
 
 
 def magnitude_draw(state, width, height):
     bars, endless, sentence = state["bars"], state.get("endless"), state.get("sentence")
     tall, rows = _tall(width, height), len(state["bars"]) + bool(endless)
-    top = math.ceil(max(math.log10(b["value"]) for b in bars) / 3 + 1e-9) * 3
+    most = max(b["value"] for b in bars)
+    close = not endless and most / min(b["value"] for b in bars) < 30      # 127 against 128 on powers of ten: a scale nobody asked for (2026-12-25)
+    top = 1 if close else math.ceil(math.log10(most) / 3 + 1e-9) * 3
     bottom = height - (190 if sentence else 110)
     row, size = bottom / rows, 32 if tall else 36
     thick = min(56, row * (0.4 if tall else 0.5))
@@ -451,10 +461,10 @@ def magnitude_draw(state, width, height):
     plot = Plot((20, 0, width - 130, bottom) if tall else (300, 0, width - 260, bottom), (0, top), (0, 1))
     axis = D.layer()
     axis.line(plot.X(0), bottom, width - 10, bottom, w=3, arrow=True)
-    for k in range(0, top + 1, 3 if top <= 12 else 6):
+    for k in [] if close else range(0, top + 1, 3 if top <= 12 else 6):
         axis.line(plot.X(k), bottom - 7, plot.X(k), bottom + 7, c="muted", w=2)
         axis.text(plot.X(k) + (8 if tall and not k else 0), bottom + 38, "1" if not k else "1 000" if k == 3 else power_of_ten(10 ** k), size=size - 8, c="muted")
-    axis.text(plot.X(0) if tall else width / 2, bottom + 80, f"{state.get('what') or 'échelle'} (puissances de dix)", size=size - 8, c="muted", anchor="start" if tall else "middle")
+    axis.text(plot.X(0) if tall else width / 2, bottom + 80, (state.get("what") or "") if close else f"{state.get('what') or 'échelle'} (puissances de dix)", size=size - 8, c="muted", anchor="start" if tall else "middle")
 
     def bar(i, label, length, colour, text):
         layer = D.layer()
@@ -468,13 +478,13 @@ def magnitude_draw(state, width, height):
                     c=colour, w=2, fill=colour, op=1, close=True)
         return layer, x + length, y
     for i, b in enumerate(bars):
-        length = plot.X(math.log10(b["value"])) - plot.X(0)
+        length = plot.X(0.92 * b["value"] / most if close else math.log10(b["value"])) - plot.X(0)
         layer, end, y = bar(i, b["label"], length, BLUE, None)
         text = power_of_ten(b["value"])
         if tall:                                   # over the bar, at the right: no room after a long one
             layer.text(width - 10, y - 12, text, size=size + 4, c=BLUE, anchor="end", bold=True)
         else:
-            layer.text(end + 22, y + thick / 2 + 13, text, size=size + 2, c=BLUE, anchor="start", bold=True)
+            layer.text(end + 22, y + thick / 2 + 13, text, size=min(size + 2, 236 / (0.6 * len(text))), c=BLUE, anchor="start", bold=True)
     if endless:
         layer, end, y = bar(len(bars), endless, width - 46 - plot.X(0), RED, None)
         layer.poly([(end - 1, y - 12), (end + 42, y + thick / 2), (end - 1, y + thick + 12)], fill=RED, op=1)
@@ -484,7 +494,7 @@ def magnitude_draw(state, width, height):
     return D.out()
 
 
-MAGNITUDE_DOC = ('{"step": n} the first n layers: 1 the scale (powers of ten: each mark a thousand times the one before), then one '
+MAGNITUDE_DOC = ('{"step": n} the first n layers: 1 the scale (powers of ten when the values are far apart: each mark a thousand times the one before; an ordinary one when they are close), then one '
                  'for each bar, then the bar without end, then the sentence; for values far apart, where ordinary bars would leave '
                  'the small one invisible; initial_state {"bars": [{"label": "années 1980", "value": 1500000000}, ...], "what": "zéros '
                  'vérifiés", "endless": "tous les zéros", "sentence": "Calculer n\'est pas prouver"} (the last three may be left '
@@ -492,7 +502,7 @@ MAGNITUDE_DOC = ('{"step": n} the first n layers: 1 the scale (powers of ten: ea
 
 
 # ---- SUMMARY_FLOW
-PICTURES = ("primes", "critical_line", "curve", "bars", "switch", "clock", "lamp", "chip", "symbol")
+PICTURES = ("primes", "critical_line", "curve", "wave", "bars", "switch", "clock", "lamp", "chip", "diode", "capacitor", "symbol")
 
 
 def summary_problem(state):
@@ -503,7 +513,7 @@ def summary_problem(state):
         if p.get("picture") not in PICTURES:
             return f'SUMMARY_FLOW "picture": one of {", ".join(PICTURES)}, got {p.get("picture")!r}'
         if not (isinstance(p.get("label"), str) and 0 < len(p["label"]) <= 24):
-            return 'SUMMARY_FLOW "label": 1 to 24 characters'
+            return f'SUMMARY_FLOW "label": 1 to 24 characters, got {len(p["label"])} in « {p["label"]} »: shorter' if isinstance(p.get("label"), str) else 'SUMMARY_FLOW "label": 1 to 24 characters'
         if p["picture"] == "symbol" and not (isinstance(p.get("symbol"), str) and 0 < len(p["symbol"].strip()) <= 8):
             return 'SUMMARY_FLOW picture "symbol" needs "symbol": 1 to 8 characters ("ζ", "Ω", "1,5×10⁹", "der")'
     shown = [str(p.get("symbol") or "").strip() for p in parts]
@@ -514,6 +524,8 @@ def summary_problem(state):
     sentence = state.get("sentence")
     if sentence is not None and not (isinstance(sentence, str) and 0 < len(sentence) <= 90):
         return 'SUMMARY_FLOW "sentence": 90 characters at most'
+    if sentence and sentence.strip().endswith("?"):         # the savings closed on the next video's question, its own answer nowhere (r26, 2026-12-27)
+        return 'SUMMARY_FLOW "sentence": the answer to this video\'s question, never a question (the next video is announced by the program)'
     if state.get("next") is not None and not (isinstance(state["next"], str) and 0 < len(state["next"]) <= 90):
         return 'SUMMARY_FLOW "next": written by the program (app/pieces/timing.py), leave it out'
     return None
@@ -565,17 +577,30 @@ def _picture(layer, part, x, y, size):
             layer.line(x - half * 0.9, y + half * k, x + half * 0.9, y + half * k, c="muted", w=6)
             layer.line(x + half * k, y - half * 0.9, x + half * k, y + half * 0.9, c="muted", w=6)
         layer.rect(x - half * 0.62, y - half * 0.62, size * 0.62, size * 0.62, fill="card", c=BLUE, sw=5, rx=14)
+    elif kind == "diode":                         # it lets the current go one way
+        layer.line(x - half, y, x + half, y, c="ink", w=6)
+        layer.poly([(x - half * 0.38, y - half * 0.45), (x + half * 0.38, y), (x - half * 0.38, y + half * 0.45)], fill=GREEN, op=1)
+        layer.line(x + half * 0.38, y - half * 0.45, x + half * 0.38, y + half * 0.45, c="ink", w=8)
+    elif kind == "capacitor":                     # two plates face to face
+        layer.line(x, y - half, x, y - half * 0.16, c="ink", w=6)
+        layer.line(x, y + half * 0.16, x, y + half, c="ink", w=6)
+        for side in (-1, 1):
+            layer.line(x - half * 0.6, y + side * half * 0.16, x + half * 0.6, y + side * half * 0.16, c=GREEN, w=11)
     elif kind == "curve":
         layer.line(x - half, y + half, x + half, y + half, w=3, arrow=True)
         layer.line(x - half, y + half, x - half, y - half, w=3, arrow=True)
         layer.path([(x - half + size * 0.92 * k / 40, y + half - size * 0.85 * (k / 40) ** 2) for k in range(41)], c=BLUE, w=6)
+    elif kind == "wave":                          # it goes over and under its line (a « curve » that only climbs stood for an alternating voltage, 2026-12-27)
+        layer.line(x - half, y, x + half, y, c="muted", w=3)
+        layer.path([(x - half + size * k / 48, y - half * 0.7 * math.sin(4 * math.pi * k / 48)) for k in range(49)], c=BLUE, w=6)
     elif kind == "bars":
         layer.line(x - half, y + half, x + half, y + half, w=3)
         for k, share in enumerate((0.35, 0.55, 0.75, 0.95)):
             layer.rect(x - half + size * (0.06 + 0.24 * k), y + half - size * share, size * 0.17, size * share, fill=BLUE, c=BLUE, sw=0, rx=5)
     else:
         symbol, wide = part["symbol"].strip(), part.get("wide") or size * 0.95
-        letters = max(len(symbol), part.get("letters") or 0)                    # amounts side by side: all of one size (« 0 € » was twice « 1 978 € »)
+        broad = sum(0.55 if ch in "%€+×=→" else 0 for ch in symbol)       # « +2% » touched its box
+        letters = max(len(symbol) + broad, part.get("letters") or 0)                    # amounts side by side: all of one size (« 0 € » was twice « 1 978 € »)
         high = part.get("high") or size * 0.72
         big = min(high * 0.62 if part.get("high") else size * 0.42, wide * 0.82 / (0.6 * letters))
         layer.rect(x - wide / 2, y - high / 2, wide, high, fill="card", c=BLUE, sw=5, rx=24)
@@ -586,7 +611,7 @@ def summary_draw(state, width, height):
     parts, sentence = state["parts"], state.get("sentence")
     parts = [{**p, "closes": k + 1 if p["picture"] == "switch" and n is not None and n["picture"] == "lamp" and not n.get("apart") else None}
              for k, (p, n) in enumerate(zip(parts, parts[1:] + [None]))]
-    amounts = all(p["picture"] == "symbol" for p in parts) and max(len(p["symbol"].strip()) for p in parts)
+    amounts = all(p["picture"] == "symbol" for p in parts) and max(len(p["symbol"].strip()) + sum(0.55 for ch in p["symbol"] if ch in "%€+×=→") for p in parts)
     if amounts and amounts > 2:
         parts = [{**p, "letters": amounts} for p in parts]
     D = Drawing(width, height)
@@ -646,7 +671,7 @@ SUMMARY_DOC = ('{"step": n} the first n layers: one for each part (its arrow com
                'initial_state {"parts": [{"picture": "primes", "label": "nombres premiers"}, {"picture": "symbol", "symbol": "ζ", '
                '"label": "zéros de zêta"}, {"picture": "critical_line", "label": "droite critique"}], "sentence": "Riemann le pense, personne ne '
                'l\'a prouvé"} (the sentence is TRUE as written: what is not proved is said so, « n\'importe quel » only when it is; 2 to 4 parts; "picture": "primes" a grid of the primes, "critical_line", '
-               '"curve" and "bars" (only when the video drew one), "switch" opening and closing, "clock" its ticks, "lamp" lit, "chip", or "symbol" (a value: "5") with a symbol of 8 characters at most; an arrow says « makes » or « leads to » (one switch -> the chip full of them, the small before the whole): a part that the one before does not make gets "apart": true, no arrow, or is left out; the voice names the parts in the order they are drawn)')
+               '"curve" (it climbs) and "bars" (only when the video drew one), "wave" (it goes over and under its line: an alternating voltage, a sound, light), "switch" opening and closing, "clock" its ticks, "lamp" lit, "chip", "diode", "capacitor" (a component the sentence names has its part), or "symbol" (a value: "5") with a symbol of 8 characters at most; an arrow says « makes » or « leads to » (one switch -> the chip full of them, the small before the whole): a part that the one before does not make gets "apart": true, no arrow, or is left out; the voice names the parts in the order they are drawn)')
 
 
 PIECES = {

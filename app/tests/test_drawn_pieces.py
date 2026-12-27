@@ -13,6 +13,7 @@ Prints PASS or FAIL per case. Case 3 needs Playwright + Chromium (as agent010).
 import math
 import os
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
@@ -33,6 +34,9 @@ EXAMPLES = {
     "AMOUNT_SPLIT": {"total": 2500, "whole": "Salaire brut", "parts": [{"label": "Cotisations", "value": 550}, {"label": "Impôt", "value": 60}], "left": "Net versé"},
     "BASKET": {"money": 100, "price": 20, "item": "paniers", "rate": 5, "years": [0, 5, 10]}, "LOAN": {"amount": 10000, "rate": 5, "years": 5},
     "PERCENT_STEPS": {"start": 100, "changes": [20, -20]}, "MEAN_MEDIAN": {"values": [1500, 1700, 1800, 2000, 2500], "newcomer": 100000}, "LOAN_MONEY": {"amount": 10000, "name": "Léa"},
+    "TRANSISTOR_TAP": {"input": 0.01, "gain": 100}, "WEIGHTLESS": {"mass": 60}, "ANGLE_SUM": {"angles": [60, 50]}, "RATE_CHAIN": {"rates": [1, 2], "margin": 3, "amount": 1000}, "SQUARES_SUM": {"legs": [3, 4], "unit": "cm"}, "DOUBLING": {"factor": 2, "times": 8, "far": 64, "thing": "grains", "each": "case"},
+    "PAIRS": {"few": 4, "people": 23}, "MONEY_PRINT": {"goods": 5, "money": 100, "times": 2}, "SKY_LIGHT": {"kind": "day"}, "MEMORY_LOOP": {"upto": 4}, "SOUND_STEPS": {"bits": 4}, "HIGH_LOW": {"low": 200, "high": 800}, "HEAT_PUMP": {"upto": 6}, "EARDRUM": {"depth": 2}, "LIGHT_LIMIT": {"kind": "pushes"}, "RAINDROP": {"upto": 6}, "PIXEL_MIX": {"upto": 5}, "RECTIFIER": {"voltage": 12}, "THREE_DOORS": {"upto": 4}, "EVAPORATION": {"from": 33, "to": 30}, "TIDE_PULL": {"upto": 4}, "HIGH_ORBIT": {"height": 400},
+    "CHANCE": {"good": 1, "total": 6, "event": "un six"}, "SMOOTHING": {"voltage": 12, "load": 100, "c": [100, 1000]},
     "TRANSISTOR_SWITCH": {}, "HAIR_SCALE": {}, "POWER_CUT": {"text": "2+3"}, "CHIP_ZOOM": {"switches": 96}, "BIT_VALUES": {"number": 13, "bits": 4}, "TEXT_BITS": {"text": "Salut"}, "CODE_RUN": {"a": 200, "b": 55}, "GATE_SWITCHES": {"gate": "or"}, "BINARY_ADD": {"a": 200, "b": 55},
     "CLOCK_RACE": {"chips": [{"mhz": 400, "per_tick": 4}, {"mhz": 1000, "per_tick": 1}]},
     "LED_RESISTOR": {"voltage": 5, "led": 2, "resistors": [47, 220, 1000]}, "LAMPS": {"voltage": 12, "ohms": 24, "count": 3},
@@ -78,8 +82,10 @@ MORE = {"PUSH_INERTIA": ("PUSH", {"kind": "inertia", "speed": 3, "surfaces": [["
         "TAX_NEXT": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "already": 1}),
         "TAX_RATES": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "unit": "€", "rates": True}),
         "SPLIT_ADD": ("AMOUNT_SPLIT", {"mode": "add", "whole": "Prix du pain", "parts": [{"label": "Le blé", "value": 0.2}, {"label": "La farine", "value": 0.3}, {"label": "Le boulanger", "value": 0.7}]}),
+        "SKY_EVENING": ("SKY_LIGHT", {"kind": "evening"}), "SKY_BOTH": ("SKY_LIGHT", {"kind": "both"}), "APPLES": ("MONEY_PRINT", {"goods": 5, "item": "pommes", "money": 100, "times": 2}), "ONE_YEAR": ("BASKET", {"money": 100, "price": 20, "rate": 5, "years": [0, 1, 10]}), "HULL_CARGO": ("FLOAT", {"kind": "cargo", "mass": 10, "cargo": 5}), "HULL_KG": ("FLOAT", {"kind": "hull", "mass": 7.8, "unit": "kg"}), "MONEY_PRINT_LARGE": ("MONEY_PRINT", {"goods": 10, "money": 1000, "times": 4}),
         "BASKET_RAISE": ("BASKET", {"money": 100, "price": 20, "rate": 2, "raise": 3, "years": [0, 10]}), "LOAN_LONG": ("LOAN", {"amount": 200000, "rate": 3.5, "years": 25}),
         "OPTICS_DIVERGING": ("OPTICS", {"kind": "diverging", "focal": 10, "object": 20, "height": 3}),
+        "FLOAT_HULL": ("FLOAT", {"kind": "hull", "mass": 10}), "FLOAT_CARGO": ("FLOAT", {"kind": "cargo", "mass": 10, "cargo": 4}),
         "MAGNIFIER_GLASS": ("MAGNIFIER", {"kind": "glass", "focal": 5}),
         "MAGNIFIER_REAL": ("MAGNIFIER", {"kind": "real", "focal": 5, "size": 4}),
         "OPTICS_LOUPE": ("OPTICS", {"kind": "converging", "focal": 10, "object": 6, "height": 2}),
@@ -109,6 +115,7 @@ MORE = {"PUSH_INERTIA": ("PUSH", {"kind": "inertia", "speed": 3, "surfaces": [["
                                                     {"picture": "bars", "label": "les prix"}, {"picture": "symbol", "symbol": "€", "label": "le salaire"}]}),
         "SUMMARY_NEXT": ("SUMMARY_FLOW", {"parts": [{"picture": "symbol", "symbol": "0101", "label": "cases 4 et 1 allumées"}, {"picture": "symbol", "symbol": "5", "label": "la somme"}],
                                           "sentence": "Des millions d'interrupteurs miniatures font tous les calculs de la machine", "next": "Comment écrire un nombre avec des interrupteurs ?"}),
+        "ANGLE_PARALLEL": ("ANGLE_SUM", {"angles": [60, 50], "kind": "parallel"}),
         "SURFACE_WAVE": ("SURFACE_3D", {"surface": "wave"}),
         "PRIME_BLOCKS_TEN": ("PRIME_BLOCKS", {"block": 100, "count": 10}),
         "DECLENSION_KEIN": ("DECLENSION", {"article": "kein", "adjective": "groß"}),
@@ -118,6 +125,7 @@ WRONG = {"CANNON": {"speeds": [9]}, "PUSH": {"kind": "masses", "force": 5, "mass
          "DEPTH_PRESSURE": {"depths": [10, 0]}, "FLOAT": {"objects": []}, "HEAT_FLOW": {"hot": 20, "cold": 80}, "MAGNIFIER": {"kind": "closer", "distances": [5, 50]}, "AMOUNT_SPLIT": {"total": 100, "whole": "x", "parts": [{"label": "a", "value": 100}]},
          "BASKET": {"money": 1000, "price": 1, "rate": 5}, "LOAN": {"amount": 1000, "rate": 0, "years": 2}, "PERCENT_STEPS": {"start": 100, "changes": [0]},
          "MEAN_MEDIAN": {"values": [1, 2], "newcomer": 5}, "LOAN_MONEY": {"amount": 0},
+         "ANGLE_SUM": {"angles": [90, 60]}, "WEIGHTLESS": {"upto": 5}, "MEMORY_LOOP": {"upto": 5}, "SOUND_STEPS": {"bits": 9}, "HIGH_LOW": {"low": 200, "high": 250}, "HEAT_PUMP": {"from": 4, "to": 20}, "EARDRUM": {"depth": 50}, "LIGHT_LIMIT": {"kind": "cost", "upto": 5}, "RAINDROP": {"upto": 7}, "PIXEL_MIX": {"mix": [300, 0, 0]}, "RECTIFIER": {"voltage": 900}, "THREE_DOORS": {"upto": 0}, "EVAPORATION": {"from": 20, "to": 30}, "TIDE_PULL": {"upto": 5}, "TRANSISTOR_TAP": {"input": 0.1, "gain": 500}, "RATE_CHAIN": {"rates": [], "margin": 3, "amount": 1000}, "SQUARES_SUM": {"legs": [2, 3]}, "DOUBLING": {"factor": 1}, "CHANCE": {"good": 6, "total": 6}, "PAIRS": {"people": 80}, "MONEY_PRINT": {"goods": 3, "money": 100}, "SKY_LIGHT": {"kind": "night"}, "HIGH_ORBIT": {"height": 35786}, "SMOOTHING": {"c": [1000, 100]},
          "TRANSISTOR_SWITCH": {"voltage": 3}, "HAIR_SCALE": {"wide": 3}, "CHIP_ZOOM": {"switches": 7}, "BIT_VALUES": {"number": 16, "bits": 4}, "POWER_CUT": {"text": "a b"}, "TEXT_BITS": {"text": "été"}, "CODE_RUN": {"a": 300}, "LED_RESISTOR": {"voltage": 1}, "LAMPS": {"count": 9}, "RC_CHARGE": {"c": 5},
          "MARKET": {"demand": [2, 0.5], "supply": [20, 0.4]}, "TAX_BRACKETS": {"brackets": [[100, 5]], "income": 5},
          "BREAK_EVEN": {"fixed": 10, "variable": 9, "price": 5}, "COMPOUND": {"start": 0, "rate": 5, "years": 3},
@@ -198,8 +206,10 @@ def figures():
               ("wood 600 floats 60 % under, steel sinks", D["FLOAT"]["under"], [0.6, 1.0]), ("a 5 cm magnifying glass: 5 times", DRAWN["MAGNIFIER"].draw(MORE["MAGNIFIER_GLASS"][1], 1500, 660)["power"], 5),
               ("50, 25 then 5 cm: 1, 2, 10 times", D["MAGNIFIER"]["ratios"], [1, 2, 10]), ("80 and 20 °C, same mass", D["HEAT_FLOW"]["final"], 50),
               ("10 m down without friction", DRAWN["ENERGY_TRACK"].draw({"height": 10}, 1500, 660)["fastest"], 14.0),
+              ("23 people, pairs", D["PAIRS"]["pairs"], 253), ("23 people, same day", D["PAIRS"]["share"], 0.5073), ("printed money, price", D["MONEY_PRINT"]["after"], 40), ("400 km, one turn (min)", D["HIGH_ORBIT"]["low_minutes"], 92),
               ("gross to net", D["AMOUNT_SPLIT"]["result"], 1890), ("baskets after 10 years", D["BASKET"]["counts"][2], 3.0696),
               ("10 000 € at 5 % for 5 years, a month", D["LOAN"]["monthly"], 188.71), ("what it costs", D["LOAN"]["cost"], 1322.74),
+              ("the third angle", D["ANGLE_SUM"]["third"], 70), ("3 and 4: 5", D["SQUARES_SUM"]["long"], 5), ("64th square: 2^63", D["DOUBLING"]["last"], 9223372036854775808),
               ("+20 % then −20 %", D["PERCENT_STEPS"]["whole"], -4), ("median, mean, how many below", D["MEAN_MEDIAN"]["after"], [1900, 18250, 5]),
               ("sein", ["".join(x) for x in german.present("sein")[0]], ["bin", "bist", "ist", "sind", "seid", "sind"]),
               ("gehen, Perfekt", DRAWN["CONJUGATION"].draw(MORE["CONJUGATION_PERFEKT"][1], 1200, 640)["forms"][0], "bin gegangen")]
@@ -275,8 +285,11 @@ def case_pages(only=None):
                 renderer.open_scene(page, path)
                 found = page.evaluate("""() => { window.seek(29); const p = E.piece.data.simpleParts;
                   return {layers: p.layers.length, shown: p.layers.filter(L => L.hide || +L.g.getAttribute("opacity") > 0.2).length,
-                          conflicts: window.layoutConflicts || []}; }""")
-                if found["shown"] != found["layers"] or found["conflicts"]:
+                          conflicts: window.layoutConflicts || [], filled: window.filled || [0, 0],
+                          cut: [...document.querySelectorAll(".simple text")].filter(n => { const r = n.getBoundingClientRect();
+                            return n.textContent.trim() && (r.left < 10 || r.right > D.width - 10 || r.bottom > D.height - 90); }).map(n => n.textContent)}; }""")
+                full = max(found["filled"][0] / 0.93, found["filled"][1] / 0.71) > 0.95       # it touches two edges of its room
+                if found["shown"] != found["layers"] or found["conflicts"] or found["cut"] or not full:
                     problems.append(f"{kind}: {found}")
                 page.screenshot(path=os.path.join(OUT, f"{kind.lower()}.png"))
         finally:
@@ -285,7 +298,7 @@ def case_pages(only=None):
 
 
 # Only shrunk to the phone's width until now (texts of 10 to 20 px on 1080): to compose in height one by one. A new piece is not added here.
-NOT_FOR_PHONE = set("""CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE FLOAT HEAT_FLOW 
+NOT_FOR_PHONE = set("""CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE HEAT_FLOW 
 FIELD_LINES OPTICS GAS PV_CYCLE INTERFERENCE DOPPLER ATOM_SPECTRUM POLYGON COMPLEX_PLANE MATRIX VECTOR_FIELD SURFACE_3D
 PRIME_BLOCKS DECLENSION CONJUGATION VOCAB_CARD""".split())
 
@@ -307,7 +320,43 @@ def case_phone():
     return report("4. the phone: every text of a composed drawing can be read", problems)
 
 
+def case_general():
+    """The general drawings fill the screen, whole, and none opens on an empty page (trials « test », « banque » and « moins », 2026-12-26)."""
+    from playwright.sync_api import sync_playwright
+    steps = [r"(3 + (-3)) \\cdot (-2)", r"0 \\cdot (-2)", "0"]
+    tree = {"root": "1000 personnes", "branches": [{"label": "10 malades", "p": 0.01, "branches": [{"label": "Test +", "p": 1}, {"label": "Test -", "p": 0}]},
+                                                     {"label": "990 sains", "p": 0.99, "branches": [{"label": "Test +", "p": 0.01}, {"label": "Test -", "p": 0.99}]}]}
+    problems = []
+    with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": renderer.WIDTH, "height": renderer.HEIGHT})
+            for kind, state in (("EQUATION_STEPS", {"steps": steps, "notes": ["3 + (-3) = 0", "0"]}), ("TREE", tree)):
+                scene = brief(kind, state)
+                scene["actions"] = [{"at": 4 + n, "action": "set_state", "target": "piece", "state": {"step" if kind == "EQUATION_STEPS" else "level": n + 1}, "cue": "voici"} for n in range(3)]
+                solve_layout(scene, [], "focus")
+                data = renderer.page_data(scene, 12, None, layout="focus", style=renderer.channel_style("breeze_(maths)"))
+                data["events"] = scene["actions"]
+                path = os.path.join(folder, f"{kind}.html")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(renderer.build_page(data))
+                renderer.open_scene(page, path)
+                page.evaluate("window.seek(2)")
+                first = page.evaluate("""() => { const n = document.querySelector(".simple .eq"); return n ? Number(n.style.opacity) : 1; }""")
+                page.evaluate("window.seek(11)")
+                found = page.evaluate("""() => { const b = inkBox(); return {w: (b.r - b.l) / D.width, h: (b.b - b.t) / D.height, bottom: b.b / D.height, left: b.l / D.width, right: b.r / D.width}; }""")
+                if first < 0.9 or max(found["w"] / 0.93, found["h"] / 0.71) < 0.9 or found["bottom"] > 0.93 or found["left"] < 0 or found["right"] > 1:
+                    problems.append(f"{kind}: first line {first}, {found}")
+                crossed = page.evaluate("""() => { const t = [...document.querySelectorAll(".simple text")].find(n => n.textContent.includes("personnes")); if (!t) return false;
+                    const right = t.getBoundingClientRect().right; return [...t.closest("svg").querySelectorAll("line")].some(l => l.getBoundingClientRect().left < right - 1); }""")
+                if crossed:
+                    problems.append(f"{kind}: a branch crosses the words it starts from")
+        finally:
+            browser.close()
+    return report("5. the general drawings: large, whole, never an empty first picture", problems)
+
+
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
-    results = [case_schema(), case_figures(), case_pages(only), case_phone()]
+    results = [case_schema(), case_figures(), case_pages(only), case_phone(), case_general()]
     sys.exit(0 if all(results) else 1)

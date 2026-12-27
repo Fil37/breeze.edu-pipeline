@@ -43,8 +43,8 @@ def report(label, problems, notes=()):
 
 def case_styles():
     problems = []
-    names = {ch: renderer.channel_style(f"breeze_({ch})")["name"] for ch in ("electronics", "physics", "math", "economics", "unknown")}
-    if names != {"electronics": "lab", "physics": "space", "math": "notebook", "economics": "data", "unknown": "notebook"}:
+    names = {ch: renderer.channel_style(f"breeze_({ch})")["name"] for ch in ("electronics", "physics", "math", "economics", "allemand", "unknown")}
+    if names != {"electronics": "lab", "physics": "millimetre", "math": "notebook", "economics": "ledger", "allemand": "vocabulary", "unknown": "notebook"}:
         problems.append(f"themes {names}")
     dark = renderer.page_data(CIRCUIT, 4, 4, style=renderer.channel_style("breeze_(economics)"))
     cart = next(e for e in dark["entities"] if e["id"] == "c")["icon"]
@@ -52,10 +52,10 @@ def case_styles():
     # icon that stays a Lucide outline ("cpu"), coloured the way the page colours it
     if not cart.startswith("data:image/png;base64,"):
         problems.append("the cart should be its 3D image")
-    ink = renderer.THEMES["data"]["tokens"]["icon"]
+    ink = renderer.THEMES["ledger"]["tokens"]["icon"]
     svg = base64.b64decode(renderer.icon_data_uri("cpu", ink).split(",", 1)[1]).decode()
     if ink not in svg:
-        problems.append("the icon is not drawn in the dark theme's ink")
+        problems.append("the icon is not drawn in the theme's ink")
     return report("1. a theme per channel; icons in the theme's ink", problems, [str(names)])
 
 
@@ -68,7 +68,7 @@ def case_fonts():
 
 
 SCRIPT = """() => ({theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor,
-  layers: document.querySelectorAll('#bg > *').length, stars: document.querySelectorAll('#bg circle').length,
+  layers: document.querySelectorAll('#bg > *').length, sheet: (n => n ? n.style.backgroundImage : '')(document.querySelector('#bg .sheet')),
   wires: (r => [r.width, r.height, getComputedStyle(document.getElementById('wires')).position])(document.getElementById('wires').getBoundingClientRect()),
   subtitle: document.getElementById('subtitle').textContent, words: document.querySelectorAll('#title .word').length,
   glow: document.querySelector('#bg .glow') ? document.querySelector('#bg .glow').style.left : null})"""
@@ -93,16 +93,19 @@ def case_pages():
                 got[channel] = page.evaluate(SCRIPT), first["glow"]
         finally:
             browser.close()
-    expect = {"electronics": "dark", "physics": "dark", "math": "light", "economics": "dark"}
+    expect = {"electronics": "dark", "physics": "light", "math": "light", "economics": "light"}
     for channel, (g, first_glow) in got.items():
         if g["theme"] != expect[channel]:
             problems.append(f"{channel}: theme {g['theme']}")
         if g["wires"] != [renderer.WIDTH, renderer.HEIGHT, "absolute"]:
             problems.append(f"{channel}: the wires' layer is {g['wires']}, not over the whole stage")
-        if g["layers"] < 3 or g["glow"] == first_glow:
+        if channel == "electronics" and (g["layers"] < 3 or g["glow"] == first_glow):
             problems.append(f"{channel}: background {g['layers']} layers, glow {first_glow} -> {g['glow']} (not moving)")
-    if got["physics"][0]["stars"] < 100:
-        problems.append(f"physics: {got['physics'][0]['stars']} stars")
+        if channel != "electronics" and "gradient" not in g["sheet"]:
+            problems.append(f"{channel}: no ruled paper behind the scene")
+    papers = [g["sheet"] for c, (g, _) in got.items() if c != "electronics"]
+    if len(set(papers)) != len(papers):
+        problems.append("two channels share the same paper")
     if got["electronics"][0]["subtitle"] != "Tension et courant":       # « // étape 03 : » said nothing to a viewer (2026-12-23)
         problems.append(f"electronics subtitle {got['electronics'][0]['subtitle']!r}")
     if got["math"][0]["words"] != 2:
@@ -129,7 +132,7 @@ def case_effects():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            for channel in ("physics", "economics", "math"):
+            for channel in ("electronics", "physics", "economics", "math"):
                 path = os.path.join(folder, f"{channel}.html")
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(renderer.build_page(renderer.page_data(SKY, 4, 4, style=renderer.channel_style(f"breeze_({channel})"))))
@@ -142,13 +145,16 @@ def case_effects():
     problems = []
     if sorted(got["physics"]["spheres"]) != ["sphere earth", "sphere moon"] or got["physics"]["cards"]:
         problems.append(f"spheres: {got['physics']}")
-    if not got["physics"]["halo"] or got["physics"]["area"] or not got["physics"]["disc"]:
-        problems.append(f"space: halo {got['physics']['halo']}, area {got['physics']['area']}, lit disc {got['physics']['disc']}")
+    lit = got["electronics"]
+    if not lit["halo"] or lit["area"] or not lit["disc"]:
+        problems.append(f"lab: halo {lit['halo']}, area {lit['area']}, lit disc {lit['disc']}")
+    if any(got["physics"][k] for k in ("halo", "area", "disc")):
+        problems.append(f"millimetre (paper) got dark effects: {got['physics']}")
     if not got["economics"]["area"] or float(got["economics"]["areaOpacity"]) < 0.9:
-        problems.append(f"data: area {got['economics']['area']} opacity {got['economics']['areaOpacity']}")
+        problems.append(f"ledger: area {got['economics']['area']} opacity {got['economics']['areaOpacity']}")
     if got["math"]["halo"] or got["math"]["area"] or got["math"]["disc"]:
         problems.append(f"notebook (light) got dark effects: {got['math']}")
-    return report("4. spheres; halos and lit discs on dark themes; the filled area on data", problems,
+    return report("4. spheres; halos and lit discs on the dark theme; the filled area on the ledger", problems,
                   [f"{c}: {g}" for c, g in got.items()])
 
 

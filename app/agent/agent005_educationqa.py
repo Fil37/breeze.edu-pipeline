@@ -137,7 +137,7 @@ ACTIONS = ("spawn", "set_state", "start_flow", "stop_flow", "fade_out", "set_val
            "emphasize")
 STATE_KEYS = ("on", "closed", "active", "reading", "spinning", "highlighted", "dimmed", "level", "floating", "go",
               "show", "focus", "points", "forces", "relative", "stretch", "spin", "sun", "mode", "configure",
-              "run", "reconfigure", "bounce", "tunnel", "zoom", "wire", "high", "hot", "step", "mark", "energy", "parts", "fill", "row", "column", "total", "sum", "level", "path", "best", "nash", "output", "cc", "voltage", "axes", "project", "move", "strobe", "vectors", "graphs", "balance", "graph", "period", "force", "speed", "areas", "ratio", "count", "details", "order", "translation", "erupt")
+              "run", "ready", "ratio", "reconfigure", "bounce", "tunnel", "zoom", "wire", "high", "hot", "step", "mark", "energy", "parts", "fill", "row", "column", "total", "sum", "level", "path", "best", "nash", "output", "cc", "voltage", "axes", "project", "move", "strobe", "vectors", "graphs", "balance", "graph", "period", "force", "speed", "areas", "ratio", "count", "details", "order", "translation", "erupt")
 INITIAL_STATE_KEYS = STATE_KEYS + ("view", "flows", "labels", "part", "cards", "links", "highlight", "title", "words", "verdict", "label", "text", "direction", "max", "func", "latex", "axes", "x_range",
                                    "y_range", "x_label", "y_label", "length", "size", "target", "kind",
                                    "x_func", "y_func", "t_min", "t_max", "anchor", "icon", "symbol", "tone", "value", "unit",
@@ -256,6 +256,9 @@ DEMO_CHECK = """
    machine code). Check that the voice says the same values, and that a sum, a count or a general sentence is true (4 cases write 0 to
    15, not « n'importe quel nombre »).
    What the pieces draw: {drawn}
+   A scene of the storyboard given as "what appears" is read by the program on the drawing itself: this, "[written on screen: ...]" included, is exactly what the
+   viewer sees, in this order, its figures worked out exactly; the notes above only say how the piece works in general. Never report that the piece does not draw it, nor
+   its rounding (1,27 written 1,3), nor another example than the research's when its figures are right. What it says and the voice contradicts (10 kg said, 10 tonnes shown) is an issue.
    A scale or a list drawn only as far as the example reaches is right (« à partir de 29 580 € » without the next bracket): never an issue.
    BIT_VALUES with "worths" in its state: step 1 the empty cases, then one step for each case's worth WRITTEN over it as the voice says it
    (nothing lights), then the cases that light, last the total. The program places its steps on the voice: never patch nor report them.
@@ -272,11 +275,75 @@ DEMO_CHECK = """
    « mauvais visuel : ». A picture that answers it but that you would have done otherwise is never an issue."""
 
 
+CONFIRM = """A reviewer wants to send scenes of a short educational video back to be made again. Making them again is slow and often worse: only a REAL fault is worth it.
+For each doubt you get the scene's voice and what is on screen, read by the program on the drawing itself: it is exactly what the viewer sees, nothing is missing from it, its figures are right.
+A doubt is REAL only when one of these is true, and you can quote it:
+- the voice says something false (a wrong fact, a wrong sum);
+- the voice and the screen contradict each other: another figure, another thing, an arrow, a colour or an action the voice describes and the screen does not have;
+- a beginner is lost: a technical word that no scene so far explains or shows, or a step missing between two sentences;
+- the drawing has nothing to do with what the voice explains;
+- the video stops before its answer: the cause or the result its question asks for is never said in words, only left to be guessed on the drawing.
+It is NOT real when it only wishes for another or a richer drawing, a component, an arrow or a value the voice does not speak of; wants a word said that the voice does without; refuses a figure rounded to the unit; says a right figure has no source or no formula; repeats a rule; finds an
+order, a title or a delay less good; or when the doubt itself ends by saying that it is consistent.
+Doubts: {doubts}
+Answer with JSON only: {{"checks": [{{"n": 1, "real": false, "voice": "<the words of the voice at fault, copied exactly, or empty>", "why": "<one sentence>"}}]}}"""
+
+
+def quoted(proof, voice):
+    """Whether the words given as proof are in the voice. Two passages may be quoted at once: « "mensualité", "chaque mois" » was looked for in one piece, not found, and a loan paid
+    every year went on being told by the month (trial « credit », 2026-12-26)."""
+    plain = lambda t: " ".join(re.findall(r"\w+", str(t or "").lower()))      # noqa: E731
+    whole = plain(voice)
+    if plain(proof) and plain(proof) in whole:
+        return True
+    pieces = [p for p in map(plain, re.split(r"[\"«»“”;/]|\.\.\.|…|\bet\b|,(?!\d)", str(proof or ""))) if p]
+    return bool(pieces) and all(p in whole for p in pieces)
+
+
+def only_rounded(text):
+    """Why a « wrong sum » is none: the figure refused is the exact one, rounded to the unit (524 € for 523,81 €: two revisions of the trial « credit », 2026-12-26)."""
+    if not re.search(r"calcul|exact|correct|et non|au lieu", text, re.I):
+        return ""
+    value = lambda t: float(re.sub(r"[\s\u202f\xa0]", "", t).replace(",", "."))      # noqa: E731
+    refused = re.findall(r"(?:et non|et pas|non pas|n'est pas(?: de)?|au lieu de)(?: de)?\s+(\d[\d \u202f\xa0]*(?:,\d+)?)", text)
+    refused = refused or re.findall(r"(?:indiquent?|affichent?|disent|dit|annoncent?)\b[^.\d]{0,40}(\d[\d \u202f\xa0]*(?:,\d+)?)", text)
+    exact = [value(n) for n in re.findall(r"\d[\d \u202f\xa0]*,\d+", text)]
+    near = lambda n: float(n).is_integer() and n >= 10 and any(0 < abs(n - e) <= 0.5 for e in exact)      # noqa: E731
+    return "the figure is the exact one, rounded to the unit" if refused and all(near(value(n)) for n in refused) else ""
+
+
+def confirm(issues, scenes, told_as, ask):
+    """Each blocking doubt of the review read once more, alone with its evidence; one that does not hold, or that no words of the voice prove, does not send the video back
+    (2026-12-25: « aucune lampe avec ses bornes », « 4,6 V non vérifiée »... three revisions out of four in the trials were for things that were right)."""
+    doubts = [i for i in issues if i["severity"] == "blocking" and i["kind"] == "factual" and i["scene_id"] in {"global", *(str(s.get("scene_id")) for s in scenes)}]
+    if not doubts:
+        return
+    texts = {str(s.get("scene_id")): str(s.get("narration_text") or "") for s in scenes}
+    ids = list(texts)
+    texts["global"], told_as = " ".join(texts.values()), {**told_as, "global": {"what appears": [told_as.get(k) for k in ids]}}
+    answer = ask(CONFIRM.format(doubts=json.dumps([{"n": n, "scene": i["scene_id"], "said before": " ".join(texts[k] for k in (ids[:ids.index(i["scene_id"])] if i["scene_id"] in ids else [])), "voice": texts[i["scene_id"]],
+                                                    "on screen": (told_as.get(i["scene_id"]) or {}).get("what appears") or "a drawing chosen by the script: " + json.dumps(next(s for s in scenes if str(s.get("scene_id")) == i["scene_id"]).get("show"), ensure_ascii=False), "doubt": i["text"]} for n, i in enumerate(doubts, 1)], ensure_ascii=False)))
+    checks = {c.get("n"): c for c in (answer.get("checks") if isinstance(answer, dict) else None) or [] if isinstance(c, dict)}
+    for n, issue in enumerate(doubts, 1):
+        check = checks.get(n)
+        if check is None:                      # not answered: the doubt stays
+            continue
+        rounded = only_rounded(issue["text"])
+        if rounded or check.get("real") is not True or (str(check.get("voice") or "").strip() and not quoted(check.get("voice"), texts[issue["scene_id"]])):      # no words to quote for an answer never given, or a drawing beside the subject
+            issue["severity"], issue["unconfirmed"] = "informative", rounded or str(check.get("why") or "")[:300]
+            print(f"--- {AGENT}: scene {issue['scene_id']}: not confirmed, not sent back: {issue['text'][:160]} ({issue['unconfirmed'][:160]})", file=sys.stderr, flush=True)
+
+
+def nothing_left(issues):
+    """Every fault it sends back for was dropped (not confirmed, or on a scene accepted before and unchanged): a revision left with « 0 blocking issues » (trial « frigo », 2026-12-26)."""
+    return any(i.get("unconfirmed") or i.get("late") for i in issues) and not any(i.get("severity") == "blocking" for i in issues)
+
+
 def put_back(brief, scene):
     """The steps of the drawn pieces on their words again, whatever the patches did (app/pieces/timing.py); in place."""
     from app.pieces import timing
     done = copy.deepcopy(brief)
-    if timing.on_the_words(done, str(scene.get("narration_text") or ""), scene.get("duration_sec")):
+    if timing.on_the_words(done, str(scene.get("narration_text") or ""), scene.get("duration_sec"), bool(scene.get("told"))):
         try:
             SceneVisualBrief.model_validate(done)
         except ValidationError:
@@ -859,6 +926,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     domains = DOMAIN_GROUPS.get(route.get("domain"), list(DOMAIN_RULES))
     from app.pieces import placed
     words_of = {str(s.get("scene_id")): s for s in script.get("scenes") or []}
+    placed.mark_seen(script.get("scenes") or [])
     told_as = {i: {**placed.told(words_of[i], s), **film_note(s)} for s in storyboard["scenes"] if s.get("placed") and (i := str(s["visual_brief"]["scene_id"])) in words_of}
     prompt = PROMPT.format(rules="\n\n".join(DOMAIN_RULES[d] for d in domains),
                            research=json.dumps({**research, **({"computed": [{"example": c["compute_id"], "inputs": c["inputs"],
@@ -922,12 +990,18 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     for issue in issues:
         if issue["severity"] == "blocking" and issue["kind"] == "factual" and issue["scene_id"] in read and accepted.get(issue["scene_id"]) == read[issue["scene_id"]]:
             issue["severity"], issue["late"] = "informative", True
+    if drawn_channel(channel_id):
+        try:
+            confirm(issues, script["scenes"], told_as, lambda p: ask_json(llm_call, p))
+        except (RuntimeError, ValueError) as exc:      # the review stands as it is
+            print(f"--- {AGENT}: the doubts were not read again: {str(exc)[:200]}", file=sys.stderr, flush=True)
     refused = {i["scene_id"] for i in issues if i["severity"] == "blocking"}
 
     # The verdict is decided by code, not by the LLM.
     all_pass = all(score >= PASS_SCORE for score in scores.values())
     blocking = [i for i in issues if i["severity"] == "blocking"]
-    verdict = "pass" if (all_pass and not blocking) or not settings.get("qa_strict_mode", True) else "reject"
+    dropped = nothing_left(issues)          # its scores counted faults that are not there, or a scene it had accepted
+    verdict = "pass" if ((all_pass or dropped) and not blocking) or not settings.get("qa_strict_mode", True) else "reject"
     # Only a script the LLM calls wrong goes back to agent003; any other reject redoes the visuals. A reject for
     # blocking issues only: to agent003 when one of them is about what is said (the narration, the script).
     reject_to = "agent003" if answer.get("reject_to") == "agent003" else "agent004"

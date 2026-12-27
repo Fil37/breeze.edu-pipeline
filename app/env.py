@@ -3,6 +3,7 @@ The keys of .env, and what a test may not do. On 2026-12-23 two tests, run in th
 row in the real physics channel: each test isolated what it knew of, and the series, added later, was not on its list.
 So it is held here, for every test, those to come included: a program of app/tests/ (and what it starts) has no key, and cannot write a real channel's files.
   load()          .env into the environment; nothing under test, unless the test says LBREEZE_LIVE_TEST=1 before its imports (it pays, on purpose)
+                  and never with LBREEZE_NO_PAID=1 (run_tests.py free): no test pays then, not even those
   under_test()    a program of app/tests/, or one it started
   guard(path)     raises when a test is about to write in the real app/instance/breeze_(...)/ or its costs
 """
@@ -22,7 +23,7 @@ def under_test():
 
 
 def live():
-    return not under_test() or os.environ.get("LBREEZE_LIVE_TEST") == "1"
+    return not under_test() or os.environ.get("LBREEZE_LIVE_TEST") == "1" and os.environ.get("LBREEZE_NO_PAID") != "1"
 
 
 def may_read(path):

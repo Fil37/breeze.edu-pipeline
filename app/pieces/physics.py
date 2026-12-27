@@ -318,7 +318,7 @@ def _refraction(state, width, height):
     cx, cy, L = width / 2 - 120, height / 2, 300
     D = Drawing(width, height)
     base = D.layer()
-    base.rect(40, cy, width - 80, height / 2 - 30, fill=BLUE, c=BLUE, sw=0, rx=0, op=0.12)
+    base.rect(40, cy, width - 80, height / 2 - 30, fill="#1C9AD6", c="#1C9AD6", sw=0, rx=0, op=0.12)
     base.line(40, cy, width - 40, cy, c="ink", w=3)
     base.line(cx, cy - L, cx, cy + L * 0.9, c="muted", w=2, dash=True)
     base.text(60, cy - 24, f"{media[0]} (n₁ = {fr(n1, 3)})", size=24, c="text", anchor="start", bold=True)
@@ -601,9 +601,11 @@ def doppler_numbers(state):
 
 
 def doppler_problem(state):
-    problem = check_numbers(state, {"frequency": (1, 1e6, True), "speed": (0.1, 300, True), "sound": (100, 2000, False)})
+    problem = check_numbers(state, {"frequency": (1, 1e6, True), "speed": (0, 300, True), "sound": (100, 2000, False)})
     if problem:
         return "DOPPLER " + problem
+    if not 100 <= state["frequency"] <= 10000:         # « 2 Hz », the « pulses » the plan counted: nobody hears it (trial « sirene », 2026-12-26)
+        return 'DOPPLER "frequency": a note that is heard, 100 to 10 000 Hz (a siren: 440)'
     if state["speed"] >= 0.8 * state.get("sound", 340):
         return 'DOPPLER "speed" below 0.8 × the speed of sound (else a shock wave, not drawn)'
     if not short_text(state.get("source"), 24):
@@ -620,25 +622,29 @@ def doppler_draw(state, width, height):
     rings = D.layer()
     rings.rings([(width * 0.36, cy)], speed=speed, spacing=55, c=BLUE, move=speed * v / c, reach=width * 0.42,
                 clip=(40, 30, width - 80, height - 150))
-    rings.text(width / 2 - 20, 26, f"{state.get('source') or 'La source'} avance à {fr(v, 3)} m/s", size=24, c="text", anchor="end", bold=True)
-    rings.line(width / 2, 18, width / 2 + 110, 18, c="ink", w=4, arrow=True)
+    if v:
+        rings.text(width / 2 - 20, 26, f"{state.get('source') or 'La source'} avance à {fr(v, 3)} m/s", size=24, c="text", anchor="end", bold=True)
+        rings.line(width / 2, 18, width / 2 + 110, 18, c="ink", w=4, arrow=True)
+    else:                                       # « l'ambulance est arrêtée », refused, came back at 0,1 m/s (trial of 2026-12-26)
+        rings.text(width / 2, 26, f"{state.get('source') or 'La source'} : vitesse 0", size=24, c="text", bold=True)
+        rings.circle(width * 0.36, cy, 14, fill=BLUE, c=BLUE)
     front = D.layer()
     front.image(width - 170, cy - 50, 100, 100, "ear")
     front.text(width - 120, cy + 90, f"{fr(numbers['front'], 4)} Hz", size=30, c=RED, bold=True)
-    front.text(width - 120, cy + 126, "plus aigu", size=22, c=RED)
+    front.text(width - 120, cy + 126, "plus aigu" if v else "même note", size=22, c=RED)
     behind = D.layer()
     behind.image(70, cy - 50, 100, 100, "ear")
     behind.text(120, cy + 90, f"{fr(numbers['behind'], 4)} Hz", size=30, c=BLUE, bold=True)
-    behind.text(120, cy + 126, "plus grave", size=22, c=BLUE)
+    behind.text(120, cy + 126, "plus grave" if v else "même note", size=22, c=BLUE)
     law = D.layer()
-    law.text(width / 2, height - 76, f"Émis : {fr(f, 4)} Hz   ·   f' = f × c / (c ∓ v)", size=26, c="text", bold=True)
-    law.text(width / 2, height - 38, f"c = {fr(c, 3)} m/s : devant, les ondes se serrent ; derrière, elles s'étirent", size=21, c="muted")
+    law.text(width / 2, height - 76, f"Émis : {fr(f, 4)} Hz" + ("   ·   f' = f × c / (c ∓ v)" if v else ""), size=26, c="text", bold=True)
+    law.text(width / 2, height - 38, f"c = {fr(c, 3)} m/s : " + ("devant, les ondes se serrent ; derrière, elles s'étirent" if v else "les ondes sont aussi espacées devant que derrière"), size=21, c="muted")
     return D.out(**numbers)
 
 
 DOPPLER_DOC = ('{"step": n} the first n layers: 1 the moving source and its waves (crowded in front, stretched behind, '
                'to scale), 2 the frequency heard in front, 3 the frequency heard behind, 4 the formula; initial_state '
-               '{"frequency": 440 (Hz), "speed": 30 (m/s, the source), "sound": 340 (m/s), "source": "L\'ambulance"}')
+               '{"frequency": 440 (Hz), "speed": 30 (m/s, the source; 0: it stands still, the same note everywhere), "sound": 340 (m/s), "source": "L\'ambulance"}')
 
 
 # ---- ATOM_SPECTRUM: hydrogen (Bohr's levels, Rydberg's formula)

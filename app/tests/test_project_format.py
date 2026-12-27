@@ -33,7 +33,8 @@ def report(label, problems, notes=()):
 def case_detect():
     problems = []
     for topic, project in (("Réaliser pas à pas un banc de régulation de température", True),
-                           ("Construire un détecteur de lumière", True), ("FPGA", False),
+                           ("Construire un détecteur de lumière", True), ("FPGA", False), ("Comment la pluie et le soleil fabriquent-ils un arc-en-ciel ?", False), ("Pourquoi monter en altitude refroidit-il l'air ?", False),
+                           ("Comment fabriquer une alimentation 5 V ?", True),
                            ("Le prix Nobel de physique 2025", False), ("Ce qui a causé la hausse des prix des composants", False)):
         if agent001.is_project(topic, {"domain": "electronics"}) != project:
             problems.append(f"{topic!r} taken as a project: {not project}")
@@ -58,6 +59,9 @@ def case_detect():
                                 ("L'AOP en détail : suiveur, inverseur, non inverseur, sommateur et comparateur, leurs gains", "electronics", "course"),
                                 ("Les différents montages de l'AOP", "electronics", "course"),
                                 ("Le pendule et le ressort : pourquoi la période ne dépend pas de l'amplitude", "physics_math", None),
+                                ("Comment un GPS arrive-t-il à trouver sa position ?", "physics_math", None),
+                                ("Pourquoi les différents métaux ne conduisent-ils pas pareil ?", "physics_math", None),
+                                ("Comment calculer la hauteur d'une tour avec son ombre ?", "math", "problem"),
                                 ("Réaliser un banc de régulation de température", "electronics", "project")):
         if agent001.video_format(topic, {"domain": domain}) != kind:
             problems.append(f"{topic!r}: {agent001.video_format(topic, {'domain': domain})}, expected {kind}")

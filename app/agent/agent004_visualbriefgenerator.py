@@ -288,7 +288,7 @@ STATES = {
                              '"incline": 30, "forces": [{"name": "Poids", "symbol": "P", "x": 0, "y": -19.6}, ...]} (N, y up)',
     ComponentType.KINEMATICS: '{"go": true}, {"strobe": true}, {"vectors": true} v and a, {"components": true} instead of it: its advance (always the same) and its fall (growing), two arrows, '
                               '{"graphs": true} x(t) v(t); initial_state {"kind": "projectile" | "uniform" | "accelerated" | "free_fall", "v0": [10, 5], "a": 2, '
-                              'optional "height": 1.5 (m above the ground it falls to; with it "v0": [5, 0] is thrown STRAIGHT AHEAD), "beside": true (the same ball '
+                              '"time": 3 (seconds, "uniform" and "accelerated" only, 4 without it), optional "height": 1.5 (m above the ground it falls to; with it "v0": [5, 0] is thrown STRAIGHT AHEAD), "beside": true (the same ball '
                               'let go at the same time next to it: both land together)}; the ball moves, its fall and its speed are worked out: never add one yourself',
     ComponentType.COLLISION: '{"go": true}, {"balance": true} momentum and energy before / after (worked out); initial_state '
                              '{"m1": 2, "v1": 5, "m2": 3, "v2": -2, "type": "elastic" | "inelastic"}',
@@ -633,7 +633,7 @@ def alone_as_written(briefs, shows, where=None):
     then a photo, beside the chip, and both drawings were halved (part 1 of the series, 2026-12-22); three attempts were spent
     asking for it. Only one short formula may stay above it."""
     from app.pieces import DRAWN
-    alone, out = set(DRAWN) | {"PART_3D", "REAL_PART", "LANDSCAPE"}, {}
+    alone, out = set(DRAWN) | {"PART_3D", "REAL_PART", "LANDSCAPE", "EQUATION_STEPS"}, {}      # the first line of the calculation was written twice, one above the other (trial « moins », 2026-12-26)
     for scene_id, brief in briefs.items():
         name, state = shows.get(scene_id) or (None, None)
         pieces = [e for e in brief.entities if e.type.value == name] if name in alone or (state or {}).get("illustration") else []
@@ -664,10 +664,10 @@ def alone_as_written(briefs, shows, where=None):
     return out
 
 
-def steps_on_words(brief, narration, duration):
+def steps_on_words(brief, narration, duration, cut=False):
     """The drawn piece's steps on the words that say them (app/pieces/timing.py)."""
     data = brief.model_dump(mode="json", exclude_none=True)
-    moved = timing.on_the_words(data, narration, duration)
+    moved = timing.on_the_words(data, narration, duration, cut)
     if not moved:
         return brief
     try:
@@ -1111,7 +1111,7 @@ STRICT RULES:
     COMPOUND; a currency converted, a rate moving: EXCHANGE.
   * Physics: electric or magnetic field lines (charges, a magnet, currents): FIELD_LINES; a lens, its rays and its
     image, or refraction and total reflection: OPTICS; a gas, its pressure, temperature, volume: GAS; an engine's
-    or a fridge's cycle: PV_CYCLE; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
+    cycle: PV_CYCLE; how a fridge makes cold: HEAT_PUMP; ears that hurt under water: EARDRUM; why nothing goes faster than light: LIGHT_LIMIT; a rainbow: RAINDROP; the colours of a screen: PIXEL_MIX; alternating current made one-way by diodes: RECTIFIER; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
@@ -2207,7 +2207,7 @@ WATER_ICONS = ("droplet", "waves")
 def tides_by_icons(brief, narration):
     """A narration about tides drawn with droplets or waves around an Earth: icons beside a planet show
     no bulge of water; TIDES draws the ocean stretching, the pull at three points, the Earth turning."""
-    if not TIDE_WORDS.search(str(narration or "")) or any(e.type == ComponentType.TIDES for e in brief.entities):
+    if not TIDE_WORDS.search(str(narration or "")) or any(e.type in (ComponentType.TIDES, ComponentType.TIDE_PULL) for e in brief.entities):
         return []
     water = [e.id for e in brief.entities if e.type == ComponentType.OBJECT and e.initial_state.get("icon") in WATER_ICONS]
     earth = any(e.type == ComponentType.OBJECT and e.initial_state.get("icon") in ("earth", "globe") for e in brief.entities)
@@ -3257,7 +3257,7 @@ def clip_chooser(narration):
     def choose(query, candidates):
         listed = "\n".join(f"{n}. tags: {c['tags']}; {c['duration']} s" for n, c in enumerate(candidates, start=1))
         try:
-            answer = parse_llm_json(llm_call(FOOTAGE_CHOICE.format(narration=narration[:1200], query=query, candidates=listed)))
+            answer = ask_json(llm_call, (FOOTAGE_CHOICE.format(narration=narration[:1200], query=query, candidates=listed)))
         except Exception as exc:      # no answer, no JSON: no film rather than an unchecked one
             print(f"--- {AGENT}: film not chosen ({type(exc).__name__})", file=sys.stderr, flush=True)
             return None
@@ -3298,7 +3298,7 @@ def film_generator(narration):
 
     def generate(query):
         try:
-            answer = parse_llm_json(llm_call(FILM_PROMPT.format(narration=narration[:1200], query=query)))
+            answer = ask_json(llm_call, (FILM_PROMPT.format(narration=narration[:1200], query=query)))
         except Exception as exc:
             raise film.FootageError(f"no prompt for the generated film ({type(exc).__name__})") from exc
         prompt = answer.get("prompt") if isinstance(answer, dict) else None
@@ -3967,6 +3967,9 @@ def parse_storyboard(text, durations, narrations):
                                             "panel_titles": scene.pop("panel_titles", None),
                                             "footage": scene.pop("footage", None)}
                for scene in raw_scenes if isinstance(scene, dict)}
+    for scene in raw_scenes:               # the script's own keys copied into the brief (its length, its text): three answers were refused for them
+        for key in ("duration_sec", "narration_text", "show", "film") if isinstance(scene, dict) else ():
+            scene.pop(key, None)
     kept = carry_circuit(raw_scenes)
     if kept:
         print(f"--- {AGENT}: put back what the circuit had: " + "; ".join(kept), file=sys.stderr, flush=True)
@@ -4006,7 +4009,8 @@ def ask_the_question(storyboard, question):
     answers; the title the LLM wrote is kept as the subtitle when there is none."""
     if not question or not storyboard.get("scenes"):
         return
-    overlay = storyboard["scenes"][0]["visual_brief"].setdefault("text_overlay", {"clear_previous": True})
+    brief = storyboard["scenes"][0]["visual_brief"]
+    overlay = brief["text_overlay"] = brief.get("text_overlay") or {"clear_previous": True}      # None when the scene was given no title
     if overlay.get("title") and overlay["title"] != question and not overlay.get("subtitle"):
         overlay["subtitle"] = overlay["title"]
     overlay["title"] = question
@@ -4386,6 +4390,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                           "duration_sec": scene_field(s, "duration_sec", "duration_seconds"),
                           "narration_text": scene_field(s, "narration_text", "narration"),
                           "key_visual_moment": scene_field(s, "key_visual_moment", "visual_intent"),
+                          **({"told": s["told"]} if s.get("told") else {}),
                           **({"show": choice.component(s["show"])} if isinstance(s.get("show"), dict) else {})}
                          for s in script["scenes"]]
     announce(scenes_for_prompt, script.get("plan"))
@@ -4417,8 +4422,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         notes = "".join(f"Seen on the last pictures, scene {i.get('scene_id')}: {i.get('text')}\n" for i in ((json.loads(os.environ.get(QA_FEEDBACK_ENV) or "null") or {}).get("blocking_issues") or []))
         try:
             placed = place([s for s in scenes_for_prompt if s["scene_id"] not in kept], lambda prompt: ask_json(llm_call, prompt), notes)
-            placed = {i: steps_on_words(b, next(s["narration_text"] for s in scenes_for_prompt if s["scene_id"] == i),
-                                        next(s["duration_sec"] for s in scenes_for_prompt if s["scene_id"] == i)) for i, b in placed.items()}
+            by_writer = {s["scene_id"] for s in scenes_for_prompt if s.get("told") and (s.get("show") or {}).get("piece") not in ("SUMMARY_FLOW", "BIT_VALUES")}      # its passages say when
+            placed = {i: b if i in by_writer else steps_on_words(b, next(s["narration_text"] for s in scenes_for_prompt if s["scene_id"] == i),
+                                        next(s["duration_sec"] for s in scenes_for_prompt if s["scene_id"] == i),
+                                        any(s.get("told") for s in scenes_for_prompt if s["scene_id"] == i)) for i, b in placed.items()}
         except (RuntimeError, ValueError) as exc:
             return finish(channel_id, AGENT, "storyboard", "critical", output_path, error=str(exc))
         print(f"--- {AGENT}: ready drawings put on the voice: scene(s) {', '.join(placed) or 'none'}", file=sys.stderr, flush=True)
@@ -4481,10 +4488,12 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     if drawn_channel(channel_id):      # the subtitle said the voice's sentence again (« Un cycle = un battement ; ... »)
         for scene in storyboard["scenes"]:
             (scene["visual_brief"].get("text_overlay") or {})["subtitle"] = None
+        from app.pieces import placed as on_the_voice
+        on_the_voice.titled(storyboard, script.get("scenes") or [], lambda prompt: ask_json(llm_call, prompt))
     ask_the_question(storyboard, script.get("question"))
     if script.get("episode") and storyboard["scenes"]:     # the hook says the level (the programme, A1 to B2)
-        storyboard["scenes"][0]["visual_brief"].setdefault("text_overlay", {})["subtitle"] = \
-            f"Niveau {script['episode']['level']} · Goethe / telc"
+        brief = storyboard["scenes"][0]["visual_brief"]
+        brief["text_overlay"] = {**(brief.get("text_overlay") or {}), "subtitle": f"Niveau {script['episode']['level']} · Goethe / telc"}
     save_json(output_path, storyboard)
     provenance.register_artifact(run_id, channel_id, "storyboard.json", AGENT)
 

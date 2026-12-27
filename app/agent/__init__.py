@@ -232,6 +232,47 @@ def llm_call(prompt: str, model: str | None = None, difficult: bool = False) -> 
         return ask_provider(*usual, prompt, settings)
 
 
+def mantle(timeout=600):
+    """The OpenAI client of Amazon Bedrock's open models (its Mantle address)."""
+    import openai
+    region = os.environ.get("AWS_DEFAULT_REGION") or "eu-north-1"
+    return openai.OpenAI(base_url=f"https://bedrock-mantle.{region}.api.aws/v1", api_key=require_env("AWS_BEDROCK_ACCESS_KEY_ID"), timeout=timeout, max_retries=3)
+
+
+def oracle(timeout=300):
+    """The OpenAI client of Oracle's Generative AI. A key works in its own region only (ORACLE_REGION); Gemini 2.5 answers there."""
+    import openai
+    region = os.environ.get("ORACLE_REGION") or "eu-paris-1"
+    return openai.OpenAI(base_url=f"https://inference.generativeai.{region}.oci.oraclecloud.com/openai/v1", api_key=require_env("ORACLE_API_KEY"), timeout=timeout, max_retries=4)
+
+
+ORACLE_WAITS = (20, 40, 60, 60, 60, 60, 90, 90)      # seconds; a new account is refused « throttled for tenant » after some minutes of work, and answers again soon after (3 trials of 4 lost on it, 2026-12-26)
+
+
+def ask_oracle(timeout=300, **asked):
+    """One answer of Oracle, waited for when it says « too many requests »: its client gives up after a few seconds."""
+    import time
+
+    import openai
+    for pause in (*ORACLE_WAITS, None):
+        try:
+            return with_thinking(oracle(timeout).chat.completions.create(**asked))
+        except openai.RateLimitError:
+            if pause is None:
+                raise
+            print(f"--- oracle: too many requests, asked again in {pause} s", file=sys.stderr, flush=True)
+            time.sleep(pause)
+
+
+def with_thinking(response):
+    """Oracle leaves Gemini's thinking out of completion_tokens (122 written, 1 437 used): the total says it."""
+    usage = getattr(response, "usage", None)
+    if usage is not None:                  # an answer that is all thinking has no completion_tokens at all: the trial « credit » crashed on the sum (2026-12-26)
+        usage.prompt_tokens = usage.prompt_tokens or 0
+        usage.completion_tokens = max(usage.completion_tokens or 0, (usage.total_tokens or 0) - usage.prompt_tokens)
+    return response
+
+
 def ask_provider(provider, model, prompt, settings) -> str:
     messages = [{"role": "user", "content": prompt}]
     try:
@@ -277,6 +318,16 @@ def ask_provider(provider, model, prompt, settings) -> str:
             if isinstance(message.content, list):          # Claude answers in blocks
                 message.content = "".join(b.get("text", "") for b in message.content if b.get("type") == "text")
             return checked_answer(response, provider)
+        if provider == "mantle":               # Amazon Bedrock's open models (AWS credits): what the trials run on (app/trial.py)
+            response = tracked(mantle().chat.completions.create(model=model, messages=messages, max_tokens=32000, temperature=0.3), provider, model)
+            return checked_answer(response, provider)
+        if provider == "oracle":               # Oracle's credits: the trials only (app/trial.py --writer oracle)
+            ask = lambda asked: checked_answer(tracked(ask_oracle(model=model, messages=asked, max_tokens=32000, temperature=0.3), provider, model), provider)
+            try:
+                return ask(messages)
+            except EmptyAnswer as exc:
+                print(f"WARNING: {exc}; asked once more", file=sys.stderr, flush=True)
+                return ask([{"role": "user", "content": prompt + THINK_LESS}])
         if provider == "anthropic":
             require_env("ANTHROPIC_API_KEY")
             import anthropic

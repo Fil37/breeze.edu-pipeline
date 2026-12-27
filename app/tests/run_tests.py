@@ -5,6 +5,7 @@ It refuses to start while a real run is in progress (the studio kit's busy_runs:
 
   .venv/bin/python app/tests/run_tests.py changed    # only the files what changed since their last pass concerns (scope.py)
   .venv/bin/python app/tests/run_tests.py            # every file
+  .venv/bin/python app/tests/run_tests.py free ...   # any of these, without a paid call (test_look asks Neon, test_elevenlabs_tts ElevenLabs)
   .venv/bin/python app/tests/run_tests.py web curr   # only the files whose name holds one of these words
 """
 
@@ -25,6 +26,12 @@ DB_PATH = os.path.join(ROOT, "app", "instance", "breeze.db")
 
 
 def main(words=(), db_path=DB_PATH):
+    words = list(words)
+    if "free" in words:                    # held here and in app/env.py: the user's « pas de Neon, pas d'ElevenLabs » was broken by the full suite (2026-12-25)
+        words.remove("free")
+        os.environ["LBREEZE_NO_PAID"] = "1"
+        for key in ("NEON_AI_GATEWAY_TOKEN", "ELEVENLABS_API_KEY"):
+            os.environ.pop(key, None)
     busy = busy_runs(db_path)
     if busy:
         print(f"refused: a real run is in progress ({', '.join(busy)}); start the tests once it is over")

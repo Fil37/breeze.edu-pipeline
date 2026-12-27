@@ -9,6 +9,11 @@ import math
 from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, fr
 
 
+def coin(code):
+    """« l'euro », « le dollar »: what a beginner calls it."""
+    return {"EUR": "l'euro", "€": "l'euro", "USD": "le dollar", "$": "le dollar", "GBP": "la livre", "JPY": "le yen", "CHF": "le franc suisse"}.get(str(code).strip().upper(), f"le {code}")
+
+
 def is_tall(width, height):
     return height > 0.8 * width
 
@@ -48,14 +53,14 @@ def basket(state, width, height, money, unit, counts, prices, cash, years, item)
     D, gap = Drawing(width, height), (height - 120) / len(years)
     for i, year in enumerate(years):
         layer, y, n = D.layer(), gap * i, counts[i]
-        layer.text(10, y + 32, "Aujourd'hui" if year == 0 else f"Dans {year} ans", size=29, c="text", anchor="start", bold=True)
+        layer.text(10, y + 32, "Aujourd'hui" if year == 0 else f"Dans {year} an" + ("s" if year > 1 else ""), size=29, c="text", anchor="start", bold=True)
         said = f"{money(cash[i], unit)} ÷ {money(prices[i], unit)}"
         layer.text(width - 10, y + 32, said, size=fit(said, 29, 370), c=RED if i else GREEN, anchor="end", bold=True)
         for j in range(math.ceil(n - 1e-9)):
             share, x = min(1.0, n - j), 10 + 52 * j
             layer.rect(x, y + 52, 44, 58, fill="card", c="border", sw=2, rx=6)
             layer.rect(x, y + 52, 44 * share, 58, fill=ORANGE, c=ORANGE, sw=0, rx=6)["delay"] = 0.3 + 0.12 * j
-        layer.text(10, y + 146, f"{fr(n, 2 if n < 10 else 3)} {item}", size=30, c=ORANGE, anchor="start", bold=True)
+        layer.text(10, y + 146, f"{fr(n, 2 if n < 10 else 3, item)}", size=30, c=ORANGE, anchor="start", bold=True)
     end, change = D.layer(), (counts[-1] / counts[0] - 1) * 100
     first = f"Prix : + {fr(state['rate'], 3)} % par an, " + (f"argent : + {fr(state['raise'], 3)} % par an" if state.get("raise") else "même argent")
     end.text(width / 2, height - 60, first, size=fit(first, 30, width - 20), c="accent", bold=True)
@@ -64,13 +69,18 @@ def basket(state, width, height, money, unit, counts, prices, cash, years, item)
 
 
 def loan(state, width, height, money, unit, pay, years):
+    from app.pieces.daily import about, rounded
     D, base, step = Drawing(width, height), 420, (width - 20) / len(years)
-    k, bar = 270 / (pay * 12), max(8, step * 0.78)
+    yearly = state.get("payments") == "year"
+    a_year = pay * (1 if yearly else 12)
+    k, bar = 270 / a_year, max(8, step * 0.78)
     head = f"{money(state['amount'], unit)} à {fr(state['rate'], 3)} % sur {state['years']} an" + ("s" if state["years"] > 1 else "")
     first = D.layer()
     first.text(10, 34, head, size=fit(head, 34, width - 20), c="text", anchor="start", bold=True)
-    first.text(10, 80, f"Mensualité : {money(pay, unit)}", size=34, c="accent", anchor="start", bold=True)
+    first.text(10, 80, f"{'Payé chaque année' if yearly else 'Mensualité'} : {money(pay, unit)}", size=34, c="accent", anchor="start", bold=True)
     first.line(4, base, width - 4, base, c="ink", w=4)
+    for i in range(len(years)):
+        first.rect(10 + step * i + (step - bar) / 2, base - 270, bar, 270, fill="card", c="muted", sw=2, rx=2)
     cost, back = D.layer(), D.layer()
     for i, (interest, capital, _) in enumerate(years):
         x = 10 + step * i + (step - bar) / 2
@@ -79,12 +89,13 @@ def loan(state, width, height, money, unit, pay, years):
     ends = sorted({0, len(years) - 1})
     for i in ends:
         cost.text(10 if i == 0 and len(ends) > 1 else width - 10 if i else width / 2, base + 34, f"An {i + 1}", size=25, c="muted", anchor="start" if i == 0 and len(ends) > 1 else "end" if i else "middle")
-    cost.text(10, base + 84, "Intérêts", size=30, c=RED, anchor="start", bold=True)
-    back.text(width - 10, base + 84, "Dette remboursée", size=30, c=BLUE, anchor="end", bold=True)
-    total, end = pay * 12 * state["years"], D.layer()
+    cost.text(10, base + 84, f"Intérêts, an 1 : {money(years[0][0], unit)}" if yearly else "Intérêts", size=30, c=RED, anchor="start", bold=True)
+    back.text(width - 10, base + 84, "Remboursé" if yearly else "Dette remboursée", size=30, c=BLUE, anchor="end", bold=True)
+    total, end = a_year * state["years"], D.layer()
     for j, (name, value, colour) in enumerate((("Emprunté", state["amount"], BLUE), ("Coût du crédit", total - state["amount"], RED), ("Remboursé en tout", total, "text"))):
         end.text(10, base + 146 + 48 * j, name, size=30, c="text", anchor="start")
-        end.text(width - 10, base + 146 + 48 * j, money(value, unit), size=fit(money(value, unit), 36, 300), c=colour, anchor="end", bold=True)
+        shown = about(value) + money(rounded(value, total), unit) if total >= 1000 else money(value, unit)
+        end.text(width - 10, base + 146 + 48 * j, shown, size=fit(shown, 36, 300), c=colour, anchor="end", bold=True)
     return D.out(monthly=round(pay, 2), cost=round(total - state["amount"], 2), first_interest=round(years[0][0], 2))
 
 
@@ -106,6 +117,8 @@ def percent(state, width, height, money, unit, values):
             layer.line(X(i - 1) + 10, base + 28, X(i) - 10, base + 28, c=colour, w=4, arrow=True)
             layer.text((X(i - 1) + X(i)) / 2, base + 72, said, size=fit(said, 34, gap - 6), c=colour, bold=True)
             layer.text((X(i - 1) + X(i)) / 2, base + 112, times, size=fit(times, 30, gap - 6), c="text")
+    if n < 3:
+        return D.out(values=[round(v, 4) for v in values], whole=round((values[-1] / values[0] - 1) * 100, 4))
     end, whole = D.layer(), (values[-1] / values[0] - 1) * 100
     end.line(X(0) - w / 2, base - k * values[0], X(n - 1) + w / 2, base - k * values[0], c="accent", w=4, dash=True)
     end.text(width / 2, 40, "En tout : " + ("retour au départ" if abs(whole) < 0.005 else f"{'+' if whole > 0 else '−'} {fr(abs(whole), 3)} %"), size=40, c="accent", bold=True)
@@ -129,7 +142,7 @@ def mean(state, width, height, money, unit):
         n, average = len(values), sum(values) / len(values)
         middle = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
         mx, below = X((n - 1) / 2), sum(v < average for v in values)
-        mark, layer = X(below - 0.5) if below < n else X(n - 1), D.layer()
+        mark, layer = mx if min(values) == max(values) else X(below - 0.5) if below < n else X(n - 1), D.layer()
         text = f"Médiane : {money(middle, unit)}"
         layer.line(mx, y - 112, mx, y - 78, c=GREEN, w=6, arrow=True)
         layer.text(where(mx, text, 32), y - 124, text, size=32, c=GREEN, bold=True)
@@ -194,7 +207,7 @@ def exchange(state, width, height):
         new, later = state["new_rate"], D.layer()
         change = (new - rate) / rate * 100
         lines = (f"Puis 1 {src} = {fr(new, 4)} {dst}", f"({'+' if change >= 0 else ''}{fr(change, 2)} %)", f"{fr(a, 4)} {src} → {fr(a * new, 4)} {dst}",
-                 f"le {src} {'s’apprécie' if change >= 0 else 'se déprécie'}")
+                 f"{coin(src)} {'monte' if change >= 0 else 'baisse'}, {coin(dst)} {'baisse' if change >= 0 else 'monte'}")
         for j, line in enumerate(lines):
             later.text(x, 500 + 44 * j, line, size=fit(line, 34, width - 20), c=(GREEN if change >= 0 else RED) if j != 2 else "text", bold=j != 2)
         out["new_converted"] = round(a * new, 6)

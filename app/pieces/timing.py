@@ -132,7 +132,8 @@ STEP_WORDS = {
 JUDGED = set("""MARKET TAX_BRACKETS BREAK_EVEN COMPOUND EXCHANGE POWER_CUT CODE_RUN GATE_SWITCHES BINARY_ADD CLOCK_RACE LED_RESISTOR LAMPS VOLTAGE_DIVIDER
 RC_CHARGE PWM_LIGHT AMPLIFIER FIELD_LINES OPTICS GAS PV_CYCLE INTERFERENCE DOPPLER ATOM_SPECTRUM POLYGON COMPLEX_PLANE MATRIX VECTOR_FIELD SURFACE_3D
 PRIME_BLOCKS DECLENSION CONJUGATION VOCAB_CARD PRIME_SIEVE ZETA_LINE CONVERGENCE PRIME_STAIRS MAGNITUDE_BARS
-CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE FLOAT HEAT_FLOW MAGNIFIER AMOUNT_SPLIT BASKET LOAN PERCENT_STEPS MEAN_MEDIAN LOAN_MONEY""".split())
+CANNON PUSH ENERGY_TRACK DEPTH_PRESSURE FLOAT HEAT_FLOW MAGNIFIER AMOUNT_SPLIT BASKET LOAN PERCENT_STEPS MEAN_MEDIAN LOAN_MONEY
+ANGLE_SUM SQUARES_SUM DOUBLING CHANCE SMOOTHING RATE_CHAIN WEIGHTLESS TRANSISTOR_TAP PAIRS MONEY_PRINT SKY_LIGHT HIGH_ORBIT MEMORY_LOOP SOUND_STEPS THREE_DOORS EVAPORATION TIDE_PULL HIGH_LOW HEAT_PUMP EARDRUM LIGHT_LIMIT RAINDROP PIXEL_MIX RECTIFIER""".split())
 
 
 def named_steps(name, state, narration):
@@ -240,8 +241,29 @@ def close_on_the_words(entity, brief, words, narration, duration):
     return [f"{entity['id']}: the next video's question on « {words[announced][1]} »"]
 
 
-def on_the_words(brief, narration, duration=None):
+def announce(brief, narration, duration):
+    """The next video's question, written under the drawing on the word that announces it. Only SUMMARY_FLOW had it: any other last drawing stood still for 8 s while it was said (three
+    revisions of six, 2026-12-26). In place, the same when done again."""
+    from app.models.visual_brief_schema import narration_words
+    coming = lambda a: a.get("action") == "set_state" and "next" in (a.get("state") or {})      # noqa: E731
+    brief["actions"] = [a for a in brief["actions"] if not coming(a)]
+    words = narration_words(narration)
+    what, at, _ = closing({}, narration)
+    if not what or not brief["entities"] or any(e["type"] == "SUMMARY_FLOW" for e in brief["entities"]):
+        return []
+    when = round(float(duration) * words[at][0] / max(len(str(narration or "")), 1), 2) if duration else 9.0
+    brief["actions"].append({"at": when, "action": "set_state", "target": brief["entities"][0]["id"], "state": {"next": what}, "cue": cue_at(words, at, narration)})
+    brief["actions"].sort(key=lambda a: a.get("at") or 0)
+    return [f"the next video's question on « {words[at][1]} »"]
+
+
+def on_the_words(brief, narration, duration=None, cut=False):
+    return steps_on_the_words(brief, narration, duration, cut) + announce(brief, narration, duration)
+
+
+def steps_on_the_words(brief, narration, duration=None, cut=False):
     """`brief`: a dict (model_dump). The steps of BIT_VALUES, STEP_WORDS and SUMMARY_FLOW start on the words that say what they show. The other
+    cut: the writer cut the voice step by step, the steps stay there (« 531 hertz » was said at 5 s and drawn at 13, on « devant et les », four revisions, 2026-12-25). The other
     pieces keep the model's words: looking for the words they write lit a lamp on « le courant ne passe pas » (tried and removed, 2026-12-23)."""
     from app.models.visual_brief_schema import narration_words
     words, length = narration_words(narration), max(len(str(narration or "")), 1)
@@ -249,7 +271,7 @@ def on_the_words(brief, narration, duration=None):
     if not words:
         return []
     if len(pieces) != 1:
-        return named_on_the_words(brief, words, narration, duration)
+        return named_on_the_words(brief, words, narration, duration, cut)
     entity = pieces[0]
     mine = lambda a: a.get("action") == "set_state" and a.get("target") == entity["id"] and isinstance((a.get("state") or {}).get("step"), int)      # noqa: E731
     place = lambda i: round(float(duration) * words[i][0] / length, 2) if duration else None      # noqa: E731
@@ -274,11 +296,13 @@ def on_the_words(brief, narration, duration=None):
     return [f"{entity['id']}: {len(steps)} steps on their words"]
 
 
-def named_on_the_words(brief, words, narration, duration):
+def named_on_the_words(brief, words, narration, duration, cut=False):
     """The steps the brief already plays, moved onto their words (never one more: the opening shows the chip and does not enlarge it)."""
     moved, length = [], max(len(str(narration or "")), 1)
     for entity in brief["entities"]:
-        found = named_steps(entity["type"], entity.get("initial_state") or {}, narration)
+        found = {} if cut else named_steps(entity["type"], entity.get("initial_state") or {}, narration)
+        if [found[k] for k in sorted(found)] != sorted(found.values()):      # out of order: these words name something else
+            found = {}
         for a in brief["actions"]:
             step = (a.get("state") or {}).get("step") if a.get("action") == "set_state" and a.get("target") == entity["id"] else None
             if step not in found:

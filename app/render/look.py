@@ -11,6 +11,7 @@ calculator board, whose « carré noir » was silver, and whose first drawing le
 import base64
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -35,7 +36,11 @@ For each picture, in this order:
 What is NOT a fault: a schematic drawing in place of a real thing (a blue square for a chip, a switch for a transistor, green for « on »); a thing named in BEFORE or
 AFTER only; the title; a general sentence, a question or an announcement of the next video, which need no picture of their own; a detail you would have drawn otherwise;
 a scale, a list or a set of which only the part this example reaches is drawn;
+a person of the example (« Léo renonce ») or an everyday object named while its price, its figures or its curve are shown;
+a thing that falls, turns or flickers over and over, caught at ONE instant of its movement (the lamp said to flicker is off on this picture, the ball said to fall is still up);
 a label that is on screen a little before it is said. When you hesitate, there is no fault.
+DRAWN, when it is given, is what the program has drawn so far on this picture: it is exact, its figures are worked out. Look for it before you say that something is missing or has not moved: small
+is not absent. What stays a fault then: SAID and DRAWN say different things, or a text that is cut, hidden or covered.
 A label under a photo of a THING proves nothing: the photo itself must be that thing, alone or clearly the main one. Never judge WHO a person is: a human checked the portraits.
 "severe": true when a beginner is misled (he learns something false, takes one thing for another), or when the very thing this line is about is not on the picture, or the action it announces
 (« agrandissons », « on ouvre », « la lampe s'allume ») has not happened there; false when
@@ -60,12 +65,14 @@ GATE, LAST = threading.Lock(), [0.0]
 
 
 def ask_backup(wanted):
-    """ask(content, model) for a model of "look_backup": "google:..." (GEMINI_API_KEY, free) or "bedrock:..." (AWS_BEDROCK_ACCESS_KEY_ID)."""
+    """ask(content, model) for a model of "look_backup": "google:..." (GEMINI_API_KEY, free), "bedrock:..." (AWS_BEDROCK_ACCESS_KEY_ID) or "oracle:..." (ORACLE_API_KEY, the trials)."""
     provider, _, name = wanted.partition(":")
 
     def ask(content, _model):
         import openai
-        from app.agent import checked_answer, require_env, tracked
+        from app.agent import ask_oracle, checked_answer, require_env, tracked
+        if provider == "oracle":
+            return checked_answer(tracked(ask_oracle(180, model=name, messages=[{"role": "user", "content": content}], max_tokens=16000), provider, name), provider)
         if provider == "google":
             base, key = "https://generativelanguage.googleapis.com/v1beta/openai/", require_env("GEMINI_API_KEY")
             with GATE:
@@ -99,11 +106,50 @@ def judged_by(shots, settings, channel_id, ask=None):
             continue
         try:
             found = judged(shots, ask_backup(backup["model"]))
+            for second in backup.get("confirm") or []:
+                found = confirmed(found, shots, ask_backup(second), second) if found else found
             print(f"--- look: {' | '.join(reasons)}: {backup['model']} looked instead", file=sys.stderr, flush=True)
             return found, backup["model"], " | ".join(reasons)
         except Exception as exc:                       # noqa: BLE001
             reasons.append(f"{backup['model']}: {type(exc).__name__}: {str(exc)[:160]}")
     raise RuntimeError(" | ".join(reasons))
+
+
+CONFIRM = """A first reader refused these pictures of a French educational video for beginners. It is often wrong. For each one, look at the picture yourself, then at its REPROACH.
+SAID is what is heard while the picture is on screen; DRAWN, when given, is what the program has drawn so far, exact.
+"real": true ONLY when all of this holds: what the reproach says of the picture is true (what it calls missing is really absent, what it reads is really written); it is about SAID, not about the words
+before or after; and a beginner would learn something false, or cannot find on the picture the very thing SAID is about.
+"real": false for: a colour, a style or a missing texture; an image of speech (« le moteur de la croissance »); a question, a general idea, a next video; a person or an everyday object of the example while its
+figures are shown; a thing already drawn a moment early; something moving caught at one instant; a figure written rounded as it is said; a reproach that contradicts itself or ends by accepting the picture.
+Answer with JSON only: {"pictures": [{"id": "<its number>", "sees": "<at most 20 words>", "real": true or false}]}"""
+
+
+def confirmed(found, shots, ask, model):
+    """The faults a second model sees too: Kimi alone refused right pictures (grains « red and not blue », « the engine of growth » not drawn), and each
+    refusal had the script written again, sometimes worse (12 trials of 16, 2026-12-25). When the second cannot answer, the first one's faults stay."""
+    from app.agent import parse_llm_json
+    by, kept = {s["id"]: s for s in shots}, []
+
+    def one(fault):
+        shot = by[fault["id"]]
+        with open(shot["image"], "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        content = [{"type": "text", "text": CONFIRM}, {"type": "text", "text": f"PICTURE 1\nBEFORE: {shot.get('before') or '-'}\nSAID: « {shot['says']} »"
+                                                       + (f"\nDRAWN: {shot['drawn']}" if shot.get("drawn") else "") + f"\nREPROACH: {fault['text']}"},
+                   {"type": "image_url", "image_url": {"url": f"data:image/{'png' if shot['image'].endswith('png') else 'jpeg'};base64,{data}"}}]
+        try:
+            return parse_llm_json(ask(content, model))["pictures"][0].get("real") is not False
+        except Exception as exc:                       # noqa: BLE001 - said: the first reader is believed then
+            print(f"--- look: {model} could not confirm {fault['id']}: {type(exc).__name__}: {str(exc)[:100]}", file=sys.stderr, flush=True)
+            return True
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool:
+        for fault, real in zip(found, pool.map(one, found)):
+            if real:
+                kept.append(fault)
+            else:
+                print(f"--- look: refused by the first reader, not by {model}: {fault['id']}: {fault['text'][:160]}", file=sys.stderr, flush=True)
+    return kept
 
 
 def look(shots, model="gemini-3-8-flash", ask=None):
@@ -113,11 +159,15 @@ def look(shots, model="gemini-3-8-flash", ask=None):
         with open(shot["image"], "rb") as f:
             data = base64.b64encode(f.read()).decode()
         kind = "png" if shot["image"].endswith("png") else "jpeg"
-        content += [{"type": "text", "text": f"PICTURE {n}\nBEFORE: {shot.get('before') or '-'}\nSAID: « {shot['says']} »\nAFTER: {shot.get('after') or '-'}"},
+        content += [{"type": "text", "text": f"PICTURE {n}\nBEFORE: {shot.get('before') or '-'}\nSAID: « {shot['says']} »\nAFTER: {shot.get('after') or '-'}"
+                     + (f"\nDRAWN: {shot['drawn']}" if shot.get("drawn") else "")},
                     {"type": "image_url", "image_url": {"url": f"data:image/{kind};base64,{data}"}}]
     for turn in (1, 2):                              # a badly formed or partial answer: asked once more
         try:
-            seen = {str(p.get("id")): p for p in parse_llm_json((ask or ask_model)(content, model))["pictures"]}
+            answers = parse_llm_json((ask or ask_model)(content, model))["pictures"]
+            seen = {"".join(re.findall(r"\d+", str(p.get("id")))): p for p in answers}      # « PICTURE 1 »
+            if len(answers) == len(shots) and set(seen) != {str(n) for n in range(1, len(shots) + 1)}:
+                seen = {str(n): p for n, p in enumerate(answers, 1)}                          # one for each, in order, under names of its own
             if all(str(n) in seen for n in range(1, len(shots) + 1)):
                 break
             raise ValueError(f"{len(seen)} pictures answered of {len(shots)}")
@@ -181,6 +231,14 @@ def estimated_words(narration, seconds):
     return [(round(seconds * at / size, 2), word) for at, word in narration_words(narration)]
 
 
+def drawn_so_far(scene, events, at):
+    """The steps of a ready drawing already on the picture, as the program drew them, or "" (the boat sat lower in the water, « avant » marked beside it, and a weaker model said it had not moved)."""
+    from app.pieces import placed
+    steps = placed.steps_of(scene) if isinstance(scene.get("show"), dict) else None
+    reached = [e["state"]["step"] for e in events if isinstance(e.get("state"), dict) and isinstance(e["state"].get("step"), int) and isinstance(e.get("at"), (int, float)) and e["at"] <= at]
+    return " / ".join(steps[:max(reached)]) if steps and reached else ""
+
+
 def pictures(channel_id, folder):
     """One picture for each line of the voice, at its last moment: what it speaks of is there by then. [{"id", "scene_id", "image", "says", "before", "after", "seconds", "film"}]"""
     import copy
@@ -220,7 +278,8 @@ def pictures(channel_id, folder):
             with open(html, "w", encoding="utf-8") as f:
                 f.write(page_of.build_page(data))
             page_of.open_scene(page, html)
-            still = still_line(sid, scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, clear)
+            from app.pieces import placed
+            still = None if isinstance((script.get(sid) or {}).get("show"), dict) and placed.alive(script[sid]) else still_line(sid, scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, clear)
             lines = said_lines(said, spoken, seconds)
             for k, (start, end, words) in enumerate(lines):
                 image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), settled(max(start, end - 0.2), [e["at"] for e in data.get("events") or [] if isinstance(e.get("at"), (int, float))])
@@ -232,6 +291,7 @@ def pictures(channel_id, folder):
                     page.evaluate(f"window.seek({at})")
                     page.screenshot(path=image, type="jpeg", quality=82, scale="css")
                 shots.append({"id": f"{sid}.{k + 1}", "scene_id": sid, "image": image, "says": words, "seconds": round(end - start, 2), "film": bool(clip and at < clear), "still": still if not k else None,
+                              "drawn": drawn_so_far(script.get(sid) or {}, data.get("events") or [], at),
                               "before": lines[k - 1][2] if k else "", "after": lines[k + 1][2] if k + 1 < len(lines) else ""})
         browser.close()
     return shots

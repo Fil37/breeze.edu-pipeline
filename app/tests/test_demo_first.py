@@ -48,7 +48,7 @@ def case_values():
         problems.append(f"the letter A is not 65, 01000001: {texts}")
     bad = {"TRANSISTOR_SWITCH": {"voltage": 3}, "HAIR_SCALE": {"wide": 3}, "CHIP_ZOOM": {"switches": 5}, "BIT_VALUES": {"number": 9, "bits": 3}, "POWER_CUT": {"text": "2 + 3 = 5"}, "TEXT_BITS": {"text": "été"}, "CODE_RUN": {"a": 200, "b": 100}, "GATE_SWITCHES": {"gate": "xor"}, "BINARY_ADD": {"a": 0, "b": 0},
            "CLOCK_RACE": {"chips": [{"mhz": 1, "per_tick": 1}, {"mhz": 1000, "per_tick": 1}]}, "LED_RESISTOR": {"voltage": 1.5},
-           "LAMPS": {"count": 9}, "VOLTAGE_DIVIDER": {"r2": [1]}, "RC_CHARGE": {"c": 5}, "PWM_LIGHT": {"duty": [120, 5]},
+           "LAMPS": {"count": 9}, "VOLTAGE_DIVIDER": {"r2": [1]}, "RC_CHARGE": {"c": 5}, "PWM_LIGHT": {"duty": [120, 5]}, "SMOOTHING": {"c": [1000, 100]}, "TRANSISTOR_TAP": {"input": 0.1, "gain": 500},
            "AMPLIFIER": {"gain": 1000, "input": 5}}
     if set(bad) != set(e.PIECES) or set(e.WHAT) != set(e.PIECES):
         problems.append("a piece without its bad case or its description")

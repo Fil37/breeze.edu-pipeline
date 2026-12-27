@@ -50,17 +50,28 @@ def case_good():
     return report("1. a good copy-edit replaces the narration and the plan's", problems)
 
 
+def case_plan_kept():
+    """The plan rewritten without the words that announce its parts: it stays as it was, the scenes' corrections are kept (2026-12-25)."""
+    answer = json.loads(json.dumps(GOOD))
+    answer["plan"] = "Nous verrons le réflexe français."
+    new, note = edited_with(answer)
+    problems = [] if [s["narration_text"] for s in new["scenes"]] == [s["narration_text"] for s in GOOD["scenes"]] else [f"the scenes' corrections were lost: {note}"]
+    if new["plan"] != SCRIPT["plan"]:
+        problems.append(f"the plan changed: {new['plan']}")
+    return report("4. a plan that lost its words stays, the scenes are corrected", problems)
+
+
 def case_refused():
     problems = []
     for why, change in (("a German example changed", lambda a: a["scenes"][0].update(narration_text=a["scenes"][0]["narration_text"].replace("anfängt", "fängt"))),
                         ("a number changed", lambda a: a["scenes"][0].update(narration_text=a["scenes"][0]["narration_text"].replace("9", "10"))),
-                        ("a plan cue lost", lambda a: a.update(plan="Nous verrons le réflexe français.")),
                         ("a scene dropped", lambda a: a["scenes"].pop()),
                         ("twice as long", lambda a: a["scenes"][1].update(narration_text=a["scenes"][1]["narration_text"] * 3))):
         bad = json.loads(json.dumps(GOOD))
         change(bad)
         new, note = edited_with(bad)
-        if new["scenes"] != SCRIPT["scenes"] or new["plan"] != SCRIPT["plan"]:
+        kept = {"a German example changed": 0, "a number changed": 0, "twice as long": 1}.get(why)      # that scene stays as it was, the other one is still corrected (2026-12-27)
+        if (new["scenes"] != SCRIPT["scenes"]) if kept is None else (new["scenes"][kept] != SCRIPT["scenes"][kept] or new["scenes"][1 - kept]["narration_text"] != GOOD["scenes"][1 - kept]["narration_text"]):
             problems.append(f"{why}: kept ({note})")
     return report("2. an edit that changes an example, a number, a cue or the length is dropped", problems)
 
@@ -77,5 +88,5 @@ def case_own_sentence():
 
 
 if __name__ == "__main__":
-    results = [case_good(), case_refused(), case_own_sentence()]
+    results = [case_good(), case_refused(), case_own_sentence(), case_plan_kept()]
     sys.exit(0 if all(results) else 1)

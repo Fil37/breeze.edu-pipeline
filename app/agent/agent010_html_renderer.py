@@ -114,28 +114,41 @@ THEME = "light"          # the default when no channel theme is given: "light" o
 # Each channel's theme: its colours (design tokens), its animated background, its fonts and the style
 # of its titles. Fixed here, never from the LLM; the page checks every colour is a "#RRGGBB".
 #   lab       electronics: dark, a printed-circuit grid and traces with pulses, a code-style step line
-#   space     physics: dark, stars drifting in three layers (parallax), faint nebulae
-#   notebook  math: light, a squared-paper grid, the title appearing word by word
-#   data      economics: dark, a data grid, Space Grotesk titles, an upper-case accent line
+# The others are the paper of their subject (the user, 2026-12-25: an identity comes from the subject itself, never a
+# colour chosen for its looks), with a palette for the drawings too, not only the background:
+#   millimetre  physics: the orange graph paper of the lab reports
+#   ledger      economics: the green paper of an account book, its double red margin; losses in red, gains in green
+#   notebook    math: the French school notebook (Seyes ruling), its red margin, a blue pen
+#   vocabulary  German: the Vokabelheft, ruled lines and the line between the word and its translation
 # "effects": "glow" (dark themes: curves, parts and bodies lit), "area" (a filled area under y = f(x)).
 DARK = {"card": "#0F172A", "border": "#1E293B", "ink": "#CBD5E1", "text": "#F1F5F9", "muted": "#94A3B8",
         "wire": "#7C8BA1", "bulb-off": "#1E293B", "ring": "#0F172A", "icon": "#E2E8F0"}   # wires well lit on the dark
+# A light theme is a sheet of paper; the ink of a blue pen unless the theme says otherwise.
+PAPER = {"mode": "light", "subtitle": "plain", "fonts": ["Inter"], "effects": []}
+PAPER_INK = {"bg": "#FDFDFF", "card": "#FFFFFF", "border": "#CBD5E1", "ink": "#1E3A8A", "text": "#172554", "muted": "#53617A",
+             "wire": "#7C8BA1", "bulb-off": "#F1F5F9", "ring": "#FFFFFF", "icon": "#0F172A", "glow1": "#FFFFFF", "glow2": "#FFFFFF"}
 THEMES = {
     "lab": {"mode": "dark", "background": "pcb", "title": "glow", "subtitle": "code", "fonts": ["Inter", "Fira Code"], "effects": ["glow"],
             "tokens": {**DARK, "bg": "#050914", "primary": "#38BDF8", "electron": "#38BDF8", "accent": "#10B981",
                        "grid": "#10B981", "glow1": "#0EA5E9", "glow2": "#10B981"}},
-    "space": {"mode": "dark", "background": "stars", "title": "glow", "subtitle": "plain", "fonts": ["Inter"], "effects": ["glow"],
-              "tokens": {**DARK, "bg": "#020617", "primary": "#60A5FA", "electron": "#93C5FD", "accent": "#A78BFA",
-                         "grid": "#FFFFFF", "glow1": "#6366F1", "glow2": "#EC4899"}},
-    "notebook": {"mode": "light", "background": "notebook", "title": "kinetic", "subtitle": "plain", "fonts": ["Inter"], "effects": [],
-                 "tokens": {"bg": "#F8F9FA", "card": "#FFFFFF", "border": "#CBD5E1", "ink": "#334155", "text": "#1E293B",
-                            "muted": "#64748B", "wire": "#94A3B8", "bulb-off": "#F1F5F9", "ring": "#FFFFFF", "icon": "#0F172A",
-                            "primary": "#3B82F6", "electron": "#60A5FA", "accent": "#3B82F6", "grid": "#0F172A",
-                            "glow1": "#F97316", "glow2": "#8B5CF6"}},
-    "data": {"mode": "dark", "background": "data", "title": "display", "subtitle": "caps", "fonts": ["Inter", "Space Grotesk"],
-             "effects": ["glow", "area"],
-             "tokens": {**DARK, "bg": "#0B1120", "card": "#172033", "border": "#2A3A55", "primary": "#38BDF8",
-                        "electron": "#38BDF8", "accent": "#38BDF8", "grid": "#38BDF8", "glow1": "#0EA5E9", "glow2": "#14B8A6"}},
+    "millimetre": {**PAPER, "background": "millimetre", "title": "plain",
+                   "tokens": {**PAPER_INK, "bg": "#FFF8EE", "card": "#FFFDF8", "border": "#E8B98A", "ink": "#33302C", "text": "#231F1A",
+                              "muted": "#6B5C4B", "wire": "#8A7A66", "icon": "#231F1A", "ring": "#FFFDF8", "bulb-off": "#F3E4D0",
+                              "primary": "#1F4E8C", "electron": "#1F4E8C", "accent": "#C2410C", "grid": "#E07028", "second": "#C2410C"},
+                   "palette": ["#1F4E8C", "#C2410C", "#2B7A3B", "#C92A2A", "#6741D9", "#0B7285", "#A61E4D"]},
+    "ledger": {**PAPER, "background": "ledger", "title": "display", "subtitle": "caps", "fonts": ["Inter", "Space Grotesk"], "effects": ["area"],
+               "tokens": {**PAPER_INK, "bg": "#EDF5EA", "card": "#FBFEF9", "border": "#A9C7A5", "ink": "#23382B", "text": "#13241A",
+                          "muted": "#4F6353", "wire": "#6F8776", "icon": "#13241A", "ring": "#FBFEF9", "bulb-off": "#D8E8D4",
+                          "primary": "#1B5E3A", "electron": "#1B5E3A", "accent": "#1B5E3A", "grid": "#3E8E5A", "margin": "#C62828",
+                          "second": "#9A6212"},
+               "palette": ["#1B5E3A", "#9A6212", "#2A7F50", "#C62828", "#4A4E8C", "#236A6B", "#9B3B5A"]},
+    "notebook": {**PAPER, "background": "seyes", "title": "kinetic",
+                 "tokens": {**PAPER_INK, "primary": "#1D3FBF", "electron": "#1D3FBF", "accent": "#1D3FBF", "grid": "#4B69D2", "margin": "#D63C5A",
+                            "second": "#C2410C"},
+                 "palette": ["#1D3FBF", "#C2410C", "#08795A", "#DC2626", "#7C3AED", "#0E7490", "#BE185D"]},
+    "vocabulary": {**PAPER, "background": "vocabulary", "title": "kinetic",
+                   "tokens": {**PAPER_INK, "bg": "#FFFFFF", "text": "#1E293B", "ink": "#334155", "primary": "#2563EB", "electron": "#2563EB",
+                              "accent": "#2563EB", "grid": "#64748B", "margin": "#DC2626"}},
 }
 # "chalk" (the user, 2026-12-07, after a maths video drawn in fine lines on black: "j'aime bien comment ses graphiques
 # sont ses illustrations"): black, thin light lines, one bright accent on the value at work and a second one (gold)
@@ -150,7 +163,8 @@ THEMES["chalk"] = {"mode": "dark", "background": "plain", "title": "chapter", "s
                    # the value at work in cyan, what it is compared with in gold, then quiet greys and softer hues
                    "palette": ["#2FD3F5", "#F2B705", "#E5E5E5", "#FF6B6B", "#9B8CFF", "#7AE7C7", "#FF9F43"],
                    "flat": True}
-CHANNEL_THEMES = {"electronics": "lab", "physics": "space", "math": "notebook", "economics": "data"}   # "chalk": on trial only
+CHANNEL_THEMES = {"electronics": "lab", "physics": "millimetre", "math": "notebook", "economics": "ledger",
+                  "allemand": "vocabulary"}   # "chalk": on trial only
 DEFAULT_STYLE = {"name": "notebook", **THEMES["notebook"]}
 
 
@@ -353,9 +367,13 @@ def french_big(x):
 
 
 def race_time(seconds):
-    """A duration in the unit a viewer pictures: 5 ns, 30 µs, 2,5 s, 2 h 47 min, 11 jours, 3 200 ans."""
-    for limit, size, unit in ((1e-6, 1e-9, "ns"), (1e-3, 1e-6, "µs"), (1, 1e-3, "ms"), (60, 1, "s")):
+    """A duration in the unit a viewer pictures: 30 millionièmes de seconde, 2,5 s, 2 h 47 min, 11 jours, 3 200 ans.
+    Never « 3,33 µs »: a beginner does not know the sign, and the review sent it back twice (r26, 2026-12-27)."""
+    for limit, size, unit in ((1e-6, 1e-9, "milliardièmes de seconde"), (1e-3, 1e-6, "millionièmes de seconde"), (1, 1e-3, "millièmes de seconde"), (60, 1, "s")):
         if seconds < limit:
+            if size < 1:
+                few = float(f"{seconds / size:.2g}")
+                return f"{french_amount(few)} {unit if few >= 2 else unit.replace('mes ', 'me ')}"
             return f"{french_amount(seconds / size)} {unit}"
     if seconds < 600:
         minutes, rest = divmod(round(seconds), 60)
@@ -378,9 +396,11 @@ def race_data(state, ink):
     distance = float(state["distance"]) * RACE_DISTANCE_UNITS[state["distance_unit"]]
     speeds = [float(r["speed"]) * RACE_SPEED_UNITS[r["unit"]] for r in state["runners"]]
     fastest, slowest = speeds.index(max(speeds)), speeds.index(min(speeds))
-    times = french_big(speeds[fastest] / speeds[slowest])     # "2 000 milliards" (de fois), "800" (fois)
+    many = speeds[fastest] / speeds[slowest]
+    about = many >= 1000 and float(f"{many:.2g}") != many      # « 874 636 fois »: a precision nobody needs (r26)
+    times = ("environ " if about else "") + french_big(float(f"{many:.2g}") if about else many)     # "2 000 milliards" (de fois), "800" (fois)
     return {"distance": f"{french_amount(float(state['distance']))} {state['distance_unit']}",
-            "runners": [{"label": plain_math(r.get("label")), "share": v / speeds[fastest], "time": race_time(distance / v),
+            "runners": [{"label": plain_math(r.get("label")), "share": v / speeds[fastest], "time": race_time(distance / v), "speed": f"{french_amount(float(r['speed'])) if float(r['speed']) >= 0.01 else str(r['speed']).replace('.', ',')} {r['unit']}",
                          "icon": icon_data_uri(r.get("icon", DEFAULT_OBJECT_ICON), ink)} for r, v in zip(state["runners"], speeds)],
             "fastest": fastest,
             "ratio": f"{plain_math(state['runners'][fastest]['label'])} : {times} {'de ' if times[-1] == 's' else ''}"
@@ -886,11 +906,14 @@ def phys_data(kind, state):
             T, vx, vy = 2.0, 0.0, 0.0
             out["text"] = f"En 2 s : h = ½ g t² = {figure(0.5 * g * 4, 1)} m, v = g t = {figure(g * 2, 1)} m/s"
         elif k == "accelerated":
-            T = 4.0
-            out["text"] = f"En 4 s : x = v₀ t + ½ a t² = {figure(vx * T + a * T * T / 2, 1)} m, v = v₀ + a t = {figure(vx + a * T, 1)} m/s"
+            T = float(state.get("time", 4))
+            out["text"] = f"En {figure(T, 2)} s : x = v₀ t + ½ a t² = {figure(vx * T + a * T * T / 2, 1)} m, v = v₀ + a t = {figure(vx + a * T, 1)} m/s"
         else:
-            T = 4.0
-            out["text"] = f"Vitesse constante {figure(vx, 1)} m/s : x = v t = {figure(vx, 1)} × 4 = {figure(vx * T, 1)} m en 4 s"
+            T = float(state.get("time", 4))
+            out["text"] = f"Vitesse constante {figure(vx, 1)} m/s : x = v t = {figure(vx, 1)} × {figure(T, 2)} = {figure(vx * T, 1)} m en {figure(T, 2)} s"
+        far = lambda t: vx * t + (a * t * t / 2 if k == "accelerated" else 0)      # noqa: E731
+        whole = k in ("uniform", "accelerated") and T == int(T) and 2 <= T <= 6      # a mark each second; else at each quarter of the time
+        out["marks"] = [{"at": t, "time": f"{figure(t, 2)} s", "far": f"{figure(far(t), 1)} m"} for t in ([i + 1 for i in range(int(T))] if whole else [T * i / 4 for i in range(1, 5)])] if k in ("uniform", "accelerated") else []
         out.update(motion=k, vx=vx, vy=vy, g=g, a=a, T=T, h=height, beside=bool(state.get("beside")) and height > 0)
     elif kind == "COLLISION":
         m1, v1, m2, v2 = (float(state[k]) for k in ("m1", "v1", "m2", "v2"))
@@ -944,7 +967,7 @@ def phys_data(kind, state):
         # equal areas in equal times: r_P v_P = r_A v_A, so v_P / v_A = r_A / r_P = (1 + e) / (1 - e)
         ratio = (1 + e) / (1 - e)
         out.update(e=e, central=central, body=plain_math(str(state.get("body") or "Satellite")),
-                   near=f"P : {near}", far=f"A : {far}",
+                   near=f"P : {near}" if e > 0.02 else "", far=f"A : {far}" if e > 0.02 else "",      # a circle has neither
                    ratio=[f"r_A / r_P = (1 + e) / (1 − e) = {figure(ratio, 2)}",
                           f"Aires égales : r_P × v_P = r_A × v_A, donc v_P = {figure(ratio, 2)} × v_A"])
     return out
@@ -976,7 +999,7 @@ def population_data(state):
     """POPULATION: its dots, each group's (in order, then the rest), and the counts of people the
     legend gives: "Malades : 100 personnes" (count x per)."""
     total, per, unit = int(state["total"]), int(state.get("per", 1)), str(state.get("unit") or "personnes")[:16]
-    people = lambda dots: f"{french_big(dots * per)} {unit}"
+    people = lambda dots: f"{french_big(dots * per)} {re.sub(r's\b', '', unit) if dots * per == 1 else unit}"
     groups = [{"id": g["id"], "label": plain_math(g["label"]), "count": int(g["count"]), "people": people(int(g["count"])),
                "color": g.get("color") or POPULATION_COLORS[i % len(POPULATION_COLORS)]} for i, g in enumerate(state["groups"])]
     rest = total - sum(g["count"] for g in groups)
@@ -1660,6 +1683,9 @@ PAGE_TEMPLATE = r"""<!doctype html>
   #bg { position:absolute; inset:0; overflow:hidden; background:var(--bg); }
   #bg .grid { position:absolute; inset:-80px; }
   #bg .glow { position:absolute; width:1300px; height:1300px; margin:-650px 0 0 -650px; }
+  #bg .sheet { position:absolute; inset:0; }
+  #bg .sheet-veil { position:absolute; inset:0; background:radial-gradient(ellipse 62% 64% at 50% 50%,
+                    color-mix(in srgb, var(--bg) 82%, transparent) 55%, transparent 100%); }
   #bg .vignette { position:absolute; inset:0; background:radial-gradient(circle at 50% 50%, transparent 35%, var(--bg) 100%); }
   #bg svg { position:absolute; left:0; top:0; overflow:visible; }
   #title { position:absolute; top:46px; width:100%; text-align:center; font-size:64px; font-weight:800; letter-spacing:-1px;
@@ -1678,7 +1704,7 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .theme-chalk .card { box-shadow:none; border-width:1px; }
   .theme-chalk .card.formula { border:none; background:transparent; }
   .theme-chalk .label { background:transparent; }
-  .theme-chalk .focus-light { display:none; }          /* black, no spotlight */
+  .theme-chalk .focus-light, .on-paper .focus-light { display:none; }   /* black or paper: no spotlight */
   #subtitle { position:absolute; top:136px; width:100%; text-align:center; font-size:40px; color:var(--muted); }
   #subtitle.code { font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:32px; letter-spacing:2px; color:var(--accent);
                    text-transform:uppercase; }
@@ -1751,11 +1777,13 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .race-row { position:absolute; left:0; width:100%; height:120px; }
   .race-label { position:absolute; left:0; top:0; width:214px; height:100%; display:flex; align-items:center; justify-content:flex-end;
                 font-size:28px; font-weight:600; color:var(--text); text-align:right; line-height:1.1; }
+  .race-label { flex-direction:column; align-items:flex-end; justify-content:center; }
+  .race-speed { font-size:22px; font-weight:600; color:var(--muted); margin-top:4px; white-space:nowrap; }
   .race-track { position:absolute; left:230px; top:14px; width:900px; height:92px; box-sizing:border-box; border-radius:10px;
                 background:color-mix(in srgb, var(--muted) 14%, transparent); border-left:6px solid var(--ink);
                 border-right:6px dashed var(--accent); }
   .race-runner { position:absolute; top:50%; width:62px; height:62px; margin-top:-31px; }
-  .race-time { position:absolute; left:1150px; top:50%; transform:translateY(-50%); min-width:150px; padding:6px 14px; box-sizing:border-box;
+  .race-time { position:absolute; left:1150px; top:50%; transform:translateY(-50%); min-width:150px; max-width:250px; line-height:1.15; padding:6px 14px; box-sizing:border-box;
                border-radius:10px; background:var(--card); border:2px solid var(--border); text-align:center; white-space:nowrap;
                font-family:"Fira Code", "DejaVu Sans Mono", monospace; font-size:30px; font-weight:700; color:var(--accent); }
   .race-ratio { position:absolute; left:230px; width:900px; text-align:center; }
@@ -1917,6 +1945,8 @@ PAGE_TEMPLATE = r"""<!doctype html>
   .plan-item.now { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), 0 0 28px color-mix(in srgb, var(--accent) 35%, transparent); }
   /* Subtitles (D.subtitles): the line being said, at the bottom, readable on any background. */
   /* the channel's mark, bottom right (the subtitles end at x 1740): 44 px, faint; over a film, a light halo */
+  #coming { position:absolute; left:60px; right:60px; bottom:122px; text-align:center; font-size:38px; font-weight:700; color:var(--accent); opacity:0; }
+  body.portrait #coming { bottom:570px; font-size:40px; line-height:1.25; }
   #watermark { position:absolute; right:36px; bottom:28px; width:44px; height:44px; object-fit:contain; opacity:.45; pointer-events:none; }
   .on-footage #watermark { opacity:.7; filter:drop-shadow(0 0 5px rgba(255, 255, 255, .75)); }
   #subs { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); width:max-content; max-width:1560px; box-sizing:border-box;
@@ -2203,10 +2233,11 @@ function buildRace(ent) {
   shape.style.height = `${RACE_HEAD + z.runners.length * RACE_ROW + 70}px`;
   shape.append(el("div", "race-head", `Même piste : ${z.distance}`));
   ent.raceRows = z.runners.map((r, i) => {
-    const row = el("div", "race-row"), track = el("div", "race-track"), runner = el("img", "race-runner"), time = el("div", "race-time", r.time);
+    const row = el("div", "race-row"), name = el("div", "race-label", r.label || ""), track = el("div", "race-track"), runner = el("img", "race-runner"), time = el("div", "race-time", r.time);
+    if (r.time.length > 12) { time.style.fontSize = "24px"; time.style.whiteSpace = "normal"; time.style.width = "250px"; }          // « 3,3 millionièmes de seconde », on two lines
     runner.src = r.icon; track.append(runner);
     row.style.top = `${RACE_HEAD + i * RACE_ROW}px`;
-    row.append(el("div", "race-label", r.label || ""), track, time);   // LLM text: textContent only
+    name.append(el("span", "race-speed", r.speed)); row.append(name, track, time);   // LLM text: textContent only
     shape.append(row);
     return {share: r.share, runner, time};
   });
@@ -2217,14 +2248,15 @@ function buildRace(ent) {
   return shape;
 }
 function seekRace(e, t) {
-  const run = Math.max(0, t - (stateTime(e, "go") ?? e.spawn + 0.6));
+  const run = waits(e) ? 0 : Math.max(0, t - (stateTime(e, "go") ?? e.spawn + 0.6));
   for (const r of e.data.raceRows) {
     const arrives = RACE_SEC / r.share;              // screen seconds to cross, at its share of the fastest's pace
     r.runner.style.left = `${Math.min(1, run / arrives) * (RACE_TRACK - 12 - RACE_RUNNER)}px`;
     const shown = arrives <= RACE_SEC + RACE_WAIT ? arrives : RACE_SEC + 0.8;
     r.time.style.opacity = clamp((run - shown) / 0.4, 0, 1);
   }
-  e.data.raceRatio.style.opacity = clamp((run - RACE_SEC - 1.4) / 0.4, 0, 1);
+  const said = e.states.some(s => s.state && typeof s.state === "object" && "ratio" in s.state), at = said ? stateTime(e, "ratio") : null;      // told on its own words, when it has some
+  e.data.raceRatio.style.opacity = said ? (at === null ? 0 : clamp((t - at) / 0.4, 0, 1)) : clamp((run - RACE_SEC - 1.4) / 0.4, 0, 1);
 }
 // TIDES: the Earth in its ocean, the Moon on its right. Each step on its set_state (never given any: in
 // turn from the pop): three points on the Earth-Moon line; the Moon's pull on each, to scale (strongest
@@ -2567,6 +2599,7 @@ function buildWave(ent) {
       const arms = sv("path", {d: "", ...INK, "stroke-width": 6}, g);
       return {g, arms}; });
   } else if (z.mode === "spring") {
+    p.turns = sv("path", {d: "", fill: "none", stroke: "var(--muted)", "stroke-width": 3, "stroke-linejoin": "round"}, s);     // the back of each turn: bars alone did not look like a spring
     p.coils = p.xs.map(() => sv("line", {y1: WAVE_Y - 50, y2: WAVE_Y + 50, stroke: "var(--ink)", "stroke-width": 4, "stroke-linecap": "round"}, s));
     sv("line", {x1: WAVE_X0, y1: WAVE_Y, x2: WAVE_X1, y2: WAVE_Y, stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "6 8"}, s);
     p.squeeze = tideText(s, 0, WAVE_Y + 92, "Compression", "middle", "tide-note");
@@ -2627,6 +2660,7 @@ function seekWave(e, t) {
       if (i) { const gap = x - (p.xs[i - 1] + 22 * shift(p.xs[i - 1])), d = gap - (p.xs[1] - p.xs[0]);
                if (d < most) { most = d; squeeze = x; } if (d > least) { least = d; spread = x; } }
     });
+    p.turns.setAttribute("d", "M" + p.xs.map(x => { const at = (x + 22 * shift(x)).toFixed(1); return `${at} ${WAVE_Y + 50} L${at} ${WAVE_Y - 50}`; }).join(" L"));
     p.squeeze.setAttribute("x", squeeze ?? -999); p.squeeze.setAttribute("opacity", most < -4 ? 1 : 0);
     p.spread.setAttribute("x", spread ?? -999); p.spread.setAttribute("opacity", least > 4 ? 1 : 0);
     markXY = [mx + 22 * shift(mx), WAVE_Y];
@@ -2757,9 +2791,11 @@ if (Array.isArray(STYLE.palette) && STYLE.palette.length) {
 function inTurn(e, key, i, t0 = 0.4) {          // when the i-th thing comes in
   const given = e.states.filter(s => s.at >= 0 && s.state && Number.isInteger(s.state[key]));
   if (!given.length) return (e.spawn || 0) + t0 + i * SIMPLE_STEP;
-  const s = given.find(s => s.state[key] > i);
-  return s ? s.at : Infinity;
+  const s = given.find(s => s.state[key] > i), at = s ? s.at : Infinity;
+  // their first part is there when the drawing comes: nothing else is on their sheet, the video opened on four seconds of empty page (trial « moins », 2026-12-26)
+  return i === 0 && e.data && e.data.simple && NEVER_EMPTY.has(e.data.simple.kind) ? Math.min(at, (e.spawn || 0) + t0) : at;
 }
+const NEVER_EMPTY = new Set(["EQUATION_STEPS", "CARD_SCENE", "TIMELINE", "PIE_CHART"]);
 function lastState(e, t, key) {                 // the last value set for key by now, or undefined
   const s = e.states.filter(s => s.at >= 0 && s.at <= t && s.state && typeof s.state === "object" && key in s.state).pop();
   return s ? s.state[key] : undefined;
@@ -2851,7 +2887,7 @@ function buildLayers(ent, z, s, p) {
         if (it.shape === "circle" || it.shape === "rect") { node.style.fill = it.fill; node.style.stroke = it.c; }
         p.anims.push({node, it, layer: it.with ?? i});
       } else if (it.k === "particles") {
-        const [bx, by, bw, bh] = it.box, dots = it.dots.map(d => { const c = sv("circle", {r: it.r}, g); c.style.fill = it.c; return c; });
+        const [bx, by, bw, bh] = it.box, own = node = sv("g", {}, g), dots = it.dots.map(d => { const c = sv("circle", {r: it.r}, own); c.style.fill = it.c; return c; });
         p.gases.push({it, dots, bx, by, bw, bh});
       } else if (it.k === "rings") {
         const box = it.clip ? sv("g", {}, g) : g;
@@ -2983,7 +3019,7 @@ function buildSimple(ent) {
     const cx = 280, cy = z.height / 2, r = 220;
     z.slices.forEach((sl, i) => { const g = sv("g", {opacity: 0}, s), mid = (sl.start + sl.sweep / 2) * Math.PI / 180;
       const path = sv("path", {d: arc(cx, cy, r, sl.start, sl.start + sl.sweep - 0.01), fill: sl.color, stroke: "var(--bg, #0B1120)", "stroke-width": 3}, g);
-      if (sl.sweep > 22) txt(g, cx + 0.62 * r * Math.cos(mid), cy + 0.62 * r * Math.sin(mid) + 9, `${sl.pct} %`).style.fill = "#FFFFFF";
+      if (sl.sweep > 22) txt(g, cx + 0.62 * r * Math.cos(mid), cy + 0.62 * r * Math.sin(mid) + 9, `${sl.pct} %`).style.cssText += ";fill:#FFFFFF;stroke:none";
       const ly = 90 + i * 64;
       sv("rect", {x: 580, y: ly - 22, width: 30, height: 30, rx: 6, fill: sl.color}, g);
       txt(g, 626, ly, `${sl.label} : ${sl.pct} %`, "start");
@@ -3001,12 +3037,14 @@ function buildSimple(ent) {
     p.from = p.rungs[src]; p.to = p.rungs[dst];
   } else if (z.kind === "TREE") {
     const at = path => path.length ? z.nodes.find(n => n.path.join("/") === path.join("/")) : z.root;
-    txt(s, z.root.x, z.root.y + 9, z.root.label, "middle");
-    p.nodes = z.nodes.map(n => { const g = sv("g", {opacity: 0}, s), par = at(n.parent);
-      const line = sv("line", {x1: par.x + 60, y1: par.y, x2: n.x - 70, y2: n.y, stroke: "var(--ink)", "stroke-width": 3}, g);
-      if (n.p !== null) txt(g, (par.x + 60 + n.x - 70) / 2, (par.y + n.y) / 2 - 10, n.p, "middle", "note");
-      txt(g, n.x, n.y + 9, n.label);
-      const prod = n.leaf && n.product !== null ? txt(g, n.x + 90, n.y + 9, `→ ${n.product}`, "start", "note") : null;
+    // a branch starts and stops beside the words, however long: « 1000 personnes » was crossed by its own branches
+    const half = (g, n, least) => { txt(g, n.x, n.y + 9, n.label, "middle"); return Math.max(least, String(n.label).length * 14.5 / 2 + 8); };      // not on the page yet: its width is estimated (26px, bold)
+    z.root.half = half(s, z.root, 60);
+    p.nodes = z.nodes.map(n => ({n, g: sv("g", {opacity: 0}, s)})).map(o => { o.n.half = half(o.g, o.n, 70); return o; }).map(({n, g}) => { const par = at(n.parent);
+      const from = par.x + Math.max(60, par.half), to = n.x - n.half;
+      const line = sv("line", {x1: from, y1: par.y, x2: to, y2: n.y, stroke: "var(--ink)", "stroke-width": 3}, g);
+      if (n.p !== null) txt(g, (from + to) / 2, (par.y + n.y) / 2 - 10, n.p, "middle", "note");
+      const prod = n.leaf && n.product !== null ? txt(g, n.x + Math.max(90, n.half + 8), n.y + 9, `→ ${n.product}`, "start", "note") : null;
       return {g, line, n, prod}; });
   } else if (z.kind === "SET_DIAGRAM") {
     const cy = z.height / 2 - 10, ra = 170, ax = z.width / 2 - 100, bx = z.width / 2 + 100;
@@ -3050,10 +3088,12 @@ function buildSimple(ent) {
       const name = txt(g, x + w * 0.3, bottom + 46, b.label, "middle", "note");      // as large as its column lets it be
       name.style.fontSize = `${clamp(w * 0.94 / (0.56 * Math.max(...z.bars.map(q => q.label.length), 1)), 22, 36)}px`;
       const val = txt(g, x + w * 0.3, (b.value >= 0 ? y(b.value) - 12 : y(b.value) + 34), b.text); val.setAttribute("opacity", 0);
+      Object.assign(val.style, {paintOrder: "stroke", stroke: "var(--bg)", strokeWidth: "10px", strokeLinejoin: "round"});      // read over the dashed line
       return {rect, val, to: y(b.value), zero: y(0)}; });
     if (z.line !== null) { p.line = sv("g", {opacity: 0}, s);
       sv("line", {x1: left, y1: y(z.line), x2: right, y2: y(z.line), stroke: "#EF4444", "stroke-width": 3, "stroke-dasharray": "10 8"}, p.line);
-      txt(p.line, right, y(z.line) - 10, z.line_text, "end", "note"); }
+      txt(p.line, right, y(z.line) - 10, z.line_text, "end", "note");
+      p.bars.forEach(b => s.append(b.val)); }      // a value the line crosses stays in front of it
   } else if (z.kind === "EQUATION_STEPS") {
     // the steps on pages (equation_pages): a step past the room opens a new page, the step before carried at its top;
     // a system's reductions worked out on the left (z.pane px), the steps on the right
@@ -3406,7 +3446,7 @@ function seekSimple(e, t) {
       const out = focus === i ? 26 : 0;
       it.g.setAttribute("transform", `translate(${out * Math.cos(it.mid)} ${out * Math.sin(it.mid)})`); });
   } else if (z.kind === "UNIT_CONVERTER") {
-    const go = e.states.some(s => s.state && "go" in s.state) ? stateTime(e, "go") : (e.spawn || 0) + 0.6;
+    const go = waits(e) ? null : e.states.some(s => s.state && "go" in s.state) ? stateTime(e, "go") : (e.spawn || 0) + 0.6;
     const k = go === null ? 0 : easeInOut(ease(go, 1.6));
     p.token.setAttribute("opacity", go !== null && t >= go ? 1 : 0);
     p.token.setAttribute("cx", p.from + (p.to - p.from) * k);
@@ -3739,7 +3779,8 @@ function buildPhys(ent) {
   } else if (z.kind === "KINEMATICS") {
     // its x(t) and v(t) never asked for: the motion takes their place too (half the screen stayed empty, 2026-12-24)
     const graphs = D.events.some(ev => ev.target === ent.id && ev.state && typeof ev.state === "object" && "graphs" in ev.state);
-    const left = 80, bottom = z.height - 70, w = graphs ? 760 : z.width - 160, h = z.height - 160, T = z.T;
+    const flat = z.marks.length > 0;                // along a line: in the middle of its sheet, its places marked (a small ball at the foot of an empty page, 2026-12-27)
+    const left = 80, bottom = flat ? z.height * 0.5 : z.height - 70, w = graphs ? 760 : z.width - 160, h = z.height - 160, T = z.T;
     const pos = tt => z.motion === "projectile" ? [z.vx * tt, z.vy * tt - z.g * tt * tt / 2]
                     : z.motion === "free_fall" ? [0, -z.g * tt * tt / 2]
                     : z.motion === "accelerated" ? [z.vx * tt + z.a * tt * tt / 2, 0] : [z.vx * tt, 0];
@@ -3753,14 +3794,20 @@ function buildPhys(ent) {
     p.pos = pos; p.vel = vel; p.X = X; p.Y = Y; p.k = Math.min(k, 30);
     sv("line", {x1: left - 20, y1: bottom, x2: left + w + 20, y2: bottom, stroke: "var(--muted)", "stroke-width": 3}, s);
     sv("path", {d: "M" + pts.map(q => `${X(q).toFixed(1)} ${Y(q).toFixed(1)}`).join(" L"), fill: "none", stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "6 8"}, s);
-    p.ghosts = Array.from({length: 8}, (_, i) => sv("circle", {cx: X(pos(T * (i + 1) / 9)), cy: Y(pos(T * (i + 1) / 9)), r: 12, fill: "var(--accent)", opacity: 0}, s));
+    p.when = flat ? z.marks.map(m => m.at) : Array.from({length: 8}, (_, i) => T * (i + 1) / 9);
+    p.ghosts = p.when.map((at, i) => { const g = sv("g", {opacity: 0}, s);
+      sv("circle", {cx: X(pos(at)), cy: Y(pos(at)), r: flat ? 20 : 12, fill: "var(--accent)", opacity: 0.45}, g);
+      if (flat) { sv("line", {x1: X(pos(at)), y1: bottom, x2: X(pos(at)), y2: bottom + 34, stroke: "var(--muted)", "stroke-width": 3}, g);
+        const close = z.motion === "accelerated" && i < z.marks.length - 1 && X(pos(p.when[i + 1])) - X(pos(at)) < 130, end = i === z.marks.length - 1 ? "middle" : "middle";
+        if (!close) { txt(g, X(pos(at)), bottom + 72, z.marks[i].far, end).style.fontSize = "32px"; txt(g, X(pos(at)), bottom - 52, z.marks[i].time, end, "note").style.fontSize = "28px"; } }
+      return g; });
     if (z.h) {                                     // where it starts from, and the ground it falls to
       sv("line", {x1: base - 44, y1: Y([0, 0]), x2: base - 44, y2: bottom, stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "6 6"}, s);
       txt(s, base - 56, (Y([0, 0]) + bottom) / 2, "h", "end", "note"); }
     if (z.beside) {                                // the same ball let go at the same time: level with the other one all the way down
       p.level = sv("line", {stroke: "var(--muted)", "stroke-width": 2, "stroke-dasharray": "4 8"}, s);
       p.twin = sv("circle", {r: 16, fill: "#3B82F6", stroke: "#BFDBFE", "stroke-width": 3}, s); }
-    p.dot = sv("circle", {r: 16, fill: "#F59E0B", stroke: "#FDE68A", "stroke-width": 3}, s);
+    p.dot = sv("circle", {r: flat ? 24 : 16, fill: "#F59E0B", stroke: "#FDE68A", "stroke-width": 3}, s);
     p.vecs = sv("g", {opacity: 0}, s); p.parts = sv("g", {opacity: 0}, s);
     // the graphs on the right: x(t) and v(t)
     p.graphs = sv("g", {opacity: 0}, s);
@@ -3778,8 +3825,8 @@ function buildPhys(ent) {
   } else if (z.kind === "COLLISION") {
     const r1 = 30 + 18 * Math.sqrt(z.m1), r2 = 30 + 18 * Math.sqrt(z.m2), y = 190;
     sv("line", {x1: 40, y1: y + Math.max(r1, r2) + 4, x2: z.width - 40, y2: y + Math.max(r1, r2) + 4, stroke: "var(--muted)", "stroke-width": 3}, s);
-    p.b1 = sv("g", {}, s); sv("circle", {r: r1, fill: "#3B82F6"}, p.b1); txt(p.b1, 0, 9, z.masses[0]).style.fill = "#FFFFFF";
-    p.b2 = sv("g", {}, s); sv("circle", {r: r2, fill: "#F59E0B"}, p.b2); txt(p.b2, 0, 9, z.masses[1]).style.fill = "#111827";
+    p.b1 = sv("g", {}, s); sv("circle", {r: r1, fill: "#3B82F6"}, p.b1); txt(p.b1, 0, 9, z.masses[0]).style.cssText += ";fill:#FFFFFF;stroke:none";
+    p.b2 = sv("g", {}, s); sv("circle", {r: r2, fill: "#F59E0B"}, p.b2); txt(p.b2, 0, 9, z.masses[1]).style.cssText += ";fill:#111827;stroke:none";
     p.v1 = sv("g", {}, s); p.v2 = sv("g", {}, s); p.r = [r1, r2]; p.y = y;
     p.flash = sv("circle", {r: 30, fill: "#FDE68A", opacity: 0}, s);
     p.balance = sv("g", {opacity: 0}, s);
@@ -3828,6 +3875,7 @@ function buildPhys(ent) {
     txt(p.dist, (cx + 46 + px) / 2, cy - 14, "r_P", "middle", "note"); txt(p.dist, (ax + cx - 46) / 2, cy - 14, "r_A", "middle", "note");
     p.ratio = z.ratio.map((line, i) => txt(p.dist, z.width / 2, cy + b + 46 + 34 * i, line, "middle", "note"));
     for (const [x, name, anchor, dx] of [[px, z.near, "start", 12], [ax, z.far, "end", -12]]) {
+      if (!name) continue;
       sv("circle", {cx: x, cy, r: 8, fill: "var(--ink)"}, s);
       txt(s, x + dx, cy + 34, name, anchor, "note");
     }
@@ -3859,7 +3907,7 @@ function seekPhys(e, t) {
     if (p.twin) { p.twin.setAttribute("cx", p.X([0, 0])); p.twin.setAttribute("cy", p.Y(q));
       for (const [k, v] of [["x1", p.X([0, 0])], ["x2", p.X(q)], ["y1", p.Y(q)], ["y2", p.Y(q)]]) p.level.setAttribute(k, v); }
     const strobe = stateTime(e, "strobe");
-    p.ghosts.forEach((g, i) => g.setAttribute("opacity", strobe !== null && t >= strobe && tt >= z.T * (i + 1) / 9 ? 0.45 : 0));
+    p.ghosts.forEach((g, i) => g.setAttribute("opacity", strobe !== null && t >= strobe && tt >= p.when[i] - 1e-9 * z.T ? 1 : 0));
     p.vecs.replaceChildren(); p.vecs.setAttribute("opacity", shownFrom(e, "vectors", t));
     const vk = 120 / p.vmax, ak = z.motion === "uniform" ? 0 : 70 / Math.max(z.g, Math.abs(z.a), 1e-9);
     arrowSvg(p.vecs, p.X(q), p.Y(q), p.X(q) + v[0] * vk, p.Y(q) - v[1] * vk, "#22C55E", 5);
@@ -3878,7 +3926,8 @@ function seekPhys(e, t) {
     // on screen: approach at the bodies' speeds (to scale) until they touch, then their speeds after
     const go = physStart(e), u = go === null || t < go ? 0 : t - go, vs = 70 / Math.max(Math.abs(z.v1), Math.abs(z.v2), 1e-9);
     const gap = 520 - p.r[0] - p.r[1], tHit = gap / ((z.v1 - z.v2) * vs);
-    const before = Math.min(u, tHit), after = Math.max(0, u - tHit);
+    const before = Math.min(u, tHit), leave = [[z.width / 2 - 260 + z.v1 * vs * tHit, z.u1, p.r[0]], [z.width / 2 + 260 + z.v2 * vs * tHit, z.u2, p.r[1]]].map(([x, v, r]) => v > 0 ? (z.width - r - 90 - x) / (v * vs) : v < 0 ? (x - r - 90) / (-v * vs) : Infinity);
+    const after = Math.min(Math.max(0, u - tHit), Math.max(0, ...leave.filter(q => q === Math.min(...leave))));      // they stop before they leave the page
     let x1 = z.width / 2 - 260 + z.v1 * vs * before, x2 = z.width / 2 + 260 + z.v2 * vs * before;
     x1 += z.u1 * vs * after; x2 += z.u2 * vs * after;
     p.b1.setAttribute("transform", `translate(${x1} ${p.y})`); p.b2.setAttribute("transform", `translate(${x2} ${p.y})`);
@@ -4358,9 +4407,13 @@ function buildPopulation(ent) {
   return shape;
 }
 function seekPopulation(e, t) {
-  const shown = g => { if (!g || g.id === "rest") return -Infinity;
+  // told step by step, its first one the grey dots alone ({"focus": []}): a group not told yet is not there, and what the grey ones are comes
+  // last (« Sans gâteau : 30 » under 50 grey dots, sent back: trial « rarete », 2026-12-27)
+  const opens = e.states.filter(s => s.at >= 0 && s.state && typeof s.state === "object").reduce((a, s) => !a || s.at < a.at ? s : a, null);
+  const told = !!opens && Array.isArray(opens.state.focus) && !opens.state.focus.length;
+  const shown = g => { if (!g || g.id === "rest") return told ? Math.max(...e.data.popKeys.filter(k => k.group.id !== "rest").map(k => shown(k.group))) : -Infinity;
     const s = e.states.find(s => s.at >= 0 && s.state && s.state.show === g.id);
-    return s ? s.at : (e.spawn || 0); };
+    return s ? s.at : told ? Infinity : (e.spawn || 0); };
   // the focus now, the one before it, and how far the dimming has gone from one to the other
   const focus = e.states.filter(s => s.at >= 0 && s.at <= t && s.state && Array.isArray(s.state.focus));
   const dimIn = list => g => list && list.length && !list.includes(g ? g.id : "rest") ? 1 : 0;
@@ -4401,6 +4454,9 @@ function buildSeesaw(ent) {
   Object.assign(ent, {seesawParts: {beam, pivot, base, left: side(z.left), right: side(z.right), mean}});
   return shape;
 }
+// Only { ready: true }: what is on the line, before it starts (its "go" is told in a later scene). It played to its end, then again in the
+// next scene (trial « orage », 2026-12-27).
+const waits = e => { const has = k => e.states.some(s => s.at >= 0 && s.state && typeof s.state === "object" && k in s.state); return has("ready") && !has("go"); };
 function stateTime(e, key) {        // when a set_state first made `key` true, else null
   const s = e.states.find(s => s.at >= 0 && s.state && typeof s.state === "object" && s.state[key] === true);
   return s ? s.at : null;
@@ -4711,25 +4767,31 @@ function addGlow(color, cx, cy, opacity) {
   const g = el("div", "glow"); g.style.background = `radial-gradient(circle, ${color} 0%, transparent 62%)`; g.style.opacity = opacity;
   BG.append(g); GLOWS.push({node: g, cx: cx * D.width, cy: cy * D.height, phase: SEED * 1.7 + GLOWS.length * 2.3});
 }
+// The rulings, as on the real sheets: `every` px, a line of `w` px in a token's colour. Across: 0deg, down: 90deg.
+const ruled = (deg, token, alpha, w, every) => { const c = `color-mix(in srgb, var(--${token}) ${alpha}%, transparent)`;
+  return `repeating-linear-gradient(${deg}deg, ${c} 0 ${w}px, transparent ${w}px ${every}px)`; };
+const marginAt = (x, w = 3) => { const c = "color-mix(in srgb, var(--margin) 60%, transparent)";
+  return `linear-gradient(90deg, transparent ${x}px, ${c} ${x}px ${x + w}px, transparent ${x + w}px)`; };
+const PAPERS = {
+  millimetre: [[60, 2.5, 100], [32, 1.5, 50], [15, 1, 10]].flatMap(([a, w, n]) => [ruled(0, "grid", a, w, n), ruled(90, "grid", a, w, n)]),
+  ledger: [marginAt(60), marginAt(68), ruled(180, "grid", 34, 1.5, 54),
+           "repeating-linear-gradient(180deg, color-mix(in srgb, var(--grid) 10%, transparent) 0 54px, transparent 54px 108px)"],
+  seyes: [marginAt(80), ruled(180, "grid", 45, 2, 80), ruled(180, "grid", 17, 1, 20), ruled(90, "grid", 30, 1.5, 80)],
+  vocabulary: [marginAt(D.portrait ? D.portrait.width / 2 : D.width / 2), ruled(180, "grid", 28, 1.5, 60)],
+};
 if (BGK === "plain") {
   // nothing behind the object: black (chalk)
-} else if (BGK === "stars") {
-  addGlow("var(--glow1)", 0.2, 0.3, 0.22); addGlow("var(--glow2)", 0.85, 0.75, 0.16);
-  for (const [count, size, speed] of [[260, 1.3, 5], [90, 2.2, 12], [24, 3.2, 22]]) {   // far, middle, near: parallax
-    const layer = sv("svg", {width: D.width * 2, height: D.height}, BG);
-    for (let i = 0; i < count; i++)
-      sv("circle", {cx: rand() * D.width * 2, cy: rand() * D.height, r: size * (0.6 + rand() * 0.6), fill: "#FFFFFF",
-                    opacity: 0.3 + rand() * 0.6}, layer);
-    LAYERS.push({node: layer, speed, wrap: D.width});
-  }
+} else if (PAPERS[BGK]) {                // the sheet of the subject: it does not move, and fades behind the drawing
+  const sheet = el("div", "sheet"); sheet.style.backgroundImage = PAPERS[BGK].join(", ");
+  BG.append(sheet, el("div", "sheet-veil")); stage.classList.add("on-paper");
 } else {
-  const grid = el("div", "grid"), cell = BGK === "notebook" ? 44 : 40, alpha = BGK === "notebook" ? 7 : 9;
-  grid.style.backgroundImage = `linear-gradient(color-mix(in srgb, var(--grid) ${alpha}%, transparent) 1.5px, transparent 1.5px),`
-    + `linear-gradient(90deg, color-mix(in srgb, var(--grid) ${alpha}%, transparent) 1.5px, transparent 1.5px)`;
+  const grid = el("div", "grid"), cell = 40;
+  grid.style.backgroundImage = `linear-gradient(color-mix(in srgb, var(--grid) 9%, transparent) 1.5px, transparent 1.5px),`
+    + `linear-gradient(90deg, color-mix(in srgb, var(--grid) 9%, transparent) 1.5px, transparent 1.5px)`;
   grid.style.backgroundSize = `${cell}px ${cell}px`;
-  BG.append(grid); LAYERS.push({node: grid, speed: BGK === "notebook" ? 0 : 6, wrap: cell});
-  addGlow("var(--glow1)", 0.2, 0.35, BGK === "notebook" ? 0.12 : 0.20);
-  addGlow("var(--glow2)", 0.8, 0.7, BGK === "notebook" ? 0.10 : 0.16);
+  BG.append(grid); LAYERS.push({node: grid, speed: 6, wrap: cell});
+  addGlow("var(--glow1)", 0.2, 0.35, 0.20);
+  addGlow("var(--glow2)", 0.8, 0.7, 0.16);
   if (BGK === "pcb") {           // a few circuit traces, faint, with a pulse running along each
     const traces = sv("svg", {width: D.width, height: D.height}, BG);
     for (let i = 0; i < 9; i++) {
@@ -6602,7 +6664,12 @@ function seekCamera(t) {
   if (WIPE_EDGE) { const p = easeInOut(progress(t, 0, TRANSITION_SEC));
     WIPE_EDGE.style.left = `${p * D.width - 3}px`; WIPE_EDGE.style.opacity = p > 0 && p < 1 ? 1 : 0; }
 }
+// the next video's question, under the drawing when the voice announces it (app/pieces/timing.py: announce)
+const NEXT = D.events.find(ev => ev.action === "set_state" && ev.state && typeof ev.state.next === "string");
+const COMING = NEXT ? el("div") : null;
+if (COMING) { COMING.id = "coming"; COMING.textContent = `Prochaine vidéo : ${NEXT.state.next}`; stage.append(COMING); }
 window.seek = function (t) {
+  if (COMING) COMING.style.opacity = clamp((t - NEXT.at) / 0.5, 0, 1);
   const title = TITLE, subtitle = SUBTITLE;
   const si = easeInOut(progress(t, 0.3, 0.6));
   if (TL) TL.totalTime(Math.max(0, t), true);             // the entrances and the titles (buildTimeline)
@@ -6941,11 +7008,19 @@ function wireProblems() {
 // occupies, enlarged to the phone's width (vector: no blur) and centred between the titles and the subtitles.
 // The camera keeps working inside it. TikTok's tabs (top) and description (bottom) are left free.
 const PORTRAIT_MAX = 2.2;
-function drawnBox() {
-  const skip = new Set(["watermark", "progress", "film"]);
+// Where the shape's clip lets it be seen (the browser measures a cut line whole), or null.
+function clipBox(node) {
+  const g = node.closest("[clip-path]"), id = g && (g.getAttribute("clip-path").match(/#([^)]+)\)/) || [])[1];
+  const shape = id && document.getElementById(id) && document.getElementById(id).firstElementChild;
+  if (!shape) return null;
+  const b = shape.getBBox(), m = g.getScreenCTM();
+  return {left: m.a * b.x + m.e, top: m.d * b.y + m.f, right: m.a * (b.x + b.width) + m.e, bottom: m.d * (b.y + b.height) + m.f};
+}
+function drawnBox(ink = false) {            // ink: a drawn piece by its shapes, not by its sheet
+  const skip = new Set(["watermark", "progress", "film", "coming"]);
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   const room = stage.getBoundingClientRect();
-  const take = (x0, y0, x1, y1) => { if (x1 - x0 < 1 || y1 - y0 < 1) return; l = Math.min(l, x0); t = Math.min(t, y0); r = Math.max(r, x1); b = Math.max(b, y1); };
+  const take = (x0, y0, x1, y1) => { if (ink ? x1 < x0 || y1 < y0 || x1 - x0 + y1 - y0 < 1 : x1 - x0 < 1 || y1 - y0 < 1) return; /* ink: a straight line has no width */ l = Math.min(l, x0); t = Math.min(t, y0); r = Math.max(r, x1); b = Math.max(b, y1); };
   for (const child of WORLD.children) {
     if (skip.has(child.id) || child.classList.contains("zoom-frame") || child.classList.contains("focus-light")) continue;   // a light is no drawing
     if (child.tagName.toLowerCase() === "svg") {          // #wires, #overlay: full-stage layers, measured by content
@@ -6957,8 +7032,15 @@ function drawnBox() {
       }
       continue;
     }
-    const q = child.getBoundingClientRect();
-    take(q.left - room.left, q.top - room.top, q.right - room.left, q.bottom - room.top);
+    const shapes = ink && child.querySelector(".simple > svg") ? child.querySelectorAll("path, line, polyline, polygon, circle, ellipse, rect, text, image, .label, .eq .katex-html, .eq-detail") : [child];
+    const sheet = shapes[0] !== child && child.querySelector(".simple > svg").getBoundingClientRect(), edge = 40;
+    for (const node of shapes) {
+      if (node.closest("defs, marker, clipPath")) continue;
+      const q = node.getBoundingClientRect();
+      if (!sheet || node.tagName === "text") { take(q.left - room.left, q.top - room.top, q.right - room.left, q.bottom - room.top); continue; }
+      const cut = clipBox(node) || {left: sheet.left - edge, top: sheet.top - edge, right: sheet.right + edge, bottom: sheet.bottom + edge};
+      take(Math.max(q.left, cut.left) - room.left, Math.max(q.top, cut.top) - room.top, Math.min(q.right, cut.right) - room.left, Math.min(q.bottom, cut.bottom) - room.top);
+    }
   }
   return Number.isFinite(l) ? {l, t, r, b} : null;
 }
@@ -6978,6 +7060,44 @@ function portraitSide() {
   const width = side.getBoundingClientRect().width;
   Object.assign(side.style, {left: `${Math.round((l + r) / 2 - width / 2)}px`, top: `${Math.round(b + 60)}px`});
   locateSideItems();                    // the instruments' positions, read again: the cords start from there
+}
+// In the wide video a drawn piece fills the room between the titles and the subtitles (2026-12-25: the physics
+// drawings floated small in an empty screen). Always the same room, so a drawing kept from scene to scene stays put.
+const FILL_MAX = 1.5, FILL_SMALL = 2.2;
+// Drawings that write small: a table a quarter of the screen wide, a tree nobody could read (trials « banque » and « test », 2026-12-26).
+const SMALL_ONES = new Set(["TABLE", "TREE", "POPULATION", "BAR_CHART", "PIE_CHART", "FRACTION_BAR", "SET_DIAGRAM", "GAME_MATRIX", "EQUATION_STEPS"]);
+// What the drawing really covers, as it will be seen: at its full size (popIn starts at 90 %) and in its own frame (set by the
+// first seek): measured before either, it ran off the screen.
+function inkBox() {
+  const pops = [...stage.querySelectorAll(".pop")], before = pops.map(n => n.style.animation);
+  pops.forEach(n => { n.style.animation = "none"; });
+  for (const e of D.entities) {
+    const p = e.simple && e.simple.layers && e.simpleParts;
+    if (p && !p.frame) { p.frame = layerFrame(e.simple, p); p.camera.setAttribute("transform", `translate(${p.frame.x} ${p.frame.y}) scale(${p.frame.k})`); }
+  }
+  const box = drawnBox(true);
+  pops.forEach((n, i) => { n.style.animation = before[i]; });
+  return box;
+}
+function fillScreen() {
+  const long = e => e.type === "EQUATION_STEPS" && e.simple && (e.simple.pane || e.simple.slots.some(sl => sl.page > 0));      // it turns its own pages, already as tall as the screen
+  const small = D.entities.some(e => SMALL_ONES.has(e.type)) && D.entities.every(e => (SMALL_ONES.has(e.type) && !long(e)) || e.type === "TEX_FORMULA");
+  if (D.portrait || !(D.entities.some(e => e.simple && e.simple.layers) || (D.entities.length === 1 && ["WAVE", "LOGIC_CIRCUIT", "SPEED_RACE", "KINEMATICS", "COLLISION", "FREE_BODY", "OSCILLATOR", "ORBIT", "TIDES", "UNIT_CONVERTER"].includes(D.entities[0].type)) || small) || PANELS) return;
+  if (small) for (const e of Object.values(E)) {       // a wide formula keeps the drawing under it small: « 10 vrais positifs + 10 faux positifs = 20 positifs » over a crowd of dots
+    const wide = e.data.type === "TEX_FORMULA" && e.shape && D.entities.length > 1 ? e.shape.offsetWidth : 0;
+    if (wide > 900) e.shape.style.fontSize = `${parseFloat(getComputedStyle(e.shape).fontSize) * 900 / wide}px`;
+  }
+  const box = inkBox();
+  if (!box) return;
+  const area = {l: 70, r: D.width - 70, t: document.getElementById("strip") ? 240 : 200, b: D.height - (COMING ? 185 : 110)};
+  const bw = box.r - box.l, bh = box.b - box.t, k = Math.min((area.r - area.l) / bw, (area.b - area.t) / bh, small ? FILL_SMALL : FILL_MAX);
+  window.filled = [bw * k / D.width, bh * k / D.height];
+  if (k <= 1.02) return;
+  const holder = el("div"); holder.id = "filled";
+  const x = (area.l + area.r - bw * k) / 2, y = (area.t + area.b - bh * k) / 2;
+  Object.assign(holder.style, {position: "absolute", left: 0, top: 0, width: `${D.width}px`, height: `${D.height}px`, transformOrigin: "0 0",
+                               transform: `translate(${x}px, ${y}px) scale(${k}) translate(${-box.l}px, ${-box.t}px)`});
+  stage.insertBefore(holder, WORLD); holder.append(WORLD);
 }
 function portraitLayout() {
   if (!D.portrait) return;
@@ -7000,7 +7120,7 @@ function portraitLayout() {
   }
   const strip = document.getElementById("strip");
   if (strip) { strip.style.top = `${below + 24}px`; below += 24 + 130; }
-  const area = {l: 40, r: W - 40, t: below + 50, b: H - 390 - 170};     // above the subtitles and TikTok's caption
+  const area = {l: 40, r: W - 40, t: below + 50, b: H - 390 - 170 - (COMING ? 130 : 0)};     // above the subtitles and TikTok's caption
   // the channel's logo stays a fixed size, top right (the user's choice): never enlarged with the drawing
   const mark = document.getElementById("watermark");
   if (mark) stage.append(mark);
@@ -7038,6 +7158,7 @@ document.fonts.ready.then(() => {
   locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); spreadPointLabels(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
   window.layoutConflicts = [...new Set([...layoutConflicts(), ...textsOutside(), ...wireProblems(), ...cutTexts()])];
   buildCamera();
+  fillScreen();
   portraitLayout();
   if (FILM) {                                  // outside the camera and the enlarged drawing: the screen's own size
     stage.append(FILM);

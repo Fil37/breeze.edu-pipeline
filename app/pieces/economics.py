@@ -29,7 +29,73 @@ def market_numbers(state):
     return q, d0 - d1 * q
 
 
+def fixed_problem(state):
+    demand, fixed, after = state.get("demand"), state["fixed"], state.get("fixed_after")
+    if not _pair(demand) or demand[1] <= 0 or not 0 < demand[0] <= 1e7:
+        return 'MARKET "demand": [price at zero quantity, slope > 0] (P = a - b·Q)'
+    most = demand[0] / demand[1]
+    if any(state.get(k) is not None for k in ("supply", "shift", "tax", "surplus", "ceiling", "floor")):
+        return 'MARKET "fixed": the quantity on sale, whatever the price: with "demand" and "fixed_after" only (no "supply", "shift", "tax", "surplus", "ceiling" nor "floor")'
+    for key, v in (("fixed", fixed), ("fixed_after", after)):
+        if (key == "fixed" or v is not None) and not (number(v) and 0 < v < most):
+            return f'MARKET "{key}": how many are on sale, between 0 and {fr(most, 4)} (where the demand falls to nothing), got {v!r}'
+    if after == fixed:
+        return 'MARKET "fixed_after": another quantity than "fixed"'
+    return next((f'MARKET "{k}": a short text' for k in ("product", "unit", "quantity_unit") if not short_text(state.get(k), 30)), None)
+
+
+def fixed_draw(state, width, height):
+    """So many tickets on sale, whatever the price: the supply stands upright. With a slope only, « 1 billet » was a flat line and its price a false one, refused four times (trial « rarete », 2026-12-27)."""
+    (d0, d1), unit, qunit = state["demand"], _unit(state), _unit(state, "quantity_unit", "")
+    before, after = state["fixed"], state.get("fixed_after")
+    price = lambda q: d0 - d1 * q      # noqa: E731
+    euros = lambda v: money(round(v), unit).replace(",00", "") if abs(v - round(v)) < 0.005 else money(v, unit)      # noqa: E731
+    count = lambda q: fr(q, 4, qunit)      # noqa: E731
+    tall, D, says, qmax, pmax = phone.is_tall(width, height), Drawing(width, height), [], d0 / d1 * 1.05, d0 * 1.15
+    plot = Plot((84, 70, width - 30, height - 200) if tall else (110, 60, width - 60, height - 90), (0, qmax), (0, pmax))
+    base = D.layer()
+    plot.axes(base, f"Quantité{(' (' + qunit + ')') if qunit else ''}", f"Prix ({unit})", below=100 if tall else 66)
+    layer, pts = D.layer(), plot.clip_line(price, 0, d0 / d1, 60)
+    layer.path(pts, c=BLUE, w=7)
+    clear = lambda a: min(abs(a + 0.15 - q / qmax) for q in (before, after) if q is not None)      # noqa: E731
+    at = max((0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65), key=lambda a: (min(clear(a), 0.2), -abs(a - 0.4)))      # over its line, clear of the upright ones
+    layer.text(plot.X(at * qmax) + 14, plot.Y(price(at * qmax)) - 16, "Demande" if tall else "Demande : les acheteurs", size=28, c=BLUE, anchor="start", bold=True)
+    says += [f"two axes: how many {qunit or 'are sold'} (across) and the price in {unit} (up)", "the demand, a line that goes down: the higher the price, the fewer buyers are left"]
+
+    def supply(q, colour, name, old=None):
+        lay = D.layer()
+        line = lay.line(*plot.P(q, 0), *plot.P(q, pmax), c=ORANGE, w=8)
+        if old is not None:
+            line["from"] = [plot.X(old) - plot.X(q), 0]
+        right = plot.X(q) < (plot.X(0) + plot.X(qmax)) / 2 if old is None or q < old else plot.X(q) + 330 < width      # away from the old one's name
+        if tall:                                  # the phone: under the curves, no room beside the lines
+            lay.text(10, height - (62 if old is None else 14), f"{name} : {count(q)}", size=30, c=ORANGE, anchor="start", bold=True)
+        else:
+            lay.text(plot.X(q) + (18 if right else -18), plot.Y(pmax) + 30, f"{name} : {count(q)}", size=28, c=ORANGE, anchor="start" if right else "end", bold=True)
+        spot, (x, y) = D.layer(), plot.P(q, price(q))
+        spot.line(x, y, plot.X(0), y, c=colour, w=3, dash=True)
+        spot.circle(x, y, 13, fill=colour, c="card", w=3)
+        if tall:
+            spot.text(width - 10, height - (62 if old is None else 14), f"jusqu'à {euros(price(q))}", size=32, c=colour, anchor="end", bold=True)
+        else:
+            spot.text(x + 22, y - 20, f"jusqu'à {euros(price(q))}", size=34, c=colour, anchor="start", bold=True)
+        return lay, spot
+    first = supply(before, GREEN, "En vente")
+    says += [f"what is on sale: {count(before)}, an upright line: that many whatever the price",
+             f"where the two lines cross: with {count(before)}, the price can go up to {euros(price(before))}, above it some would be left unsold"]
+    if after is not None:
+        for lay in first:
+            lay.fade_after = len(D.layers)
+        supply(after, PURPLE, "Maintenant", before)
+        less = after < before
+        says += [f"{'fewer' if less else 'more'} on sale: the upright line slides to {count(after)}, the demand has not moved",
+                 f"the new crossing, {'higher' if less else 'lower'}: with {count(after)}, the price can go up to {euros(price(after))}" + (", what the most willing buyers would still pay" if less else "")]
+    return D.out(price=round(price(before), 4), quantity=before, says=says)
+
+
 def market_problem(state):
+    if state.get("fixed") is not None:
+        return fixed_problem(state)
     if not (_pair(state.get("demand")) and _pair(state.get("supply"))):
         return 'MARKET "demand": [price at zero quantity, slope > 0] (P = a - b·Q), "supply": [price at zero quantity, slope >= 0] (P = c + d·Q)'
     (d0, d1), (s0, s1) = state["demand"], state["supply"]
@@ -57,6 +123,8 @@ def market_problem(state):
 
 
 def market_draw(state, width, height):
+    if state.get("fixed") is not None:
+        return fixed_draw(state, width, height)
     (d0, d1), (s0, s1) = state["demand"], state["supply"]
     unit, qunit = _unit(state), _unit(state, "quantity_unit", "")
     q, p = market_numbers(state)
@@ -157,7 +225,9 @@ MARKET_DOC = ('{"step": n} the first n layers: 1 the axes, 2 the demand, 3 the s
               '"quantity_unit": "t", "product": "Le café", optional "surplus": true, "shift": +2 (the price of the '
               '"shifted": "supply" or "demand" curve moves by that, per unit), "tax": 1.5 (a tax per unit: the supply '
               'goes up by it, who pays it worked out), "ceiling": price or "floor": price} (supply and demand, the '
-              'equilibrium worked out exactly: never write P* or Q* yourself)')
+              'equilibrium worked out exactly: never write P* or Q* yourself); or, when the quantity on sale does not depend on the price (tickets, seats, a work of art, one single object), '
+              'an upright supply, the voice saying first a LOW price and how many want it there, more than there are, so that the price has a reason to rise: {"demand": [a, b], "fixed": 10, "fixed_after": 1, "unit": "€", "quantity_unit": "billets"} (steps: 1 the axes, 2 the demand, 3 what is on sale, 4 the price it can '
+              'reach, then with "fixed_after" the line slides and the new price)')
 
 
 # ---- TAX_BRACKETS: a progressive tax, the income cut by the brackets
@@ -387,8 +457,10 @@ def compound_draw(state, width, height):
     tx, ty, more = (10, height - 246, 1.35) if tall else (width - 290, 0, 1)
     D = Drawing(width, height)
     base = D.layer()
-    plot.axes(base, "Années", f"Valeur ({unit})", xfmt=lambda x: fr(x, 2), yfmt=lambda y: fr(y, 3))
+    plot.axes(base, "Années", f"Valeur ({unit})", xfmt=lambda x: fr(x, 2) if abs(x - round(x)) < 1e-9 else "", yfmt=lambda y: fr(y, 3))
     bar = max(6, (plot.X(1) - plot.X(0)) * 0.7)
+    base.rect(plot.X(0) + 2, plot.Y(state["start"]), bar * 0.45, plot.Y(0) - plot.Y(state["start"]), fill=BLUE, c=BLUE, sw=0, rx=2)      # « voici un placement de 100 € », said on empty axes
+    base.text(plot.X(0) + 6, plot.Y(state["start"]) - 16, f"Départ : {money(state['start'], unit)}", size=26, c=BLUE, anchor="start", bold=True)["until"] = 1
     size = math.ceil(years / 5)                       # the years in at most 5 groups, one layer each
     for first in range(1, years + 1, size):
         layer = D.layer()
@@ -397,22 +469,23 @@ def compound_draw(state, width, height):
             x = plot.X(year)
             layer.rect(x - bar / 2, plot.Y(paid), bar, plot.Y(0) - plot.Y(paid), fill=BLUE, c=BLUE, sw=0, rx=2)
             if value > paid:
-                layer.rect(x - bar / 2, plot.Y(value), bar, plot.Y(paid) - plot.Y(value), fill=GREEN, c=GREEN, sw=0, rx=2)
+                layer.rect(x - bar / 2, plot.Y(value), bar, plot.Y(paid) - plot.Y(value), fill=ORANGE, c=ORANGE, sw=0, rx=2)      # not green: on this channel's page BLUE is a green too
     end = D.layer()
     value, paid = rows[-1]
     end.rect(tx, ty + 110, 26, 26, fill=BLUE, c=BLUE, sw=0, rx=4)
-    end.text(tx + 36 if tall else tx + 18, ty + 132, f"Versé : {money(paid, unit)}", size=22 * more, c="text", anchor="start")
-    end.rect(tx, ty + 152, 26, 26, fill=GREEN, c=GREEN, sw=0, rx=4)
-    end.text(tx + 36 if tall else tx + 18, ty + 174, f"Intérêts : {money(value - paid, unit)}", size=22 * more, c="text", anchor="start")
-    end.text(tx, ty + (214 if tall else 232), f"Après {years} ans : {money(value, unit)}", size=25 * more, c="text", anchor="start", bold=True)
+    exact = lambda v: money(v, unit) if abs(v) >= 1000 or abs(v - round(v)) < 0.005 else f"{v:.2f} {unit}".replace(".", ",")      # noqa: E731  « Intérêts : 10,25 € » beside « Après 2 ans : 110 € »
+    end.text(tx + 36, ty + 132, f"Versé : {exact(paid)}", size=22 * more, c="text", anchor="start")
+    end.rect(tx, ty + 152, 26, 26, fill=ORANGE, c=ORANGE, sw=0, rx=4)
+    end.text(tx + 36, ty + 174, f"Intérêts : {exact(value - paid)}", size=22 * more, c="text", anchor="start")
+    end.text(tx, ty + (214 if tall else 232), f"Après {years} an{'s' if years > 1 else ''} : {exact(value)}", size=25 * more, c="text", anchor="start", bold=True)
     if state["rate"] > 0:
         double = math.log(2) / math.log(1 + state["rate"] / 100)
         end.text(width - 10 if tall else tx, ty + (132 if tall else 274), f"Doublement en {fr(double, 2)} ans", size=20 if tall else 22, c="muted", anchor="end" if tall else "start")
     return D.out(final=round(value, 2))
 
 
-COMPOUND_DOC = ('{"step": n} the first n layers: 1 the axes, then the years in groups (what was paid in, blue; the interest '
-                'on top, green), then the final value and the doubling time worked out; initial_state {"start": 1000, '
+COMPOUND_DOC = ('{"step": n} the first n layers: 1 the axes and the amount placed at the start, then the years in groups (what was paid in, blue; the interest '
+                'on top, in another colour), then the final value and the doubling time worked out; initial_state {"start": 1000, '
                 '"rate": 5 (% a year), "years": 30, optional "yearly": 1200 (paid in each year), "unit": "€"} (compound '
                 'interest: the interest earns interest)')
 
@@ -452,7 +525,7 @@ def exchange_draw(state, width, height):
         later = D.layer(fade_after=None)
         later.text(width / 2, mid + 150, f"Puis 1 {src} = {fr(new, 4)} {dst} ({'+' if change >= 0 else ''}{fr(change, 2)} %)", size=28,
                    c=GREEN if change >= 0 else RED, bold=True)
-        later.text(width / 2, mid + 196, f"{fr(a, 4)} {src} → {fr(a * new, 4)} {dst} : le {src} {'s’apprécie' if change >= 0 else 'se déprécie'}",
+        later.text(width / 2, mid + 196, f"{fr(a, 4)} {src} → {fr(a * new, 4)} {dst} : {phone.coin(src)} {'monte' if change >= 0 else 'baisse'}, {phone.coin(dst)} {'baisse' if change >= 0 else 'monte'}",
                    size=24, c="text")
         out["new_converted"] = round(a * new, 6)
     return D.out(**out)

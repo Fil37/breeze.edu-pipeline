@@ -611,8 +611,8 @@ def settle(outline, domain, ask, part=None, doubts=None):
                     if amount:                           # « 23 personnes » under four growing bars: the figure itself
                         part.update(picture="symbol", symbol=amount[1], label=amount[2])
         if len(found) == len(pictures):                  # a drawing that grows from beat to beat: ONE example, each time further, to its end (20 € already there in the next scene; 23 people, their chance never shown)
-            for piece, stages in show.STAGES.items():
-                mine = [n for n, p in enumerate(pictures) if p == piece] if "upto" in stages[0] else []
+            for piece, kind, stages in show.growing():
+                mine = [n for n, p in enumerate(pictures) if p == piece and kind in (None, found[n].get("kind", show.STAGES[piece][0].get("kind")))]
                 if not mine or DRAWN[piece].problem(found[mine[0]]):
                     continue
                 base, steps_ = {k: v for k, v in found[mine[0]].items() if k != "upto"}, [found[n].get("upto") or stages[-1]["upto"] for n in mine]

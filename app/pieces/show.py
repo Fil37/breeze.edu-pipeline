@@ -496,13 +496,27 @@ def compared_twice(scenes):
 
 
 # The same drawing taken further from one beat to the next.
-STAGES = {"LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes"}, {"kind": "cost"}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
+STAGES = {"LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "ANGLE_SUM": [{"kind": "measure"}, {"kind": "fold"}, {"kind": "parallel"}], "SMOOTHING": [{"c": []}, {"c": [100]}, {"c": [100, 1000]}],
           "SQUARES_SUM": [{"legs": [3, 4]}, {"legs": [6, 8]}], "GATE_SWITCHES": [{"gate": "or"}, {"gate": "and"}], "MONEY_PRINT": [{"upto": 2}, {"upto": 3}, {"upto": 4}], "PAIRS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "MEMORY_LOOP": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "SOUND_STEPS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "THREE_DOORS": [{"upto": 1}, {"upto": 2}, {"upto": 4}], "EVAPORATION": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TIDE_PULL": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "HEAT_PUMP": [{"upto": 2}, {"upto": 3}, {"upto": 5}, {"upto": 6}],
           "EARDRUM": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "RAINDROP": [{"upto": 2}, {"upto": 4}, {"upto": 6}], "PIXEL_MIX": [{"upto": 1}, {"upto": 3}, {"upto": 5}], "RECTIFIER": [{"upto": 1}, {"upto": 3}, {"upto": 4}],
           "DOPPLER": [{"speed": 0}, {}],      # the same siren, standing still, then passing by
           "SKY_LIGHT": [{"kind": "day"}, {"kind": "evening"}, {"kind": "both"}], "HIGH_ORBIT": [{"upto": 1}, {"upto": 2}, {"upto": 3}]}
+
+
+def growing():
+    """[(drawing, its kind or None, its stages)] of the drawings that grow with "upto". A drawing of two kinds grows in each of them apart: read as one, the plan of a real video
+    crashed on it (« la vitesse de la lumière », 2026-12-27)."""
+    out = []
+    for piece, stages in STAGES.items():
+        for kind in dict.fromkeys(s.get("kind") for s in stages):
+            mine = [s for s in stages if s.get("kind") == kind]
+            if all("upto" in s for s in mine):
+                out.append((piece, kind, mine))
+    return out
+
+
 CONTINUED = {"TAX_BRACKETS"}      # one drawing over several scenes, each going on from the one before ("already")
 A_YEAR = re.compile(r"\b20\d\d\b|deux[ -]mille[ -]vingt", re.I)
 

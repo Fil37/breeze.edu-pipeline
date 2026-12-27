@@ -134,6 +134,25 @@ def case_second_chance():
     opens = lambda say: series.opening_problems([{"scene_id": 1, "told": [{"step": 1, "say": say}]}], asked)      # noqa: E731
     if not opens("Les spires du ressort se resserrent.") or opens("Le tonnerre est une onde, comme sur ce ressort."):
         problems.append("a first sentence far from the question")
+    # every drawing that comes back from scene to scene goes through the plan itself, not only through its own drawing
+    end = {"parts": [{"picture": "symbol", "symbol": "a", "label": "b"}, {"picture": "symbol", "symbol": "c", "label": "d"}], "sentence": "Voilà"}
+    for domain in ("electronics", "physics_math", "math", "economics"):
+        for piece in [p for p in show.STAGES if p in show.ready_names(domain)]:
+            whole = test_drawn_pieces.EXAMPLES[piece]
+            for given in ([whole] * 3, [{**whole, **s} for s in show.STAGES[piece]][:3]):
+                made = {"question": "?", "pictures": [piece] * len(given) + ["SUMMARY_FLOW"], "learning_outline": [f"b{n}" for n in range(len(given) + 1)]}
+                try:
+                    series.settle(made, domain, lambda p, given=given: json.loads(json.dumps({"drawings": [{"state": s} for s in [*given, end]]})), {"question": "?", "idea": "i"})
+                except ValueError:                 # refused with its reason: not a crash
+                    continue
+                except Exception as exc:  # noqa: BLE001
+                    problems.append(f"{piece} crashes the plan: {type(exc).__name__} {exc}")
+    light = {"question": "?", "pictures": ["LIGHT_LIMIT"] * 3 + ["SUMMARY_FLOW"], "learning_outline": list("abcd")}
+    series.settle(light, "physics_math", lambda p: json.loads(json.dumps({"drawings": [{"state": s} for s in ({"kind": "pushes", "upto": 2}, {"kind": "pushes"}, {"kind": "cost"},
+        {"parts": [{"picture": "symbol", "symbol": "98,6 %", "label": "cinq poussées"}, {"picture": "symbol", "symbol": "100 %", "label": "jamais"}], "sentence": "Jamais 100 %"})]})), {"question": "?", "idea": "i"})
+    if [d["state"].get("upto", d["state"].get("kind")) for d in light["drawings"][:3]] not in ([2, 5, 4], [2, 5, "cost"]) or series.too_thin(light) and "LIGHT_LIMIT" not in series.too_thin(light):
+        problems.append(f"the speed of light, its two kinds: {[d['state'] for d in light['drawings']]}")
+    print("--- light:", series.too_thin(light) or "one minute", [len(d["steps"]) for d in light["drawings"]])
     small = {"subject": "s", "parts": [{"question": "q", "idea": "une lampe varie", "example": "e", "new_words": [], "shows": ["RECTIFIER"]}]}
     tries = []
     if series.plan({"imposed_topic": "x"}, "16", "electronics", ask=lambda p: tries.append(p) or small, strays=lambda state: False) != small or not any("too little to show" in t for t in tries):

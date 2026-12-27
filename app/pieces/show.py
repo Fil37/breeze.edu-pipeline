@@ -22,12 +22,12 @@ import re
 import unicodedata
 
 from app.pieces.draw import limits_of
-from app.pieces import basics, choice, daily, economics, electronics, german, ideas, magnifier, maths, motion, numbers, physics, story, timing
+from app.pieces import basics, choice, daily, economics, electronics, german, ideas, magnifier, maths, maxwell, motion, numbers, physics, story, timing
 
 # the story's pieces (2026-12-15) carry the number theory; CONVERGENCE, MAGNITUDE_BARS and SUMMARY_FLOW serve every subject
 EVERY_SUBJECT = {k: story.PIECES[k] for k in ("CONVERGENCE", "MAGNITUDE_BARS", "SUMMARY_FLOW")}
 DOMAIN_PIECES = {"math": {**basics.PIECES, **ideas.MATHS, **story.PIECES, **numbers.PIECES, **maths.PIECES},
-                 "physics_math": {**motion.PIECES, **ideas.NATURE, **magnifier.PIECES, **physics.PIECES, **maths.PIECES, **EVERY_SUBJECT},
+                 "physics_math": {**motion.PIECES, **ideas.NATURE, **maxwell.PIECES, **magnifier.PIECES, **physics.PIECES, **maths.PIECES, **EVERY_SUBJECT},
                  "electronics": {**electronics.PIECES, **ideas.CIRCUITS, "SUMMARY_FLOW": story.PIECES["SUMMARY_FLOW"]},
                  "economics": {**daily.PIECES, **ideas.MONEY, **economics.PIECES, **EVERY_SUBJECT}, "language": german.PIECES}
 # the renderer's older worked-out drawings, chosen the same way (their values: agent004's STATES, checked by the schema)
@@ -53,7 +53,7 @@ INSTRUMENTS = {
 }
 # what a piece is for, as the script writer chooses it (its doc says the values)
 WHAT = {
-    **electronics.WHAT, **motion.WHAT, **magnifier.WHAT, **daily.WHAT, **basics.WHAT, **ideas.WHAT,
+    **electronics.WHAT, **motion.WHAT, **magnifier.WHAT, **daily.WHAT, **basics.WHAT, **ideas.WHAT, **maxwell.WHAT,
     "FIELD_LINES": "the field around charges, a magnet or a current: its lines, worked out",
     "OPTICS": "light through a lens (its three rays and the image, for who knows them; a magnifying glass: MAGNIFIER) or bending from air into water",
     "GAS": "a gas in a cylinder: its particles, its pressure when it is heated or squeezed",
@@ -433,7 +433,7 @@ A_DATE = re.compile(r"\b(?:en|depuis|dès|vers|avant|après|années?|janvier|fé
                     r"(?:1[89]\d\d|20[0-4]\d)\b(?! (?:points|euros|ohms?|volts?|mètres|fois))", re.I)       # « 2000 euros » is no date
 
 
-SEVERAL = {"CODE_RUN": 4, "TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
+SEVERAL = {"FIELD_SOURCES": 2, "MAGNET_COIL": 2, "CAPACITOR_FIELD": 2, "LIGHT_WAVE": 2, "CODE_RUN": 4, "TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
 
 
 def beats_of(name):
@@ -442,7 +442,7 @@ def beats_of(name):
 
 
 # How many steps each drawing has on its usual example (test_true_drawings.py compares them with the drawings): what the plan of a series is measured with.
-HOLDS = {"TWO_FIELDS": 4, "LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 4, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
+HOLDS = {"FIELD_SOURCES": 4, "MAGNET_COIL": 4, "CAPACITOR_FIELD": 5, "LIGHT_WAVE": 4, "TWO_FIELDS": 4, "LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 4, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
 
 
 def holds(names):
@@ -497,7 +497,7 @@ def compared_twice(scenes):
 
 
 # The same drawing taken further from one beat to the next.
-STAGES = {"CODE_RUN": [{"kind": "translate"}, {"kind": "board"}, {"kind": "bits"}, {"kind": "run"}], "TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
+STAGES = {"FIELD_SOURCES": [{"kind": "charge"}, {"kind": "magnet"}], "MAGNET_COIL": [{"kind": "move"}, {"kind": "speed"}], "CAPACITOR_FIELD": [{"kind": "charge"}, {"kind": "add"}], "LIGHT_WAVE": [{"kind": "chain"}, {"kind": "wave"}], "CODE_RUN": [{"kind": "translate"}, {"kind": "board"}, {"kind": "bits"}, {"kind": "run"}], "TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "ANGLE_SUM": [{"kind": "measure"}, {"kind": "fold"}, {"kind": "parallel"}], "SMOOTHING": [{"c": []}, {"c": [100]}, {"c": [100, 1000]}],
           "SQUARES_SUM": [{"legs": [3, 4]}, {"legs": [6, 8]}], "GATE_SWITCHES": [{"gate": "or"}, {"gate": "and"}], "MONEY_PRINT": [{"upto": 2}, {"upto": 3}, {"upto": 4}], "PAIRS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "MEMORY_LOOP": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "SOUND_STEPS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "THREE_DOORS": [{"upto": 1}, {"upto": 2}, {"upto": 4}], "EVAPORATION": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TIDE_PULL": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "HEAT_PUMP": [{"upto": 2}, {"upto": 3}, {"upto": 5}, {"upto": 6}],

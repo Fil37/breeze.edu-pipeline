@@ -227,6 +227,13 @@ Add to the JSON "stages": ["...", "..."], the build stages in order."""
 IMPOSED = """Le sujet est imposé : {topic}. Ne pas en choisir un autre.
 Within this topic, find the concept people commonly misunderstand, that can reach an "aha moment" in 90-180 seconds."""
 
+# A subject that becomes a series is studied whole: the line above asked for ONE misunderstood concept in it, « Les équations de Maxwell » became « le courant de déplacement »
+# (half of the fourth one) twice, and the plan cut from it left the subject asked (2026-12-27).
+IMPOSED_WHOLE = """Le sujet est imposé : {topic}. Ne pas en choisir un autre.
+Study this subject WHOLE, as its title names it: a series of short videos will be cut from your research. "concept" is the subject itself, in the words above, never one of its parts, nor a detail of it or a
+more expert question. "facts" cover every main thing the subject is made of (each law of a set, each piece of a machine, each step of a process), one or two facts each, in the order a beginner meets them, up to 10
+facts here; "misconceptions": what beginners get wrong about these main things. "search_terms": the article on the whole subject first."""
+
 
 COVERED = """Topics this channel has ALREADY made a video on: {past}.
 NEVER pick one of them again, nor the same idea in other words or from another angle (the same
@@ -556,7 +563,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     check = {"checked_against": len(past), "attempts": 0, "rejected": rejected, "verdict": "new"}
     for attempt in range(1, (1 if topic else TOPIC_ATTEMPTS) + 1):
         kind = video_format(topic, route)
-        imposed = {"project": IMPOSED_PROJECT, "problem": IMPOSED_PROBLEM, "course": IMPOSED_COURSE}.get(kind, IMPOSED)
+        imposed = {"project": IMPOSED_PROJECT, "problem": IMPOSED_PROBLEM, "course": IMPOSED_COURSE}.get(kind, IMPOSED_WHOLE if in_parts else IMPOSED)
         choice = (imposed.format(topic=topic) if topic
                   else FREE_CHOICE.format(top=analytics.get("top_topics", []), saturated=saturated))
         if past and not topic:

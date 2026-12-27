@@ -161,6 +161,10 @@ class ComponentType(str, Enum):
     RAINDROP = "RAINDROP"
     PIXEL_MIX = "PIXEL_MIX"
     RECTIFIER = "RECTIFIER"
+    FIELD_SOURCES = "FIELD_SOURCES"          # app/pieces/maxwell.py, 2026-12-27
+    MAGNET_COIL = "MAGNET_COIL"
+    CAPACITOR_FIELD = "CAPACITOR_FIELD"
+    LIGHT_WAVE = "LIGHT_WAVE"
     SKY_LIGHT = "SKY_LIGHT"
     HIGH_ORBIT = "HIGH_ORBIT"
     ATOM_SPECTRUM = "ATOM_SPECTRUM"          # the hydrogen atom: its levels, the spectral lines of its jumps

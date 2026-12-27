@@ -131,6 +131,17 @@ class OffSubject(ValueError):
     """The subject asked cannot be shown with the drawings that exist: said, never replaced by another one."""
 
 
+def without_drawing(planned):
+    """The whole subject cut into its parts and the drawings some of them lack, in one sentence, or None. The answer used to be the missing drawing alone: the cutting was thrown away, and
+    it was done by hand after « Les équations de Maxwell » (« pourquoi c'est toi qui dois le diviser et pas lui ? », the user, 2026-12-27)."""
+    parts = [p for p in (planned.get("parts") if isinstance(planned, dict) else None) or [] if isinstance(p, dict)]
+    lacks = [(n, " ".join(str(p["missing_drawing"]).split()[:22])) for n, p in enumerate(parts, 1) if p.get("missing_drawing")]
+    if not lacks:
+        return None
+    return (f"drawings to make first ({len(lacks)}), the subject in {len(parts)} part(s): " + " ; ".join(f"{n}. {str(p.get('question') or '')[:70]}" for n, p in enumerate(parts, 1))
+            + ". Missing: " + " ; ".join(f"part {n}: {what}" for n, what in lacks))
+
+
 def plan(research, age, domain, most=MAX_PARTS, ask=None, strays=None, prepares=None):
     """The subject split for a beginner, in 1 to `most` parts. Asked once more when the answer does not hold."""
     from app.agent import ask_json, llm_call
@@ -156,10 +167,25 @@ def plan(research, age, domain, most=MAX_PARTS, ask=None, strays=None, prepares=
                                                                        "next_parts": [p.get("question") for p in planned["parts"][1:]]}))
     if apart():                             # « des millions de couleurs avec trois petites lampes » became « comment faire varier une lampe », no colour anywhere (2026-12-26)
         planned = ask(prompt + f"\nYour answer:\n{json.dumps(planned, ensure_ascii=False)}\nIt had to be fixed: these parts leave the subject asked, « {asked} ». Part 1 answers THAT question, with the drawing that shows it; "
-                      "when no drawing of the list can show it, answer only {\"missing_drawing\": \"what it should show, step by step\"}.")
+                      f"keep the subject cut into its 1 to {most} parts, in order, even when no drawing of the list can show one of them: that part keeps its question, idea and example, with \"shows\": [] and \"missing_drawing\": \"<what the drawing should show, 15 words>\".")
+        if without_drawing(planned):         # one expert part without a drawing (« deux surfaces, 0,2 A et 0 A ») stopped the four others, all drawn (2026-12-27)
+            again = ask(prompt + f"\nYour answer:\n{json.dumps(planned, ensure_ascii=False)}\nIt had to be fixed: {without_drawing(planned)}. A beginner often understands the subject without such a part: leave it out, or say its idea in the part beside it "
+                        "whose drawing shows it. Keep it, with its \"missing_drawing\", only when the subject cannot be understood without it.")
+            planned = again if isinstance(again, dict) and again.get("parts") else planned
+        lacking, parts = without_drawing(planned), [p for p in planned.get("parts") or [] if isinstance(p, dict)] if isinstance(planned, dict) else []
+        drawn = [p for p in parts if not p.get("missing_drawing")]
+        if lacking and parts and drawn and drawn[0] is parts[0] and 2 * len(drawn) > len(parts):
+            print(f"--- series: goes on without the part(s) that have no drawing yet: {lacking}", file=sys.stderr, flush=True)
+            planned, lacking = {**planned, "parts": drawn}, None
+        if lacking:
+            print(f"--- series: {lacking}", file=sys.stderr, flush=True)      # whole here: an incident keeps its first 500 characters
+            raise OffSubject(lacking[:900])
         if isinstance(planned, dict) and planned.get("missing_drawing"):
             raise OffSubject(f"a drawing is missing for this subject, it must be made first: {planned['missing_drawing']}"[:900])
         problems = left(planned)
+        if problems:                        # a name of drawing misspelt here stopped the video: asked once, as for the first answer
+            planned = ask(prompt + f"\nYour answer:\n{json.dumps(planned, ensure_ascii=False)}\nIt had to be fixed, keep the rest: " + "; ".join(problems))
+            problems = left(planned)
         if problems or apart():
             raise OffSubject(f"no plan answers the subject asked with the drawings that exist: {'; '.join(problems) or (planned['parts'][0].get('question'))}"[:900])
     early = lambda p: bool(prepares and asked and prepares({"question_asked": asked, "first_video": {k: p["parts"][0].get(k) for k in ("question", "idea", "example")}}))      # noqa: E731

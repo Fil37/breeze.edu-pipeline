@@ -137,6 +137,26 @@ def case_drawings_first():
             problems.append("a video on another subject than the one asked goes on")
         except series.OffSubject:
             pass
+    # no drawing for some parts: the cutting is said whole, with what each part lacks (« Les équations de Maxwell », 2026-12-27)
+    cut = {"subject": "s", "parts": [{**good_plan["parts"][0], "question": "D'où viennent les champs ?"}, {"question": "Qu'a ajouté Maxwell ?", "idea": "i", "example": "e", "shows": [], "missing_drawing": "un condensateur qui se charge"}]}
+    turns = [good_plan, cut, cut]
+    try:
+        series.plan({"imposed_topic": "Les équations de Maxwell"}, "16", "electronics", ask=lambda p: turns.pop(0), strays=lambda state: True)
+        problems.append("a plan whose drawings are missing goes on")
+    except series.OffSubject as exc:
+        if any(w not in str(exc) for w in ("2 part(s)", "D'où viennent les champs ?", "part 2: un condensateur")):
+            problems.append(f"the parts are not said: {exc}")
+    # two parts drawn out of three: the series goes on without the third, the drawn ones are kept; asked first to do without it
+    drawn = lambda q: {**good_plan["parts"][0], "question": q}      # noqa: E731
+    three = {"subject": "s", "parts": [drawn("A ?"), cut["parts"][1], drawn("C ?")]}
+    for third in (three, {"subject": "s", "parts": [drawn("A ?"), drawn("C ?")]}):
+        turns, stray, said = [good_plan, three, third], [True, False], []
+        out = series.plan({"imposed_topic": "Les équations de Maxwell"}, "16", "electronics", ask=lambda p: (said.append(p), turns.pop(0))[1], strays=lambda state: stray.pop(0))
+        if [p["question"] for p in out["parts"]] != ["A ?", "C ?"] or "leave it out" not in said[2]:
+            problems.append(f"one missing drawing stops or breaks the series: {out}")
+    from app.agent import agent001_conceptresearcher as research
+    if "WHOLE" not in research.IMPOSED_WHOLE.format(topic="x") or "misunderstand" in research.IMPOSED_WHOLE:
+        problems.append("an imposed subject is narrowed to one of its concepts")
     # a second plan on the subject but written in two halves: it stopped the whole run (2026-12-27)
     wordy = json.loads(json.dumps(good_plan))
     wordy["parts"][0]["idea"] = "Le premier pousse ; le second dévie, mais pas toujours"

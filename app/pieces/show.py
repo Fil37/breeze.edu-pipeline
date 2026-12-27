@@ -258,7 +258,7 @@ The list, by what the viewer needs (piece: what it shows; its values):
 EXAMPLES = {
     "math": ("  prime numbers: the grid with its multiples crossed out, never a sentence about them; a series: its bars reaching the\n"
              "  value; a proof: the drawing it is read on."),
-    "electronics": ("  « le code est traduit en binaire »: the line c = 2 + 3; its real bits, the registers changing (CODE_RUN); a text:\n"
+    "electronics": ("  « le code est traduit en binaire »: the line c = 2 + 3; its three orders, their real bits, the drawers changing (CODE_RUN); a text:\n"
                     "  the letters of « Salut », their bits, the voltages (TEXT_BITS); a resistor protects an LED: the same LED with 47, 220\n"
                     "  and 1000 ohms, one burns out (LED_RESISTOR); a circuit: it is wired, switched on, and its values change (BUILT)."),
     "physics_math": ("  a law: one experiment that moves, with its values read on it; never the name of a quantity in a box."),
@@ -433,7 +433,7 @@ A_DATE = re.compile(r"\b(?:en|depuis|dès|vers|avant|après|années?|janvier|fé
                     r"(?:1[89]\d\d|20[0-4]\d)\b(?! (?:points|euros|ohms?|volts?|mètres|fois))", re.I)       # « 2000 euros » is no date
 
 
-SEVERAL = {"TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
+SEVERAL = {"CODE_RUN": 3, "TWO_FIELDS": 5, "LIGHT_LIMIT": 3, "MAGNIFIER": 3, "TAX_BRACKETS": 3, "SMOOTHING": 3, "ANGLE_SUM": 3, "FLOAT": 3, "PUSH": 3, "CANNON": 3, "DOUBLING": 3, "WEIGHTLESS": 3, "RATE_CHAIN": 3, "TRANSISTOR_TAP": 3, "MONEY_PRINT": 3, "PAIRS": 3, "SKY_LIGHT": 3, "HIGH_ORBIT": 3, "HEAT_PUMP": 4, "MEMORY_LOOP": 3, "SOUND_STEPS": 3, "THREE_DOORS": 3, "EVAPORATION": 3, "TIDE_PULL": 3, "EARDRUM": 3, "RAINDROP": 3, "PIXEL_MIX": 3, "RECTIFIER": 3}      # its kinds are as many pictures (or it goes on over three scenes); the others: two scenes
 
 
 def beats_of(name):
@@ -442,7 +442,7 @@ def beats_of(name):
 
 
 # How many steps each drawing has on its usual example (test_true_drawings.py compares them with the drawings): what the plan of a series is measured with.
-HOLDS = {"TWO_FIELDS": 4, "LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 6, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
+HOLDS = {"TWO_FIELDS": 4, "LIGHT_LIMIT": 5, "AMOUNT_SPLIT": 4, "AMPLIFIER": 4, "ANGLE_SUM": 6, "ATOM_SPECTRUM": 7, "BASKET": 4, "BINARY_ADD": 10, "BIT_VALUES": 5, "BREAK_EVEN": 7, "CANNON": 4, "CHANCE": 4, "CHIP_ZOOM": 2, "CLOCK_RACE": 7, "CODE_RUN": 4, "COMPLEX_PLANE": 4, "COMPOUND": 7, "CONVERGENCE": 7, "DEPTH_PRESSURE": 4, "DOPPLER": 4, "DOUBLING": 4, "EARDRUM": 4, "ENERGY_TRACK": 4, "EVAPORATION": 4, "EXCHANGE": 4, "FIELD_LINES": 5, "FLOAT": 5, "GAS": 4, "GATE_SWITCHES": 4, "HAIR_SCALE": 3, "HEAT_FLOW": 5, "HEAT_PUMP": 6, "HIGH_LOW": 3, "HIGH_ORBIT": 3, "INTERFERENCE": 4, "LAMPS": 4, "LED_RESISTOR": 6, "LOAN": 4, "LOAN_MONEY": 5, "MAGNIFIER": 3, "MAGNITUDE_BARS": 5, "MARKET": 8, "MATRIX": 4, "MEAN_MEDIAN": 6, "MEMORY_LOOP": 4, "MONEY_PRINT": 4, "OPTICS": 6, "PAIRS": 3, "PERCENT_STEPS": 4, "PIXEL_MIX": 5, "POLYGON": 4, "POWER_CUT": 5, "PRIME_BLOCKS": 10, "PRIME_SIEVE": 6, "PRIME_STAIRS": 6, "PUSH": 4, "PV_CYCLE": 6, "PWM_LIGHT": 6, "RAINDROP": 6, "RATE_CHAIN": 5, "RC_CHARGE": 5, "RECTIFIER": 4, "SKY_LIGHT": 3, "SMOOTHING": 3, "SOUND_STEPS": 3, "SQUARES_SUM": 7, "SUMMARY_FLOW": 4, "SURFACE_3D": 5, "TAX_BRACKETS": 11, "TEXT_BITS": 8, "THREE_DOORS": 4, "TIDE_PULL": 4, "TRANSISTOR_SWITCH": 3, "TRANSISTOR_TAP": 4, "VECTOR_FIELD": 4, "VOLTAGE_DIVIDER": 6, "WEIGHTLESS": 4, "ZETA_LINE": 8}
 
 
 def holds(names):
@@ -497,7 +497,7 @@ def compared_twice(scenes):
 
 
 # The same drawing taken further from one beat to the next.
-STAGES = {"TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
+STAGES = {"CODE_RUN": [{"kind": "translate"}, {"kind": "bits"}, {"kind": "run"}], "TWO_FIELDS": [{"kind": "rest"}, {"kind": "thrown"}, {"kind": "recap"}], "LIGHT_LIMIT": [{"kind": "pushes", "upto": 2}, {"kind": "pushes", "upto": 5}, {"kind": "cost", "upto": 4}], "WEIGHTLESS": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TRANSISTOR_TAP": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "ANGLE_SUM": [{"kind": "measure"}, {"kind": "fold"}, {"kind": "parallel"}], "SMOOTHING": [{"c": []}, {"c": [100]}, {"c": [100, 1000]}],
           "SQUARES_SUM": [{"legs": [3, 4]}, {"legs": [6, 8]}], "GATE_SWITCHES": [{"gate": "or"}, {"gate": "and"}], "MONEY_PRINT": [{"upto": 2}, {"upto": 3}, {"upto": 4}], "PAIRS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "MEMORY_LOOP": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "SOUND_STEPS": [{"upto": 1}, {"upto": 2}, {"upto": 3}], "THREE_DOORS": [{"upto": 1}, {"upto": 2}, {"upto": 4}], "EVAPORATION": [{"upto": 1}, {"upto": 3}, {"upto": 4}], "TIDE_PULL": [{"upto": 1}, {"upto": 2}, {"upto": 4}],
           "HEAT_PUMP": [{"upto": 2}, {"upto": 3}, {"upto": 5}, {"upto": 6}],
@@ -518,6 +518,11 @@ def growing():
     return out
 
 
+NO_OPENING = ("TIMING_DIAGRAM", "TEXT_BITS")      # a curve or codes: said to the plan, that chooses the pictures; the writer was asked six times for what it could not change (2026-12-27)
+CONFUSED = {("TEXT_BITS", "CODE_RUN"): "two kinds of rows of 0 and 1, the numbers of the letters typed and the processor's orders: a beginner takes one for the other",
+            ("MICROCONTROLLER", "CODE_RUN"): "the same program a second time, its orders under other names"}
+DRAWER = re.compile(r"tiroirs?\b[^.!?]{0,80}\b(?:petite?s?|places?|endroits?|gard\w+|retien\w+|rangements?|conserv\w+)|(?:petite?s?|places?|endroits?|rangements?)\b[^.!?]{0,60}\btiroirs?", re.I)
+IN_A_CASE = re.compile(r"\bcases? (?:un|1|deux|2)\b|dans (?:la|une|chaque) case", re.I)
 CONTINUED = {"TAX_BRACKETS"}      # one drawing over several scenes, each going on from the one before ("already")
 A_YEAR = re.compile(r"\b20\d\d\b|deux[ -]mille[ -]vingt", re.I)
 
@@ -542,16 +547,20 @@ def series_problems(scenes, part):
     if len({g.get("focal", 5) for g in glasses if g.get("kind") != "closer"}) > 1 or len({g.get("letter", "A") for g in glasses}) > 1:
         problems.append("MAGNIFIER: the same glass (\"focal\") and the same \"letter\" in the whole video")
     if isinstance(part, dict) and part.get("question") and texts and "?" not in texts[0]:
-        problems.append(f"scene {scenes[0].get('scene_id')}: the video's question is not asked: « {part['question']} », in the voice, before the drawing's steps or as the last sentence of this scene")
+        problems.append(f"scene {scenes[0].get('scene_id')}: the video's question is not asked: « {part['question']} », in the voice, on the first image, before the explanation starts")
     if glasses and any((shown(s) or ("",))[0] == "OPTICS" for s in scenes):
         problems.append('OPTICS beside MAGNIFIER: its three rays and its formulas are not for a beginner: MAGNIFIER "real" (the letter itself has not changed), or leave the scene out')
-    if scenes and (shown(scenes[0]) or ("",))[0] in ("TIMING_DIAGRAM", "TEXT_BITS", "CODE_RUN"):
+    if scenes and (shown(scenes[0]) or ("",))[0] in NO_OPENING:
         problems.append(f"scene {scenes[0].get('scene_id')}: a beginner's video does not open on a curve or a code: a thing of daily life, or the example's simplest picture")
     for scene in scenes:
         name, state = shown(scene) or ("", {})
         text = str(scene.get("narration_text") or "")
         if name == BUILT and {"MOSFET", "BJT"} & set(state.get("parts") or []):
             problems.append(f"scene {scene.get('scene_id')}: a transistor's whole wiring loses a beginner: TRANSISTOR_SWITCH shows what it does")
+        if name == "CODE_RUN" and state.get("kind") != "bits" and IN_A_CASE.search(text):
+            problems.append(f"scene {scene.get('scene_id')}: « {IN_A_CASE.search(text)[0]} »: a case holds a 0 or a 1; the place where the processor keeps a whole number is a « tiroir », as on screen")
+        if name == "CODE_RUN" and state.get("kind", "translate") == "translate" and not DRAWER.search(text):
+            problems.append(f"scene {scene.get('scene_id')}: « tiroir » is not explained: say once, with order 1, « un tiroir, c'est une petite place où le processeur garde un nombre »")
         if len(CALCULATED.findall(text)) > 2:
             problems.append(f"scene {scene.get('scene_id')}: ohms and milliamps the idea does not need: say what is seen (the lamp lights), no calculation")
     for scene in scenes:
@@ -686,6 +695,8 @@ def closing_problems(state, others, domain, in_series=True):
             found.append(f"SUMMARY_FLOW: \"lamp\" is drawn lit, over « {part['label']} »: {instead}")      # a LED « grillée » shining (trial « led », 2026-12-26)
         elif kind != "symbol" and sum(p.get("picture") == kind for p in state["parts"] if isinstance(p, dict)) > 1:      # was said « never shown » of a switch that was: five answers could not repair it
             found.append(f"SUMMARY_FLOW draws two \"{kind}\", that nobody can tell apart: one of them stays, {instead} for the other")
+        elif kind == "chip" and not re.search(NAMED["chip"], str(part.get("label")), re.I):      # « code machine » written under a processor (2026-12-27)
+            found.append(f"SUMMARY_FLOW: \"chip\" is drawn as a processor, over « {part['label']} »: its label names it (« processeur », « puce »), or {instead}")
         elif kind in ("curve", "bars") and FALLS.search(str(part.get("label"))):
             found.append(f"SUMMARY_FLOW: \"{kind}\" is drawn growing, over « {part['label']} »: {instead}")      # « gains décroissants » under bars that climb (2026-12-27)
         elif kind == "bars" and re.search(r"infini|sans (?:fin|limite)", str(part.get("label")), re.I):

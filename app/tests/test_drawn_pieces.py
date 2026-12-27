@@ -76,7 +76,8 @@ EXAMPLES = {
                              {"word": "Katze", "gender": "f", "plural": "Katzen", "translation": "le chat", "icon": "cat"},
                              {"word": "Haus", "gender": "n", "plural": "Häuser", "translation": "la maison", "icon": "house"}]},
 }
-MORE = {"PUSH_INERTIA": ("PUSH", {"kind": "inertia", "speed": 3, "surfaces": [["Tapis", 0.4], ["Parquet", 0.2]]}),
+MORE = {"CODE_DRAWERS": ("CODE_RUN", {"kind": "run", "a": 200, "b": 55}), "CODE_BITS": ("CODE_RUN", {"kind": "bits", "a": 2, "b": 3}),
+        "PUSH_INERTIA": ("PUSH", {"kind": "inertia", "speed": 3, "surfaces": [["Tapis", 0.4], ["Parquet", 0.2]]}),
         "PUSH_REACTION": ("PUSH", {"kind": "reaction", "masses": [40, 80], "force": 80, "time": 0.5}),
         "TAX_FIRST": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "filled": 1}),
         "TAX_NEXT": ("TAX_BRACKETS", {"brackets": [[0, 0], [11600, 11], [29579, 30]], "income": 30000, "already": 1}),

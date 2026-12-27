@@ -35,9 +35,10 @@ def case_values():
     def same(name, got, want):
         if got != want:
             problems.append(f"{name}: {got}, expected {want}")
-    same("machine code of 2 + 3", [w for _, w, _ in e.code_steps({"a": 2, "b": 3})], [0xE082, 0xE093, 0x0F89])   # avr-objdump
+    same("machine code of 2 + 3", [w for _, w in e.code_steps({"a": 2, "b": 3})], [0xE082, 0xE093, 0x0F89])   # avr-objdump
     same("SUB, AND, OR r24, r25", [e.avr_op(o, 24, 25) for o in "-&|"], [0x1B89, 0x2389, 0x2B89])
-    same("registers", [r for _, _, r in e.code_steps({"a": 9, "b": 4, "op": "-"})], [(9, None), (9, 4), (5, 4)])
+    same("the drawers' last value", e.code_draw({"kind": "run", "a": 9, "b": 4, "op": "-"}, *e.SIZE)["result"], 5)
+    same("the groups coloured: put, the number's two pieces, drawer 24", [f"{e.code_steps({'a': 200, 'b': 3})[0][1]:016b}"[i:i + 4] for i in (0, 4, 12, 8)], ["1110", "1100", "1000", "1000"])
     same("LED mA", [round(i, 1) for i in e.led_currents({"voltage": 5, "led": 2, "resistors": [47, 220, 1000]})], [63.8, 13.6, 3.0])
     same("lamps", e.lamps_values({"voltage": 12, "ohms": 24, "count": 2}), ((6, 0.25, 0.25), (12, 0.5, 1.0)))
     same("divider", [round(v, 2) for v in e.divider_outputs({"voltage": 5, "r1": 10000, "r2": [10000, 40000]})], [2.5, 4.0])

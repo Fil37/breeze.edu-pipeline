@@ -80,6 +80,7 @@ VOICE_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 from app.render import fluent3d, fritzing
 from app.render.asset_resolver import BASE_DIR, AssetResolver
 from app.render import footage as film
+from app.render import breath
 from app.render import commons as commons_photos
 from app.render import image_gen
 from app.render.subtitles import srt, subtitle_cues
@@ -7632,6 +7633,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                                                               {**how, "pocket": stand_in, "foreign": None}))
         if (sound or {}).get("pronunciation"):       # each voice listened to, a word heard wrong said again: before anything is timed on it
             sound["pronounced"] = voice_mend.mend(voices, store=lambda *a, **k: store_voice(*a, cache_dir=VOICE_CACHE, **k))
+        added = sum(breath.breathe(made) for made in voices)      # after the check, that keeps the recordings as they came; before anything is timed on them
+        print(f"--- render: {added:.1f} s of pauses added between the sentences", file=sys.stderr, flush=True)
         jobs = []
         for number, (scene, made) in enumerate(zip(storyboard["scenes"], voices), start=1):
             name, voice, spoken, engine = f"scene_{number:03d}", media_duration(made["audio"]), made["spoken"], made["engine"]

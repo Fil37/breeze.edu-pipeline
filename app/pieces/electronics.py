@@ -10,7 +10,7 @@ short labels, numbers and units, never a sentence.
 
 import math
 
-from app.pieces.draw import BLUE, CYAN, GREEN, ORANGE, RED, Drawing, Piece, Plot, fr, number
+from app.pieces.draw import BLUE, CYAN, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, fr, number
 
 SIZE = (1700, 760)
 TALL = (640, 680)        # the vertical video: composed again in height (the trial of 2026-12-22: figures too small to read)
@@ -128,12 +128,16 @@ OPS = {"+": ("ADD", 0b000011, lambda a, b: a + b), "-": ("SUB", 0b000110, lambda
        "&": ("AND", 0b001000, lambda a, b: a & b), "|": ("OR", 0b001010, lambda a, b: a | b)}
 
 
-# in plain words for a beginner (the user, 2026-12-22); the bits beside them are the real LDI r24 / LDI r25 / ADD r24, r25
-OP_WORDS = {"+": "case 1 + case 2", "-": "case 1 − case 2", "&": "case 1 ET case 2", "|": "case 1 OU case 2"}
+# in plain words for a beginner. « Tiroir », never « case »: the cases are the ones holding a 0 or a 1 (part 2), and the user was lost when one held a whole number (2026-12-27)
+OP_WORDS = {"+": "Additionne les deux", "-": "Tiroir 1 moins tiroir 2", "&": "Tiroir 1 ET tiroir 2", "|": "Tiroir 1 OU tiroir 2"}
+OP_KEPT = "résultat dans le tiroir 1"
+CODE_KINDS = ("translate", "bits", "run")
 
 
 def code_problem(state):
     a, b, op = state.get("a", 2), state.get("b", 3), state.get("op", "+")
+    if state.get("kind", "translate") not in CODE_KINDS:
+        return f'CODE_RUN "kind": one of {" ".join(CODE_KINDS)}'
     if op not in OPS:
         return f'CODE_RUN "op": one of {" ".join(OPS)}'
     if not all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255 for v in (a, b)) or not 0 <= OPS[op][2](a, b) <= 255:
@@ -152,46 +156,129 @@ def avr_op(op, d, r):
 
 
 def code_steps(state):
+    """[(the order in words, its 16 bits)] for the three orders."""
     a, b, op = state.get("a", 2), state.get("b", 3), state.get("op", "+")
-    return [(f"{a} dans la case 1", avr_ldi(24, a), (a, None)), (f"{b} dans la case 2", avr_ldi(25, b), (a, b)),
-            (OP_WORDS[op], avr_op(op, 24, 25), (OPS[op][2](a, b), b))]
+    return [(f"Mets {a} dans le tiroir 1", avr_ldi(24, a)), (f"Mets {b} dans le tiroir 2", avr_ldi(25, b)), (OP_WORDS[op], avr_op(op, 24, 25))]
+
+
+def code_order(layer, x, y, w, h, n, name, size, lit=False):
+    """One order, numbered; the last one says where its result goes: it replaces what the drawer held."""
+    layer.rect(x, y, w, h, fill="card", c=ORANGE if lit else "border", sw=5 if lit else 2, rx=12)
+    layer.circle(x + 40, y + h / 2, 24, fill=ORANGE if lit else "accent", c=None)
+    layer.text(x + 40, y + h / 2 + 10, n, size=28, c="#FFFFFF", bold=True)
+    if n == 3:
+        layer.text(x + 80, y + h / 2 - 6, name + ",", size=size, anchor="start", bold=True)
+        layer.text(x + 80, y + h / 2 + size - 2, OP_KEPT, size=size, anchor="start", bold=True)
+    else:
+        layer.text(x + 80, y + h / 2 + size * 0.36, name, size=size, anchor="start", bold=True)
 
 
 def code_draw(state, width, height):
     a, b, op = state.get("a", 2), state.get("b", 3), state.get("op", "+")
-    up = tall(width, height)
-    D = Drawing(width, height)
-    steps = code_steps(state)
-    # each instruction: its name, its bits (beside it; under it on the phone); then the two registers
-    y0, row, name_w = (122, 140, 300) if up else (200, 104, 470)
-    x0, middle = (0, 320) if up else (60, 295)
-    source = D.layer()
-    source.rect(middle - 235, 0 if up else 30, 470, 80 if up else 96, fill="card", c="accent", sw=3, rx=12)
-    source.text(middle, 56 if up else 94, f"c = {a} {op} {b};", size=46, bold=True)
-    asm = D.layer()
-    asm.line(middle, 84 if up else 130, middle, 112 if up else 184, c="muted", w=4, arrow=True)
-    for i, (name, _, _) in enumerate(steps):
-        asm.rect(x0, y0 + i * row, name_w, 60 if up else 82, fill="card", c="border", rx=10)
-        asm.text(x0 + 24, y0 + i * row + (42 if up else 54), name, size=34 if up else 36, anchor="start", bold=True)
-    code = D.layer()
-    for i, (_, word, _) in enumerate(steps):
-        if not up:
-            code.line(542, y0 + i * row + 41, 592, y0 + i * row + 41, c="muted", w=4, arrow=True)
-        for k, bit in enumerate(f"{word:016b}"):
-            if up:
-                bits_row(code, k * 38 + (k // 4) * 9 + 4, y0 + i * row + 68, bit, cell=42, size=25)
-            else:
-                bits_row(code, 612 + k * 60 + (k // 4) * 14, y0 + i * row + 14, bit, cell=58, size=30)
-    for i, (_, _, registers) in enumerate(steps):
-        run = D.layer(fade_after=None if i == 2 else 4 + i, hide=True)
-        run.rect(x0 - (0 if up else 12), y0 + i * row - 8, width - (0 if up else 86), 122 if up else 98, fill=ORANGE, c=ORANGE, sw=4, rx=14, op=0.18)
-        for k, value in enumerate(registers):
-            new = k == (0, 1, 0)[i]
-            x, y, w, h = (k * 328, 566, 312, 108) if up else (330 + k * 560, 580, 480, 130)
-            run.rect(x, y, w, h, fill="card", c=ORANGE if new else "border", sw=5 if new else 2, rx=14)
-            run.text(x + 30, y + h / 2 + 14, f"case {k + 1}", size=30, c="muted", anchor="start")
-            run.text(x + w * 0.58, y + h / 2 + 22, "?" if value is None else value, size=64, c=ORANGE if new else "text", bold=True)
-    return D.out(result=steps[-1][2][0])
+    total, kind, up = OPS[op][2](a, b), state.get("kind", "translate"), tall(width, height)
+    D, steps = Drawing(width, height), code_steps(state)
+    names = [name for name, _ in steps]
+    if kind == "translate":
+        w, x = (600, 20) if up else (760, 230)
+        middle = width / 2 if up else x + w / 2
+        first = D.layer()
+        first.text(middle, 34, "ce que vous tapez", size=30, c="muted")
+        first.rect(middle - 260, 54, 520, 110, fill="card", c="accent", sw=4, rx=14)
+        first.text(middle, 128, f"c = {a} {op} {b}", size=60, bold=True)
+        y0, row, h = (270, 98, 88) if up else (300, 154, 130)
+        for n, name in enumerate(names, 1):
+            order = D.layer()
+            if n == 1:
+                order.line(middle, 172, middle, y0 - 16, c=ORANGE, w=6, arrow=True)
+                for k, words in enumerate(("un programme", "traduit") if up else ("un programme traduit",)):
+                    order.text(middle + 30, (204 if up else 232) + 36 * k, words, size=32, c=ORANGE, anchor="start", bold=True)
+            code_order(order, x, y0 + (n - 1) * row, w, h, n, name, 34 if up else 36)
+            if n == 1:                                   # the drawers are seen as soon as they are named (named at 7 s, drawn at 34 s only, 2026-12-27)
+                for k in (0, 1):
+                    dx, dy, dw, dh = (20 + k * 310, 576, 290, 96) if up else (1090, 300 + k * 230, 360, 208)
+                    order.rect(dx, dy, dw, dh, fill="card", c="border", sw=3, rx=14)
+                    order.text(dx + dw / 2, dy + (52 if up else 96), f"tiroir {k + 1}", size=34, c="muted", bold=True)
+                    order.rect(dx + dw / 2 - 40, dy + dh - (24 if up else 44), 80, 12, fill="muted", c=None, rx=6)
+        says = [f"what is typed on the keyboard, c = {a} {op} {b}: the processor does not understand this text",
+                f"another program translates it into orders; order 1: put {a} in drawer 1 (« un tiroir » is a small place where the processor keeps ONE number: the voice says it here, the two drawers are drawn)",
+                f"order 2: put {b} in drawer 2", f"order 3: « {OP_WORDS[op]} », and put the result in drawer 1"]
+    elif kind == "bits":
+        # the 16 cases in groups, each with what it says: four explained and twelve left without a word, the user asked what they were for (2026-12-27)
+        w, h, size = (600, 84, 32) if up else (600, 120, 34)
+        cell, x0 = (38, 6) if up else (62, 660)
+        top = (0, 270, 446) if up else (40, 290, 480)
+        at = lambda k: x0 + k * cell + (k // 4) * (8 if up else 12)      # noqa: E731
+        bits_y = lambda n: top[n - 1] + (h + 14 if up else 30)      # noqa: E731
+
+        def group(layer, n, first, last, colour):
+            layer.rect(at(first) - 6, bits_y(n) - 7, at(last) + cell - at(first) + 4, cell + 10, fill="none", c=colour, sw=5, rx=10)
+
+        def write(layer, n):
+            y = bits_y(n)
+            if not up:
+                layer.line(608, y + 28, 650, y + 28, c="muted", w=4, arrow=True)
+            for k, bit in enumerate(f"{steps[n - 1][1]:016b}"):
+                bits_row(layer, at(k), y, bit, cell=cell, size=24 if up else 32)
+        one = D.layer()
+        for n, name in enumerate(names, 1):
+            code_order(one, 20 if up else 0, top[n - 1], w, h, n, name, size)
+        write(one, 1)
+        below, words = bits_y(1) + cell + (34 if up else 44), 26 if up else 32
+        what, where, number = D.layer(), D.layer(), D.layer()
+        group(what, 1, 0, 3, BLUE)
+        what.text(at(0) + 2 * cell, below, "mets", size=words, c=BLUE, bold=True)
+        group(where, 1, 8, 11, PURPLE)
+        where.text(at(8) + 2 * cell, below, "tiroir 1", size=words, c=PURPLE, bold=True)
+        for first in (4, 12):
+            group(number, 1, first, first + 3, ORANGE)
+            number.line(at(first) + 2 * cell, below - 18, at(first) + 2 * cell, below + 22, c=ORANGE, w=4)
+        number.line(at(4) + 2 * cell, below + 22, at(12) + 2 * cell, below + 22, c=ORANGE, w=4)
+        number.text(at(8) + 2 * cell, below + (54 if up else 62), f"le nombre {a}", size=words, c=ORANGE, bold=True)
+        others = D.layer()
+        for n in (2, 3):
+            write(others, n)
+        for first, last, colour in ((0, 3, BLUE), (8, 11, PURPLE), (4, 7, ORANGE), (12, 15, ORANGE)):
+            group(others, 2, first, last, colour)
+        group(others, 3, 0, 5, BLUE)
+        group(others, 3, 6, 15, PURPLE)
+        says = ["order 1 becomes a row of 16 cases, 0 or 1: the processor only reads that", "the first four cases, in blue, say what to do: put a number (« mets »)", "the four in purple say where: drawer 1",
+                f"the two groups in orange write the number {a}, in two pieces: the first one is only used by the big numbers",
+                "the two other orders are written the same way: what to do in blue, the drawers in purple, the number in orange, and order 3 has no number; these rows of 0 and 1 are the machine code (« code machine »)"]
+    else:
+        w, h, size = (600, 74, 30) if up else (640, 126, 36)
+        row, y0 = (84, 4) if up else (166, 60)
+        box = lambda k: (10 + k * 320, 292, 300, 250) if up else (760 + k * 480, 90, 430, 330)      # noqa: E731
+
+        def drawer(layer, k, value, lit=False, old=None):
+            x, y, bw, bh = box(k)
+            layer.rect(x, y, bw, bh, fill="card", c=ORANGE if lit else "border", sw=6 if lit else 3, rx=16)
+            layer.text(x + bw / 2, y + 48, f"tiroir {k + 1}", size=34, c="muted", bold=True)
+            layer.rect(x + bw / 2 - 46, y + bh - 34, 92, 14, fill="muted", c=None, rx=7)
+            layer.text(x + bw / 2, y + bh / 2 + (46 if value is not None else 24), "vide" if value is None else value, size=36 if value is None else 110, c="muted" if value is None else ORANGE if lit else "text", bold=value is not None)
+            if old is not None:
+                big = 58 if not up else 44 if old < 100 else 30      # read on a screen as on a phone
+                half = 10 + big * 0.29 * len(str(old))   # beside the handle, never over the new number
+                layer.text(x + bw - 14 - half, y + bh - 32 + big * 0.35, old, size=big, c="muted", bold=True)
+                layer.line(x + bw - 14 - 2 * half, y + bh - 32, x + bw - 14, y + bh - 32, c=RED, w=5)
+
+        base = D.layer()
+        for n, name in enumerate(names, 1):
+            code_order(base, 20 if up else 0, y0 + (n - 1) * row, w, h, n, name, size)
+        held = [(None, None), (a, None), (a, b), (total, b)]
+        for n, values in enumerate(held):                # each order: the drawers as it leaves them, the order lit
+            now = base if n == 0 else D.layer(fade_after=None if n == 3 else n + 1, hide=True)
+            if n:
+                code_order(now, 20 if up else 0, y0 + (n - 1) * row, w, h, n, names[n - 1], size, lit=True)
+            for k, value in enumerate(values):
+                drawer(now, k, value, lit=n > 0 and k == (0, 1, 0)[n - 1], old=a if n == 3 and k == 0 else None)
+            if n == 3:
+                x, y, bw, bh = box(0)
+                now.text(width / 2 if up else 1215, y + bh + 48, f"{a} {op} {b} = {total}", size=44, bold=True)
+        end = D.layer()
+        end.text(width / 2 if up else 1215, box(0)[1] + box(0)[3] + (116 if up else 150), f"c vaut {total}", size=60 if up else 76, c=GREEN, bold=True)
+        says = ["the three orders, and two drawers of the processor, empty", f"order 1 is done: {a} goes in drawer 1", f"order 2 is done: {b} goes in drawer 2",
+                f"order 3 is done: {a} {op} {b} = {total}; the {total} goes in drawer 1 and replaces the {a}", f"back to the line typed: c is worth {total} (« c vaut {total} »)"]
+    return D.out(result=total, says=says)
 
 
 # ---- GATE_SWITCHES: two transistors as switches, the four cases, the lamp
@@ -1233,10 +1320,11 @@ PIECES = {
                        'letter, then the first letter as voltages on the wire (0 V, 5 V); initial_state {"text": "Salut"} (1 to '
                        '6 signs without accent nor space)', TALL),
     "CODE_RUN": Piece(SIZE, code_problem, code_draw,
-                      '{"step": n}: 1 the line of code « c = 2 + 3; », 2 its three orders for the processor (put 2 in box 1, put 3 in box 2, add them: the result stays in box 1), 3 their real 16-bit '
-                      'machine code (an Arduino Uno\'s processor), 4 to 6 each one run, the two boxes (registers) changing; '
-                      'initial_state {"a": 2, "b": 3, "op": "+" | "-" | "&" | "|"} (0 to 255, the result too); the voice says ITS three '
-               'instructions, with its own values and operation, here « mettre 2 dans la case 1, 3 dans la case 2, additionner »', TALL),
+                      '{"step": n} the first n layers. Three pictures, in this order: kind "translate": 1 the line typed, c = 2 + 3, 2 another program translates it: order 1, put 2 in drawer 1, 3 order 2, put 3 in drawer 2, '
+                      '4 order 3, add both, the result in drawer 1; kind "bits": 1 the three orders and the real 16 bits of order 1 (an Arduino Uno\'s processor), 2 the cases that say what to do, 3 the ones that say which drawer, 4 the ones that write the number, 5 the two other orders: the machine code '
+                      '(never read the drawer\'s cases as a number: this processor has 32 drawers, « tiroir 1 » is only its name here); '
+                      'kind "run": 1 two empty drawers, 2 to 4 each order done, the drawers changing (the 5 replaces the 2), 5 « c vaut 5 »; '
+                      'initial_state {"kind": "translate", "a": 2, "b": 3, "op": "+" | "-" | "&" | "|"} (0 to 255, the result too), the same values in the whole video; the voice says « tiroir » for these places, never « case »: a case holds a 0 or a 1', TALL),
     "GATE_SWITCHES": Piece(SIZE, gate_problem, gate_draw,
                            '{"step": n} one more of the four cases (A, B = 00, 01, 10, 11): the two switches open or closed, the '
                            'lamp lit or not; initial_state {"gate": "and" (in series) | "or" (side by side)}', TALL),
@@ -1280,7 +1368,7 @@ WHAT = {
     "BIT_VALUES": "how zeros and ones write a number: cases worth 8, 4, 2, 1, the ones lit are added (each worth doubles from RIGHT to left: say « 1, 2, 4, 8 », or « 8, 4, 2 et 1 » without « en doublant »; 4 cases stop at 15; it lights each case needed ONCE, from left to right, then the total: never a case alone, then another alone)",
     "POWER_CUT": "what a processor, a memory and a disk each keep: a file loaded, then the power cut, only the disk still holds it",
     "TEXT_BITS": "how a machine receives a text: real letters, their numbers, their bits, the voltages on a wire (never for a number: the character « 5 » is 53, not 5: a number is BIT_VALUES)",
-    "CODE_RUN": "how a program is translated and run: a real line of code, its real machine code, the registers changing",
+    "CODE_RUN": "how a program is translated and run, three pictures: a real line of code translated into three orders (kind translate), these orders in 0 and 1 (kind bits), then done one by one in two drawers, down to « c vaut 5 » (kind run); it may open the video: its first image is only the line typed",
     "GATE_SWITCHES": "how two commands decide, drawn as two ordinary switches (no transistor drawn): the four cases, the lamp (AND in series, OR side by side)",
     "BINARY_ADD": "how a machine counts: an addition in base 2 with its carries",
     "CLOCK_RACE": "clock and frequency: two processors over the same time, their ticks, what each finishes (no cores drawn)",

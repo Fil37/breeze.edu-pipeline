@@ -142,6 +142,10 @@ def join_told(scene):
             say = re.sub(r"\s*(?:\.\.\.|…)\s*(?=(?:\.\.\.|…|$))|^\s*(?:\.\.\.|…)\s*", " ", say).strip()      # a sentence cut over two steps: « l'intérieur... », « ...et les 64 »
             step = step if isinstance(step, int) and not isinstance(step, bool) and step >= 0 else out[-1]["step"] if out else 1
             out.append({"step": max(step, out[-1]["step"]) if out else step, "say": " ".join(say.split())})
+    for one, after in zip(out, out[1:]):                   # « ... vides. Quand l'» / « ordre 1 s'exécute »: the picture changed inside a word, and the voice said « Quand l' ... ordre » (2026-12-27)
+        cut = re.search(r"(?:(?<=[.!?…:;])\s+[^.!?…:;]*|\s\S*|^\S*)['’]$", one["say"])
+        if cut and re.search(r"\w", one["say"][:cut.start()]):
+            one["say"], after["say"] = one["say"][:cut.start()].strip(), cut[0].strip() + after["say"]
     seen, steps = (scene.get("show") or {}).get("seen") if isinstance(scene.get("show"), dict) else None, due(scene) if out else None
     if isinstance(seen, int) and steps and steps[0].startswith(THERE) and max(t["step"] for t in out) >= len(steps) and all(t["step"] == 0 or t["step"] > seen for t in out):
         out = [{**t, "step": max(0, t["step"] - seen)} for t in out]      # numbered as in the whole drawing (2, 3) and not from what is new (1, 2): « nothing is said on step 1 » asked four times for nothing, and the race left late (trial « orage », 2026-12-27)

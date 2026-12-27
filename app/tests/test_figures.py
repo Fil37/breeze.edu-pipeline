@@ -228,6 +228,12 @@ def case_confirmed():
     answer = {"checks": [{"n": 1, "real": True, "voice": "dix kilogrammes"}, {"n": 2, "real": False, "why": "x"}, {"n": 3, "real": True, "voice": "dix litres"}]}
     qa.confirm(issues, scenes, told, lambda p: answer)
     got = [i["severity"] for i in issues]
+    lost = "débutant : le texte passe à des ordres en bits sans que leur traduction soit expliquée"
+    for said, wanted in (("", "blocking"), ("la scène le montre déjà bien", "blocking"), ("un programme traduit la ligne", "informative")):      # the program of the processor's part 3
+        doubt = [issue("2", lost)]
+        qa.confirm(doubt, [scene(1, "Ensuite, un programme traduit la ligne en ordres.", LOAN), scene(2, "Ces ordres sont des bits.", LOAN)], {}, lambda p, said=said: {"checks": [{"n": 1, "real": False, "explained": said, "why": "x"}]})
+        if doubt[0]["severity"] != wanted:
+            got.append(f"a missing step, « {said} »: {doubt[0]['severity']}")
     return report("8. a doubt of the review needs its proof", [] if got == ["blocking", "informative", "informative"] else [str(got)])
 
 

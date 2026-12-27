@@ -252,6 +252,13 @@ def outline_problems(outline, ready, most=None, part=None):
     if compares(part):                      # the lines of a field, a wire, then a phase plane, came between the two halves of the comparison (2026-12-27)
         problems += [f"beat {n + 1}: {name} comes between two beats of {pictures[n - 1]}, the comparison is lost: leave it out, or do this test on both things with {pictures[n - 1]}" for n, name in enumerate(pictures)
                      if 0 < n and name != pictures[n - 1] and pictures[n - 1] in pictures[n + 1:]]
+    from app.pieces.show import CONFUSED, NO_OPENING
+    if pictures and pictures[0] in NO_OPENING:       # these four were only checked once the text was written, when no picture could change any more
+        problems.append(f"beat 1: {pictures[0]} opens the video on a curve or on codes: a thing of daily life first, or the example's simplest picture")
+    problems += [f"{a} and {b} in one video: {why}: keep {b} alone" for (a, b), why in CONFUSED.items() if a in pictures and b in pictures]
+    problems += [f"beat {n}: SUMMARY_FLOW is the closing picture, for the last beat only" for n, name in enumerate(pictures[:-1], 1) if name == "SUMMARY_FLOW"]
+    if pictures.count("TRANSISTOR_SWITCH") > 1:
+        problems.append("TRANSISTOR_SWITCH in two beats: once in the video, off then on in the same beat")
     if not SCENES[0] <= len(beats) <= SCENES[1]:
         problems.append(f"{len(beats)} beats: {SCENES[0]} to {SCENES[1]}, for one minute at least")
     return problems
@@ -576,6 +583,10 @@ def settle(outline, domain, ask, part=None, doubts=None):
             if b.get("start") != a.get("start") or b["changes"][:len(a["changes"])] != a["changes"]:
                 problems.append(f"beat {n}: PERCENT_STEPS goes on from beat {m}: the same \"start\", and its \"changes\" first ({a.get('start')}, {a['changes']}), then the new one")
         problems += other_buyers(pictures, states)
+        lines = [(n, s) for n, (p, s) in enumerate(zip(pictures, states), 1) if p == "CODE_RUN"]
+        order = [k for k in ("translate", "bits", "run") if k in [s.get("kind", "translate") for _, s in lines]]
+        if [s.get("kind", "translate") for _, s in lines] != order or len({(s.get("a", 2), s.get("b", 3), s.get("op", "+")) for _, s in lines}) > 1:
+            problems.append(f"beat {lines[0][0]}: CODE_RUN follows ONE line of code: the same \"a\", \"b\" and \"op\" in its beats, and its kinds once each, in this order: translate, bits, run")
         return problems + [f"beat {n}: the same drawing with the same values as beat {marks.index(m) + 1}: the same values, and \"upto\" smaller in the first one: how many of its steps are drawn" for n, m in enumerate(marks, 1) if marks.index(m) < n - 1]
 
     states, notes, looked, tries, opened = [], "", False, 0, None
@@ -746,10 +757,36 @@ def impose(script, outline):
                 if scene["show"].get("need") not in choice.need_of(d["piece"]):      # chosen with the plan: only its label was wrong
                     scene["show"]["need"] = "happens" if "happens" in choice.need_of(d["piece"]) else choice.need_of(d["piece"])[0]
         question = str((outline.get("series") or {}).get("question") or "").strip()
-        if question and isinstance(scenes[0], dict) and scenes[0].get("told") and "?" not in str(scenes[0].get("narration_text")):      # asked for three times, never written: the program asks it
-            scenes[0]["told"].append({"step": scenes[0]["told"][-1]["step"], "say": question if question.endswith("?") else question + " ?"})
-            placed.join_told(scenes[0])
+        if question and isinstance(scenes[0], dict) and scenes[0].get("told"):
+            question_first(scenes[0], question)
     return announced(script, outline)
+
+
+def spoken_question(question):
+    """« Comment le processeur lit un programme ? » has the words of a statement, and the voice read it as one (2026-12-27): « Comment est-ce que le processeur lit un programme ? »."""
+    found = re.match(r"\s*(comment|pourquoi|quand|où|combien) (?=(?:les?|la|des?|du|une?|ces?|cette|cet|on|mon|son|sa|ses|nos|notre|deux|trois|plusieurs)\b|l['’])", str(question), re.I)
+    if not found or re.search(r"\w-(?:t-)?(?:il|elle|on|ils|elles|ce)\b|est-ce", question, re.I):
+        return question
+    return f"{question[:found.end()]}est-ce {"qu'" if question[found.end():found.end() + 1].lower() in 'aeiouéèêh' else 'que '}{question[found.end():]}"
+
+
+def question_first(scene, question):
+    """The question asked on the first image, before the explanation. Left out by the writer, the program wrote it as the scene's last words: « Comment le processeur lit un programme ? »
+    came at 14 s, once the translation was told (2026-12-27). A question written further than the second passage comes back there too."""
+    from app.pieces import placed
+    told = scene["told"]
+    late = next((k for k, t in enumerate(told) if "?" in t["say"]), None)
+    if late is not None and (late < 2 or scene.get("film")):
+        return
+    if late is not None:
+        asked = re.search(r"[^.!?…]*\?", told[late]["say"])
+        rest = " ".join((told[late]["say"][:asked.start()] + " " + told[late]["say"][asked.end():]).split())
+        if not re.search(r"\w", rest):                   # this step has no other words: left where it is
+            return
+        told[late]["say"], question = rest, asked[0].strip()
+    question = spoken_question(question)
+    told[0]["say"] = f"{told[0]['say']} {question if question.endswith('?') else question + ' ?'}"
+    placed.join_told(scene)
 
 
 def announced(script, outline):
@@ -764,6 +801,7 @@ def announced(script, outline):
     end = last["told"][-1]
     if letters(end["say"]).endswith(letters(after)):
         end["say"] = re.sub(r"[^.!?…]*\?\s*$", "", end["say"]).strip()
+    after = spoken_question(after)
     end["say"] = f"{end['say']} Dans la prochaine vidéo : {after[0].lower() + after[1:] if after[1:2] in " '’" or after[1:2].islower() else after}{'' if after.endswith('?') else ' ?'}".strip()
     placed.join_told(last)
     return script
@@ -912,12 +950,14 @@ def script_rules(outline):
 - Before anything moves, say in plain words what is on screen (« ces huit cases », « à gauche, une pile »); then what happens; then what it means.
 - Say what the thing IS and DOES, never what it is not: no scene for a false belief, no « ni ... ni ».
 - One thing, one name: once « le carré » is named « le microprocesseur », the voice and the picture both use that name.
+- One name, one thing: a word that already means something in this video or in an earlier part never takes a second meaning (a « case » holds a 0 or a 1: the place that keeps a whole number is a « tiroir »); two things that look alike on screen: the voice says how they differ.
 - Every word and every number written on screen is said by the voice; a piece that writes others (its list line says it) is not for this video.
 - One step at a time: each sentence rests on the one before (« donc », « alors »); a step left out loses the viewer.
 - No technical word outside the new words and the ones already explained: an everyday word instead. Never an abbreviation, a unit prefix
   or a code name left unsaid (say « la case 1 », never « r24 »).
 - Scene 1 opens on a thing seen in daily life, never on a curve or a measure; then its question, at once; then a first look, that does not answer yet.
 - No calculation, no ohm, no milliamp unless the one idea is that calculation: what is SEEN proves it (the lamp lights, the case fills).
+- A question is WRITTEN as one: « lit-il », or « est-ce que » (« Comment le processeur lit un programme ? » is read aloud as a statement); no list read in one breath: each sentence says one thing and ends.
 - One question in the whole video, the one of scene 1: the other scenes end on what was just seen.
 - Short sentences, 45 words a scene about, calm: time to look.
 - The same piece may come back once, its values changed (never TRANSISTOR_SWITCH: once in the video): first the smallest case, then the full example. A third time bores: another picture (MAGNIFIER with another "kind" is another picture). Only TAX_BRACKETS
@@ -935,6 +975,7 @@ def qa_note(script):
         return ""
     return ("\n\n7. " + _facts_of(part) + "   It is for a COMPLETE BEGINNER. Read it as one: report as \"factual\", with reject_to \"agent003\", a text starting with « débutant : », "
             "only for a scene where that person is lost: a technical word neither new here, nor explained earlier, nor shown; a step missing between two sentences; "
+            "a word used with two meanings here or since an earlier part; two things that look alike and that nobody tells apart; "
             "a second idea opened, above all one RESERVED to another part"
             + ("; a comparison that is not one: a test done on one of the two things and not on the other, or a parallel the voice never says. Its two halves are ONE idea" if compares(part) else "") + ". What the other parts explain is not missing here. "
             "The last scene announces the next video, or recalls the path of the series (nothing when the video is alone): asked for, neither a second idea nor an unfinished end. Lower \"simplicity\" for it.")

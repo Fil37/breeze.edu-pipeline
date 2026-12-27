@@ -171,6 +171,32 @@ def case_second_chance():
     if not any("never showed" in w for w in show.closing_problems({"parts": [{"picture": "symbol", "symbol": "B", "label": "dévie"}]}, [of(1, "TWO_FIELDS", {"kind": "thrown"})], "physics_math")):
         problems.append("a letter nobody explained closes the video")
     names = lambda *p: {"pictures": list(p), "learning_outline": [f"b{n}" for n in range(len(p))]}      # noqa: E731
+    chips = show.ready_names("electronics")          # what the part 3 of the processor stopped or lost its viewer on: seen by the plan (2026-12-27)
+    for wanted, plan in (("opens the video on", ("TEXT_BITS", "LAMPS", "BIT_VALUES", "SUMMARY_FLOW")), ("takes one for the other", ("CODE_RUN", "TEXT_BITS", "CODE_RUN", "SUMMARY_FLOW")),
+                         ("for the last beat only", ("CODE_RUN", "SUMMARY_FLOW", "CODE_RUN", "SUMMARY_FLOW")), ("once in the video", ("TRANSISTOR_SWITCH", "TRANSISTOR_SWITCH", "LAMPS", "SUMMARY_FLOW"))):
+        if not any(wanted in w for w in series.outline_problems(names(*plan), chips)):
+            problems.append(f"the plan passes: {plan}")
+    line = names("CODE_RUN", "CODE_RUN", "CODE_RUN", "SUMMARY_FLOW")
+    if series.outline_problems(line, chips):
+        problems.append(f"a program from its line to its result refused: {series.outline_problems(line, chips)}")
+    series.settle({**line, "question": "?"}, "electronics", lambda p: json.loads(json.dumps({"drawings": [{"state": {"kind": k, "a": 2, "b": 3}} for k in ("translate", "bits", "run")] + [{"state": {"parts": [{"picture": "symbol", "symbol": "2 + 3", "label": "la ligne"}, {"picture": "symbol", "symbol": "5", "label": "le résultat"}], "sentence": "Un ordre après l'autre"}}]})), {"question": "?", "idea": "i"})
+    for said, bad in (("Le deux va dans la case un.", True), ("Le deux va dans le tiroir un.", False)):
+        if any("tiroir" in w and "holds a 0 or a 1" in w for w in show.series_problems([{**of(1, "CODE_RUN", {"kind": "run"}), "narration_text": said}], {})) != bad:
+            problems.append(f"« case » with two meanings: {said}")
+    for said, bad in (("Ordre un : mettre 2 dans le tiroir 1.", True), ("Un tiroir est une petite place qui garde un nombre.", False)):
+        if any("is not explained" in w for w in show.series_problems([{**of(1, "CODE_RUN", {"kind": "translate"}), "narration_text": said}], {})) != bad:
+            problems.append(f"the drawer explained: {said}")
+    named = lambda label: show.closing_problems({"parts": [{"picture": "chip", "label": label}]}, [of(1, "CODE_RUN", {"kind": "run"})], "electronics")      # noqa: E731
+    if not any("drawn as a processor" in w for w in named("code machine")) or named("processeur"):
+        problems.append("a processor closed under another name")
+    # the question on the first image, never after the explanation (part 3 of the processor, 2026-12-27)
+    q, says = "Comment le processeur lit un programme ?", ["On tape une ligne.", "Un programme la traduit.", "Ordre deux.", "Ordre trois."]
+    asks = "Comment est-ce que le processeur lit un programme ?"
+    for given, first in ((says, f"{says[0]} {asks}"), ([*says[:3], f"{says[3]} {q}"], f"{says[0]} {asks}"), ([says[0], f"{says[1]} {q}", *says[2:]], says[0])):
+        opening = {"scene_id": 1, "show": {"piece": "CODE_RUN", "state": {}}, "told": [{"step": n, "say": t} for n, t in enumerate(given, 1)]}
+        series.question_first(opening, q)
+        if opening["told"][0]["say"] != first or " ".join(t["say"] for t in opening["told"]).count("?") != 1:
+            problems.append(f"the question's place: {opening['told']}")
     ready = show.ready_names("physics_math")
     if not any("comes between" in w for w in series.outline_problems(names("TWO_FIELDS", "TWO_FIELDS", "VECTOR_FIELD", "TWO_FIELDS"), ready, part=lesson)) or series.outline_problems(names(*["TWO_FIELDS"] * 4), ready, part=lesson)\
             or series.outline_problems(names("TWO_FIELDS", "TWO_FIELDS", "FIELD_LINES", "TWO_FIELDS"), ready, part={"question": "Pourquoi ?"}) or series.small_parts({"parts": [{"shows": ["TWO_FIELDS"]}]}):

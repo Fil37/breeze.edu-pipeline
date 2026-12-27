@@ -286,7 +286,11 @@ A doubt is REAL only when one of these is true, and you can quote it:
 It is NOT real when it only wishes for another or a richer drawing, a component, an arrow or a value the voice does not speak of; wants a word said that the voice does without; refuses a figure rounded to the unit; says a right figure has no source or no formula; repeats a rule; finds an
 order, a title or a delay less good; or when the doubt itself ends by saying that it is consistent.
 Doubts: {doubts}
-Answer with JSON only: {{"checks": [{{"n": 1, "real": false, "voice": "<the words of the voice at fault, copied exactly, or empty>", "why": "<one sentence>"}}]}}"""
+Answer with JSON only: {{"checks": [{{"n": 1, "real": false, "voice": "<the words of the voice at fault, copied exactly, or empty>", "explained": "<when the doubt says a step or an explanation is missing and you find it is not: the words of the voice, here or said before, that give it, copied exactly; else empty>", "why": "<one sentence>"}}]}}"""
+
+
+# « débutant : ... sans que leur traduction soit expliquée » was dropped with « the scene already shows it », no words to prove it, and the user was lost exactly there (2026-12-27)
+STEP_MISSING = re.compile(r"^\s*débutant.{0,400}?(?:sans (?:que|étape|expli|dire|montrer)|étape|manqu|pas (?:expliqu|dit)|jamais (?:expliqu|dit)|distinguer|deux sens)", re.I | re.S)
 
 
 def quoted(proof, voice):
@@ -324,11 +328,15 @@ def confirm(issues, scenes, told_as, ask):
     answer = ask(CONFIRM.format(doubts=json.dumps([{"n": n, "scene": i["scene_id"], "said before": " ".join(texts[k] for k in (ids[:ids.index(i["scene_id"])] if i["scene_id"] in ids else [])), "voice": texts[i["scene_id"]],
                                                     "on screen": (told_as.get(i["scene_id"]) or {}).get("what appears") or "a drawing chosen by the script: " + json.dumps(next(s for s in scenes if str(s.get("scene_id")) == i["scene_id"]).get("show"), ensure_ascii=False), "doubt": i["text"]} for n, i in enumerate(doubts, 1)], ensure_ascii=False)))
     checks = {c.get("n"): c for c in (answer.get("checks") if isinstance(answer, dict) else None) or [] if isinstance(c, dict)}
+    said_until = [" ".join(texts[k] for k in (ids[:ids.index(i["scene_id"]) + 1] if i["scene_id"] in ids else ids)) for i in doubts]
     for n, issue in enumerate(doubts, 1):
         check = checks.get(n)
         if check is None:                      # not answered: the doubt stays
             continue
         rounded = only_rounded(issue["text"])
+        if not rounded and check.get("real") is not True and STEP_MISSING.search(issue["text"]) and not (len(str(check.get("explained") or "").split()) >= 4 and quoted(check.get("explained"), said_until[n - 1])):
+            print(f"--- {AGENT}: scene {issue['scene_id']}: kept, no words of the voice give the missing step: {issue['text'][:160]}", file=sys.stderr, flush=True)
+            continue
         if rounded or check.get("real") is not True or (str(check.get("voice") or "").strip() and not quoted(check.get("voice"), texts[issue["scene_id"]])):      # no words to quote for an answer never given, or a drawing beside the subject
             issue["severity"], issue["unconfirmed"] = "informative", rounded or str(check.get("why") or "")[:300]
             print(f"--- {AGENT}: scene {issue['scene_id']}: not confirmed, not sent back: {issue['text'][:160]} ({issue['unconfirmed'][:160]})", file=sys.stderr, flush=True)

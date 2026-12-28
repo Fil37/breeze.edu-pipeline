@@ -118,6 +118,12 @@ def usual_cost(history):
     return round(found[len(found) // 2], 2) if found else None
 
 
+def as_written(text):
+    from app.render import look
+    seconds = max(3.0, len(text.split()) / 2.6)
+    return [words for _, _, words in look.said_lines(text, look.estimated_words(text, seconds), seconds)] if text.strip() else []
+
+
 def view(channel_id, folder=None):
     """What the page shows: the parts of the series, then each scene with its pictures and the words said over each; None when nothing waits."""
     folder = folder or _folder(channel_id)
@@ -135,6 +141,9 @@ def view(channel_id, folder=None):
     for scene in script.get("scenes") or []:
         sid = str(scene.get("scene_id"))
         pictures = [{"image": p["image"], "says": p.get("says")} for p in look.get("pictures") or [] if str(p.get("id")).split(".")[0] == sid and PICTURE.match(str(p.get("image")))]
+        written = as_written(scene.get("narration_text") or "")
+        if len(written) == len(pictures):                      # the picture's words are spelt for the voice (« nabla point eu »)
+            pictures = [{**p, "says": w} for p, w in zip(pictures, written)]
         scenes.append({"id": sid, "title": titles.get(sid) or "", "text": scene.get("narration_text") or "", "pictures": pictures})
     words = sum(len(s["text"].split()) for s in scenes)
     return {"title": mine.get("question") or script.get("title") or "", "subject": mine.get("subject"), "parts": parts, "scenes": scenes, "problems": kept["problems"], "spent": kept["spent"],

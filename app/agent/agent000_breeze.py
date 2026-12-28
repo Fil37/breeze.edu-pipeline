@@ -216,6 +216,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     skip = frozenset(skip) | done_before
     if stage != "approved" and stage != "remarks":
         prepared.clear(channel_id)                              # what waited is about to be written over
+    if stage == "remarks":                                       # the user looks at it right after: one correction by itself, not three (1.66 $ on Maxwell, 2026-12-28)
+        settings = {**settings, "max_revisions": min(1, settings.get("max_revisions", 3))}
     statuses = {name: "not_run" for name in AGENTS}          # nine agents per channel, in pipeline order
     statuses.update({name: "skipped" for name in skip if name in statuses})   # skipped even if never reached
     statuses["agent009"] = analytics_status

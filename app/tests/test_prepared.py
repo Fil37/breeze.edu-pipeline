@@ -152,6 +152,24 @@ def case_remarks_and_yes():
     return report("2 to 4. remarks on their scene, then exactly what was shown", problems)
 
 
+def case_words():
+    from app.pieces import DRAWN, placed
+    problems = []
+    if not any("point E" in w for w in prepared.as_written("Voici le signe nabla point E. Il égale rô, la charge par volume.")):
+        problems.append("the page spells the voice's words")
+    scene = {"scene_id": 1, "narration_text": "a", "show": {"piece": "FIELD_BOX", "state": {"kind": "electric"}}}
+    board = {"visual_brief": {"actions": [{"action": "set_state", "at": n, "state": {"step": n}} for n in range(1, 5)]}}
+    if "ε₀" not in placed.told(scene, board)["what appears"][-1]["appears"]:
+        problems.append("the reviewer is not told of ε₀, which is drawn")
+    from test_drawn_pieces import EXAMPLES
+    for name, state in EXAMPLES.items():                      # every drawing: nothing written is hidden from the reviewer
+        for layer in DRAWN[name].draw(state, *DRAWN[name].size)["layers"]:
+            told = set(placed.texts_of(layer, scale=False).split(" | ")) | set(placed.greys_of(layer).split(" | "))
+            if set(placed.texts_of(layer).split(" | ")) - told - {"a drawing without text"}:
+                problems.append(f"{name}: a text is not told")
+    return report("2c. the reviewer is told every word drawn, the page shows the words as written", problems)
+
+
 def case_free():
     problems = []
     with tempfile.TemporaryDirectory() as folder:
@@ -204,4 +222,4 @@ def case_site():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if all([case_prepare(), case_remarks_and_yes(), case_free(), case_site()]) else 1)
+    sys.exit(0 if all([case_prepare(), case_remarks_and_yes(), case_free(), case_words(), case_site()]) else 1)

@@ -508,11 +508,11 @@ def boxes(kind, D, up):
             three.anim("circle", {"cx": [at[2] - reach, at[2] + reach]}, 2.0, loop=True, cy=float(y), r=5.0 if up else 7.0, fill=ORANGE, c=None)
         counted(three, at[2], cy + reach + 40, up, 3, 3, 0, 31 if up else 42)
         three.text(at[2], cy - reach - (4 if up else 0), "boîte vide", size=24 if up else 34, c="muted", bold=True)
-        signs(D.layer(), D, up, [("∇·E", ["ce qui sort", "− ce qui entre"], ORANGE, 0.4), ("=", [], "text", 0.05), ("ρ", ["la charge", "par volume"], RED, 0.28), ("/", [], "text", 0.05), ("ε₀", ["un nombre", "fixe"], "muted", 0.22)],
+        signs(D.layer(), D, up, [("∇·E", ["sortie − entrée,", "par volume"], ORANGE, 0.4), ("=", [], "text", 0.05), ("ρ", ["la charge", "par volume"], RED, 0.28), ("/", [], "text", 0.05), ("ε₀", ["un nombre", "fixe"], "muted", 0.22)],
               "le bilan d'une boîte minuscule, en chaque point")
         return ["a small closed box around a + charge: 8 field lines go out, none comes in, the count is positive (« on compte ce qui sort moins ce qui entre »)", "the same box around a − charge: none goes out, 8 come in, the count is negative",
                 "an empty box beside: 3 lines come in, the same 3 go out, the count is zero: no charge inside",
-                "the first equation, sign by sign: « nabla point E », the balance of a box made tiny, at each point (« le bilan d'une boîte minuscule »), equals « rô », the charge per volume there (its density, not the whole charge), divided by « epsilon zéro », a fixed number; the lines counted are a picture of the balance, not its value"]
+                "the first equation, sign by sign: « nabla point E », the balance of a box made tiny divided by its volume, at each point (« le bilan d'une boîte minuscule, par volume »), equals « rô », the charge per volume there (its density, not the whole charge), divided by « epsilon zéro », a fixed number; the lines counted are a picture of the balance, not its value"]
     x, y, long, thick = (w / 2, 190, 280, 96) if up else (w / 2, 200, 460, 120)
     offs = [thick * f for f in (-0.36, -0.15, 0.15, 0.36)]
     one = D.layer()
@@ -548,10 +548,10 @@ def boxes(kind, D, up):
     around(D.layer(), x - long / 2 - side, x + long / 2 + side, "boîte autour de l'aimant", 2)
     around(D.layer(), x + long * 0.12, x + long / 2 + side, "boîte autour du pôle nord seul")
     last = D.layer()
-    signs(last, D, up, [("∇·B", ["ce qui sort", "− ce qui entre"], PURPLE, 0.45), ("=", [], "text", 0.1), ("0", ["toujours", "zéro"], "text", 0.45)], "en chaque point : aucune ligne ne naît ni ne finit")
+    signs(last, D, up, [("∇·B", ["sortie − entrée,", "par volume"], PURPLE, 0.45), ("=", [], "text", 0.1), ("0", ["toujours", "zéro"], "text", 0.45)], "en chaque point : aucune ligne ne naît ni ne finit")
     return ["a magnet and its magnetic lines: out of N, back by S, then from S to N inside the magnet: closed loops", "a small closed box around the whole magnet: 4 lines go out, 4 come in, the count is zero",
             "the box around the north pole alone: 4 go out outside, 4 come in through the inside of the magnet: zero again",
-            "the second equation, sign by sign: « nabla point B », the balance of a box made tiny, at each point, equals zero, always: no line is born, none ends"]
+            "the second equation, sign by sign: « nabla point B », the balance of a box made tiny divided by its volume, at each point, equals zero, always: no line is born, none ends"]
 
 
 SHOWN_LAST = 'the rule in words at the last step, no equation (FIELD_BOX explains the first two); initial_state {"kind": "%s"} (optional "upto": how many steps are drawn, from 1)'

@@ -90,6 +90,12 @@ def texts_of(layer, scale=True):
     return " | ".join(dict.fromkeys(out)).replace("\u202f", " ").replace("\xa0", " ") or "a drawing without text"
 
 
+def greys_of(layer):
+    """The grey texts of a layer (a unit, a constant, an axis's numbers), without what is also written in colour."""
+    colour = texts_of(layer, scale=False).split(" | ")
+    return " | ".join(t for t in texts_of(layer).split(" | ") if t not in colour and t != "a drawing without text")
+
+
 def steps_of(scene):
     from app.pieces import DRAWN, general, show
     name, state = show.shown(scene) or ("", {})
@@ -470,7 +476,9 @@ def told(scene, storyboard_scene):
     steps = steps_of(scene) or []
     name, state = show.shown(scene) or ("", {})
     if name in DRAWN and DRAWN[name].draw(state, *DRAWN[name].size).get("says"):          # its steps are told, not listed: what is written too (a reviewer said the weights were missing)
-        written = [texts_of(layer, scale=False) for layer in DRAWN[name].draw(state, *DRAWN[name].size)["layers"]]      # « 2 | 4 | 3 | 8 »: the third case's number was read as a mistake
+        layers = DRAWN[name].draw(state, *DRAWN[name].size)["layers"]
+        # the grey ones apart: left out, « ε₀ is missing from the equation » was sent back three times while it was there (Maxwell, 2026-12-28)
+        written = [w + (f"; and in grey, beside it (a constant, a unit, a place, an axis): {g}" if (g := greys_of(layer)) else "") for layer in layers for w in [texts_of(layer, scale=False)]]      # « 2 | 4 | 3 | 8 »: the third case's number was read as a mistake
         if len(written) == len(steps):
             steps = [text if w == "a drawing without text" else f"{text} [written on screen: {w}]" for text, w in zip(steps, written)]
     seen = (scene.get("show") or {}).get("seen")

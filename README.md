@@ -101,6 +101,10 @@ the source of the agents' states. Run the tests with `python app/tests/run_tests
 run is in progress.
 Check: `python app/tests/test_run_supervision.py`, `python app/tests/test_supervision.py`.
 
+**Prepare first** (`app/prepared.py`, the site's « Préparer »): `--prepare` stops before the voice with the plan, the script and one picture a sentence;
+the channel's page shows them. `--remarks '{"2": "…", "all": "…"}'` writes and draws these scenes again; `--approved` makes the voice and the film of
+exactly what was shown (refused when a file changed since).
+
 `--channel` runs that channel only, even if `routes.json` disables it. `--skip-agents` takes a
 comma-separated list of agents that are never called, e.g. to test the QA -> agent004 -> agent010
 loop without publishing (008) or reading analytics (009). Each one is logged

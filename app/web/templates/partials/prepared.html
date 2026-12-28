@@ -1,0 +1,36 @@
+<section class="panel" id="prepared">
+  <div class="panel-title"><h2>{{ _('Waits for your yes') }}</h2></div>
+  <p class="prose"><b lang="fr">{{ waiting.title }}</b><br>
+    {{ _('about') }} {{ waiting.seconds // 60 }} min {{ "%02d" | format(waiting.seconds % 60) }} · {{ waiting.characters }} {{ _('characters of voice') }} · {{ ("%.2f" | format(waiting.spent)).replace(".", ",") }} $ {{ _('spent so far') }}. {{ _('No voice paid yet.') }}</p>
+  {% if run_message == 'no-remark' %}<p class="alert">{{ _('Write a remark first.') }}</p>{% endif %}
+  {% if waiting.parts | length > 1 %}
+  <h3>{{ _('The parts of this subject') }}</h3>
+  <ol lang="fr" class="prose">{% for p in waiting.parts %}<li>{% if p.this %}<b>{{ p.question }}</b> ({{ _('this video') }}){% else %}{{ p.question }}{% endif %}<br><span class="hint">{{ p.idea }}</span></li>{% endfor %}</ol>
+  {% endif %}
+  {% if waiting.problems %}
+  <div class="alert"><b>{{ _('Still said wrong by the check') }}</b><ul lang="fr">{% for p in waiting.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  <form method="post" action="{{ url_for('run_start') }}" data-once>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="channel" value="{{ route.channel_id }}">
+    {% for s in waiting.scenes %}
+    <h3>{{ _('scene') | capitalize }} {{ s.id }}{% if s.title %} · <span lang="fr">{{ s.title }}</span>{% endif %}</h3>
+    {% if s.pictures %}
+    <div class="shots">{% for p in s.pictures %}<figure><img loading="lazy" src="{{ url_for('prepared_picture', name=p.image, channel_id=route.channel_id) }}?{{ waiting.rounds }}-{{ waiting.spent }}" alt=""><figcaption lang="fr">{{ p.says }}</figcaption></figure>{% endfor %}</div>
+    {% else %}<p lang="fr" class="prose">{{ s.text }}</p>{% endif %}
+    <label>{{ _('Your remark on this scene (optional)') }}<textarea name="remark_{{ s.id }}" rows="2" maxlength="600"></textarea></label>
+    {% endfor %}
+    <label class="mt-20">{{ _('Your remark on the whole video (optional)') }}<textarea name="remark_all" rows="2" maxlength="600"></textarea></label>
+    <p class="hint">{{ _('Remarks change the scenes, not the parts: to cut the subject another way, prepare it again with a more precise topic.') }}</p>
+    <div class="form-foot">
+      <button type="submit" class="ghost" name="stage" value="remarks" {% if busy %}disabled{% endif %}>{{ _('Send my remarks') }}</button>
+      <button type="submit" class="lg" name="stage" value="approved" {% if busy %}disabled{% endif %}>{{ icon('play') }} {{ _('Approve and make the video') }}</button>
+    </div>
+  </form>
+</section>
+<style nonce="{{ csp_nonce }}">
+  #prepared .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 8px 0 12px; }
+  @media (max-width: 700px) { #prepared .shots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 86%; overflow-x: auto; scroll-snap-type: x mandatory; } #prepared figure { scroll-snap-align: start; } }
+  #prepared figure { margin: 0; } #prepared img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line, #8884); }
+  #prepared figcaption { font-size: .9rem; margin-top: 4px; } #prepared textarea { width: 100%; box-sizing: border-box; }
+</style>

@@ -52,7 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import app.agent as helpers
 from app import costs
-from app import run_supervision
+from app import prepared, run_supervision
 from app.pieces import choice, placed
 from app.agent import skill_active
 from app.pieces.show import drawn_channel
@@ -175,16 +175,17 @@ def channel_errors(timings, statuses, analytics_error=None):
 
 
 def run_channel(route, settings, routes, run_id, analytics_status, skip=frozenset(), topic=None, story=False,
-                analytics_error=None):
+                analytics_error=None, stage=None, remarks=None):
     """One channel's run, its progress written for the site (app/run_progress.py: the agent at work, the time
     left). Cancelled (SIGTERM from the site's Cancel, or Ctrl-C): its progress and its row in `runs` say
     'cancelled' (no per-agent report: a cut run would skew the usual times the site estimates from), then the
     cancellation goes on up to main."""
-    progress = run_progress.Progress(INSTANCE_DIR, route["channel_id"], run_id, skip)
+    progress = run_progress.Progress(INSTANCE_DIR, route["channel_id"], run_id, frozenset(skip) | {"approved": {*CONTENT_STEPS, "agent005"}, "remarks": {"agent001", "agent002", RENDERER, "agent007", "agent008"},
+                                                                                              "prepare": {RENDERER, "agent007", "agent008"}}.get(stage, set()))
     started_at, start = utc_now(), time.perf_counter()
     try:
         result = _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error,
-                              progress)
+                              progress, stage, remarks)
     except (run_progress.RunCancelled, KeyboardInterrupt):
         progress.finish("cancelled")
         try:
@@ -201,7 +202,7 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
     return result
 
 
-def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error, progress):
+def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error, progress, stage=None, remarks=None):
     channel_id = route["channel_id"]
     started_at, start = utc_now(), time.perf_counter()
     timings = []
@@ -210,6 +211,11 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     provenance.new_manifest(provenance_run_id, channel_id, topic=None, orchestrator_run_id=run_id)
     os.environ[provenance.RUN_ID_ENV] = provenance_run_id
     delivery_steps = [RENDERER, "agent007", "agent008"]
+    before_voice = stage in ("prepare", "remarks")            # app/prepared.py: this run shows what it made, then stops
+    done_before = {"approved": {*CONTENT_STEPS, "agent005"}, "remarks": {"agent001", "agent002"}}.get(stage, set())
+    skip = frozenset(skip) | done_before
+    if stage != "approved" and stage != "remarks":
+        prepared.clear(channel_id)                              # what waited is about to be written over
     statuses = {name: "not_run" for name in AGENTS}          # nine agents per channel, in pipeline order
     statuses.update({name: "skipped" for name in skip if name in statuses})   # skipped even if never reached
     statuses["agent009"] = analytics_status
@@ -299,20 +305,53 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         redrawn.update(f["scene_id"] for f in found)
         return found
 
+    def show_it(problems=()):
+        """Stops here, nothing paid for the voice: what was made waits for the user on the channel's page."""
+        kept = prepared.mark(channel_id, run_id, costs.models_spent(), problems)
+        statuses.update({name: "skipped" for name in delivery_steps})
+        if problems:
+            statuses["agent005"] = "not_healthy"
+        log_status(run_id, "agent005", statuses["agent005"], "prepared: waits for the user, no voice paid" + (f"; still said wrong: {'; '.join(problems)[:500]}" if problems else ""), channel_id)
+        print(f"  {channel_id}: prepared, waits for your yes on the channel's page ({kept['spent']:.2f} $ of models so far, no voice paid)")
+
+    def seen_problems(found):
+        return [f"scene {f['scene_id']}: {f['text']}" for f in found or []]
+
     redrawn = set()                                   # the scenes already sent back for their picture
     revisions, redraws, missing_rounds = 0, 0, 0      # redraws: the revisions asked for by the pictures
-    if all(step(name) for name in CONTENT_STEPS):  # all() stops at the first critical
+    if stage == "remarks":
+        scenes = [str(s.get("scene_id")) for s in (load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes") or []]
+        asked = prepared.feedback(remarks, scenes)
+        prepared.free_scenes(channel_id, {i["scene_id"] for i in asked["blocking_issues"]})
+        prepared.again(channel_id)
+        os.environ[QA_FEEDBACK_ENV] = json.dumps(asked, ensure_ascii=False)
+    try:
+        written = all(step(name) for name in CONTENT_STEPS)      # all() stops at the first critical
+    finally:
+        if stage == "remarks":
+            os.environ.pop(QA_FEEDBACK_ENV, None)
+    if stage in ("approved", "remarks"):
+        provenance.set_topic(channel_id, (load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json")) or {}).get("concept"))
+    if written:
         wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))
         if wished:                                 # the pictures the writer did not find in the list: the next ones to build
             remember_missing(run_id, channel_id, 0, wished)
+        approved = stage == "approved"               # read and looked at by the user: not judged again before its voice
         while True:                                  # the render gate's loop: QA, render, check what the page shows
             qa_passed = False
             while True:
                 if step("agent005"):
+                    skip = skip - done_before        # from here on, what the page's check sends back is done again
                     if statuses["agent005"] != "revision_needed":
                         qa_passed = True
                         break
                 else:
+                    break
+                if before_voice and revisions - redraws >= settings.get("max_revisions", 3):      # the user judges, with what is still said wrong
+                    seen = looked()
+                    if seen is not None:
+                        qa = load_json(os.path.join(INSTANCE_DIR, channel_id, "qa.json")) or {}
+                        show_it([str(i.get("text") if isinstance(i, dict) else i) for i in qa.get("issues") or []][:6] + seen_problems(seen))
                     break
                 if revisions - redraws >= settings.get("max_revisions", 3):
                     error = f"still rejected after {revisions} revisions"
@@ -361,8 +400,12 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     break
             if not qa_passed:
                 break
-            seen = looked()
+            seen = [] if approved else looked()
+            approved = False
             if seen is None:
+                break
+            if before_voice and (not seen or redraws >= settings.get("max_revisions", 3)):
+                show_it(seen_problems(seen))
                 break
             if seen:
                 told = "; ".join(f"scene {f['scene_id']}: {f['text']}" for f in seen)[:600]
@@ -444,7 +487,9 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
 
     # Topic and video link of this run, for the dashboard.
     research = load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json"))
-    topic = research.get("concept") if statuses["agent001"] in ("healthy", "not_healthy") else None
+    topic = research.get("concept") if statuses["agent001"] in ("healthy", "not_healthy") or stage in ("approved", "remarks") else None
+    if stage == "approved" and statuses["agent008"] in ("healthy", "not_healthy", "skipped") and statuses[RENDERER] in ("healthy", "not_healthy"):
+        prepared.clear(channel_id)                              # delivered: nothing waits any more
     run_rows = [r for r in load_json(ROWS_PATH) or [] if r["run_id"] == run_id and r["channel"] == channel_id]
     video_url = next((r["data"]["url"] for r in run_rows if r["stage"] == "publish" and r["data"].get("url")), None)
 
@@ -517,11 +562,19 @@ def parse_args(argv=None):
     parser.add_argument("--topic", help="impose agent001's topic (needs --channel); sets LBREEZE_TOPIC for agent001")
     parser.add_argument("--story", action="store_true",
                         help="story mode: the history leading to the subject, then its explanation (a longer video)")
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--prepare", dest="stage", action="store_const", const="prepare", help="stop before the voice: the plan, the script and the pictures, to look at (app/prepared.py)")
+    stage.add_argument("--approved", dest="stage", action="store_const", const="approved", help="the voice and the film of what was prepared, nothing written again")
+    stage.add_argument("--remarks", type=prepared.remarks_of, help='what to change in what was prepared, {"scene": "text", "all": "text"}; stops before the voice again')
     args = parser.parse_args(argv)
+    args.stage = "remarks" if args.remarks else args.stage
+    if args.stage and not args.channel:
+        parser.error("--prepare, --approved and --remarks need --channel")
     args.topic = (args.topic or "").strip() or None
     if args.topic and not args.channel:
         parser.error("--topic needs --channel: one topic suits one channel")
     args.skip = frozenset(name.strip() for name in args.skip_agents.split(",") if name.strip())
+    args.skip |= {"prepare": {"agent009"}, "remarks": {"agent009"}}.get(args.stage, set())      # nothing is published: the figures are read when it is approved
     unknown = sorted(args.skip - set(AGENTS))
     if unknown:
         parser.error(f"--skip-agents: unknown agent(s) {unknown} (known: {', '.join(AGENTS)})")
@@ -593,6 +646,8 @@ def main(argv=None):
     load_json(REPORTS_PATH)  # fails loudly here if reports.json is corrupted, before any work
     if not settings or not routes or not words:
         sys.exit("settings.json, routes.json and words.json must exist in app/schemas/")
+    if args.stage in ("approved", "remarks") and not prepared.read(args.channel):
+        sys.exit(f"{args.channel}: nothing prepared is waiting (or its files changed since): prepare the video again")
     if args.channel and not any(route["channel_id"] == args.channel for route in routes):
         sys.exit(f"--channel: {args.channel!r} is not in routes.json (known: {', '.join(r['channel_id'] for r in routes)})")
 
@@ -634,7 +689,7 @@ def main(argv=None):
             if not route.get("enabled") and not args.channel:
                 continue
             statuses, overall = run_channel(route, settings, routes, run_id, analytics["status"], args.skip, args.topic,
-                                           args.story, analytics.get("error"))
+                                           args.story, analytics.get("error"), args.stage, args.remarks)
             overalls.append(overall)
             line = " ".join(f"{name[-3:]}:{status}" for name, status in statuses.items())
             print(f"  {route['channel_id']:<22} {overall:<12} {line}")

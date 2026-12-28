@@ -1,0 +1,207 @@
+"""
+Check « Préparer » (the user, 2026-12-28): the run stops before the voice with what it made, remarks go back to their scene, « Valider et lancer » makes
+exactly what was shown. The agents are stubbed, app/instance/ is never touched.
+  1. --prepare: no voice, prepared.json waits; pictures or a review still wrong after the revisions: shown with what is wrong, never delivered
+  2. --remarks: the writer and the drawer get them on their scene, then it waits again, the money spent added up
+  3. --approved: the voice, nothing written again, then nothing waits; what the page's check sends back is still drawn again
+  4. a file changed since: nothing to approve
+  5. the site: Prepare, the pictures, the remarks, the approval; a forged picture name refused
+"""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import app.agent as helpers                             # noqa: E402
+from app import prepared, provenance                    # noqa: E402
+from app.agent import agent000_breeze as orchestrator   # noqa: E402
+
+CHANNEL = "breeze_(test)"
+ROUTE = {"channel_id": CHANNEL, "name": "Test", "domain": "electronics", "schedule_cron": "0 6 * * *", "enabled": True}
+
+
+def report(label, problems):
+    print(f'{"FAIL" if problems else "PASS"}  {label}' + "".join(f"\n      problem: {p}" for p in problems))
+    return not problems
+
+
+def write(folder, name, content):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+        json.dump(content, f, ensure_ascii=False)
+
+
+def run(root, argv, qa="healthy", seen=(), gate=()):
+    """The orchestrator on stubs: [(agent, its feedback)], what it printed."""
+    folder, called = os.path.join(root, CHANNEL), []
+    write(os.path.join(root, "schemas"), "settings.json", {"max_revisions": 1})
+    write(os.path.join(root, "schemas"), "routes.json", [ROUTE])
+    write(os.path.join(root, "schemas"), "words.json", {"x": 1})
+    seen, gate = list(seen), list(gate)
+    with contextlib.suppress(OSError):
+        os.remove(os.path.join(root, "breeze.db"))         # two runs in the same second have the same number
+
+    def agent(name):
+        def go(channel_id, settings, routes):
+            told = os.environ.get(orchestrator.QA_FEEDBACK_ENV)
+            called.append((name, json.loads(told) if told else None))
+            if name == "agent001":
+                write(folder, "research.json", {"concept": "C"})
+            if name == "agent003":
+                write(folder, "script.json", {"n": len(called), "scenes": [{"scene_id": 1, "narration_text": "a"}, {"scene_id": 2, "narration_text": "b"}]})
+            if name == "agent004":
+                write(folder, "storyboard.json", {"n": len(called), "scenes": []})
+            if name == "agent005":
+                write(folder, "qa.json", {"reject_to": "agent003", "issues": [{"scene_id": "1", "text": "faux", "severity": "blocking"}]})
+                return {"status": qa, "output_path": None, "error": None}
+            if name == "agent010":
+                write(folder, "render_manifest.json", {"gate": gate.pop(0) if gate else []})
+            return {"status": "healthy", "output_path": None, "error": None}
+        return go
+
+    connect = orchestrator.db_connect
+
+    def db_connect():
+        saved = helpers.DB_PATH, helpers.INSTANCE_DIR
+        helpers.DB_PATH, helpers.INSTANCE_DIR = os.path.join(root, "breeze.db"), root
+        try:
+            return connect()
+        finally:
+            helpers.DB_PATH, helpers.INSTANCE_DIR = saved
+    patched = {"AGENTS": {n: agent(n) for n in orchestrator.AGENTS}, "SCHEMAS_DIR": os.path.join(root, "schemas"), "INSTANCE_DIR": root, "db_connect": db_connect,
+               "REPORTS_PATH": os.path.join(root, "reports.json"), "ROWS_PATH": os.path.join(root, "rows.json"), "log_status": lambda *a, **k: None, "skill_active": lambda name: True,
+               "render_problems": lambda manifest: manifest["gate"], "drawn_channel": lambda c: True, "placed": types.SimpleNamespace(of_the_script=lambda *a: False),
+               "look": types.SimpleNamespace(check=lambda c, f: {"problems": seen.pop(0) if seen else []}, ALWAYS=orchestrator.look.ALWAYS, MODEL="m")}
+    originals, before, out = {n: getattr(orchestrator, n) for n in patched}, (provenance.INSTANCE_DIR, helpers.RUN_ID, prepared._folder), io.StringIO()
+    code = 0
+    try:
+        for n, v in patched.items():
+            setattr(orchestrator, n, v)
+        provenance.INSTANCE_DIR, prepared._folder = root, lambda c: os.path.join(root, c)
+        with contextlib.redirect_stdout(out):
+            orchestrator.main(["--channel", CHANNEL, *argv])
+    except SystemExit as exc:
+        code = exc.code
+    finally:
+        for n, v in originals.items():
+            setattr(orchestrator, n, v)
+        provenance.INSTANCE_DIR, helpers.RUN_ID, prepared._folder = before
+        os.environ.pop(provenance.RUN_ID_ENV, None)
+    return called, out.getvalue(), code
+
+
+names = lambda called: [n for n, _ in called]                  # noqa: E731
+VOICE = {"agent010", "agent007", "agent008", "agent009"}
+wrong = [{"scene_id": "2", "text": "vide", "kind": "empty", "to": "agent004"}]
+
+
+def case_prepare():
+    problems = []
+    with tempfile.TemporaryDirectory() as root:
+        called, out, _ = run(root, ["--prepare", "--topic", "t"])
+        folder = os.path.join(root, CHANNEL)
+        if VOICE & set(names(called)) or not prepared.read(CHANNEL, folder) or "waits for your yes" not in out:
+            problems.append(f"prepared: {names(called)} {prepared.read(CHANNEL, folder)}")
+        for what, kw in (("pictures", {"seen": [wrong, wrong, wrong]}), ("review", {"qa": "revision_needed", "seen": [wrong]})):
+            called, out, _ = run(root, ["--prepare"], **kw)
+            kept = prepared.read(CHANNEL, folder)
+            if VOICE & set(names(called)) or not kept or not any("vide" in p for p in kept["problems"]):
+                problems.append(f"{what} still wrong: {names(called)} {kept}")
+        called, _, _ = run(root, [])                           # an ordinary run: as before, and nothing waits any more
+        if names(called).count("agent010") != 1 or prepared.read(CHANNEL, folder):
+            problems.append(f"an ordinary run: {names(called)}")
+    return report("1. it stops before the voice, with what is still wrong", problems)
+
+
+def case_remarks_and_yes():
+    problems = []
+    with tempfile.TemporaryDirectory() as root:
+        folder = os.path.join(root, CHANNEL)
+        run(root, ["--prepare"])
+        called, _, _ = run(root, ["--remarks", json.dumps({"2": "montre la 3 × 3", "1": " "})])
+        told = dict((n, f) for n, f in called if f)
+        if names(called)[:2] != ["agent003", "agent004"] or "agent001" in names(called) or VOICE & set(names(called)):
+            problems.append(f"remarks: {names(called)}")
+        issues = (told.get("agent003") or {}).get("blocking_issues") or []
+        if [i["scene_id"] for i in issues] != ["2"] or "3 × 3" not in issues[0]["text"] or "agent005" in told:
+            problems.append(f"the remark is not on its scene: {told}")
+        if (prepared.read(CHANNEL, folder) or {}).get("rounds") != 2:
+            problems.append(f"it does not wait again: {prepared.read(CHANNEL, folder)}")
+        shown = prepared.marks(folder)
+        called, _, _ = run(root, ["--approved"])
+        if {"agent001", "agent002", "agent003", "agent004", "agent005"} & set(names(called)) or not {"agent010", "agent007", "agent008", "agent009"} <= set(names(called)):
+            problems.append(f"approved: {names(called)}")
+        if prepared.marks(folder) != shown or prepared.read(CHANNEL, folder):
+            problems.append("approved: what was shown was changed, or still waits")
+        run(root, ["--prepare"])
+        called, _, _ = run(root, ["--approved"], gate=[["scene 2: overlap"]])
+        if names(called).count("agent010") != 2 or "agent004" not in names(called):
+            problems.append(f"approved, then a defect of the page: {names(called)}")
+        run(root, ["--prepare"])
+        write(folder, "script.json", {"scenes": []})
+        called, _, code = run(root, ["--approved"])
+        if called or not code:
+            problems.append(f"a script changed since is approved: {names(called)} {code}")
+    return report("2 to 4. remarks on their scene, then exactly what was shown", problems)
+
+
+def case_free():
+    problems = []
+    with tempfile.TemporaryDirectory() as folder:
+        one, two = {"piece": "MATRIX", "state": {"kind": "a"}}, {"piece": "MATRIX", "state": {"kind": "b"}}
+        write(folder, "outline.json", {"series": {"kept": [one, two]}})
+        write(folder, "script.json", {"scenes": [{"scene_id": 1, "show": one}, {"scene_id": 2, "show": two}]})
+        prepared.free_scenes("c", {"2"}, folder)
+        left = json.load(open(os.path.join(folder, "outline.json")))["series"]["kept"]
+        if left != [one]:
+            problems.append(f"a scene kept word for word would write over the remark: {left}")
+    return report("2b. a remark frees a scene kept word for word", problems)
+
+
+def case_site():
+    import test_web_runs as t
+    client, token, started, root = t.setup()
+    problems, folder = [], os.path.join(root, t.CHANNEL)
+    post = lambda **data: client.post("/runs/start", data={"channel": t.CHANNEL, "csrf": token, **data})      # noqa: E731
+    if "nothing-prepared" not in post(stage="approved").headers["Location"] or started:
+        problems.append("approved with nothing prepared")
+    post(stage="prepare", topic="L'inverse")
+    if "--prepare" not in started[0].argv or "--topic=L'inverse" not in started[0].argv:
+        problems.append(f"prepare: {started[0].argv}")
+    started[0].code = 0
+    write(folder, "script.json", {"title": "T", "series": {"question": "Q ?"}, "scenes": [{"scene_id": 1, "narration_text": "Un <b>champ</b>."}]})
+    write(folder, "storyboard.json", {"scenes": [{"scene_id": 1, "visual_brief": {"text_overlay": {"title": "Le titre"}}}]})
+    write(folder, "series.json", {"series": [{"parts": [{"question": "Q ?", "idea": "i"}, {"question": "Suite ?", "idea": "j"}]}]})
+    write(os.path.join(folder, "look"), "look.json", {"pictures": [{"id": "1.1", "says": "Un <b>champ</b>.", "image": "look_1_1.jpg"}, {"id": "1.2", "says": "x", "image": "../../.env"}]})
+    open(os.path.join(folder, "look", "look_1_1.jpg"), "wb").write(b"x")
+    prepared.mark(t.CHANNEL, "r", 0.4, ["un défaut"], folder)
+    html = client.get(f"/channel/{t.CHANNEL}").get_data(as_text=True)
+    for need in ("Suite ?", "Le titre", "look_1_1.jpg", "un défaut", "0,40 $", 'name="remark_1"', "Un &lt;b&gt;"):
+        if need not in html:
+            problems.append(f"the page lacks {need!r}")
+    if ".env" in html or client.get(f"/prepared/look_1_1.jpg/{t.CHANNEL}").status_code != 200 or client.get(f"/prepared/look.json/{t.CHANNEL}").status_code != 404:
+        problems.append("the pictures' addresses")
+    if "no-remark" not in post(stage="remarks", remark_1=" ").headers["Location"] or len(started) != 1:
+        problems.append("an empty remark starts a run")
+    post(stage="remarks", remark_1="plus gros")
+    if started[-1].argv[-1] != '--remarks={"1": "plus gros"}':
+        problems.append(f"remarks: {started[-1].argv}")
+    started[-1].code = 0
+    post(stage="approved")
+    if "--approved" not in started[-1].argv or any(a.startswith("--topic") for a in started[-1].argv):
+        problems.append(f"approved: {started[-1].argv}")
+    if post(stage="nope").status_code not in (302, 400):
+        problems.append("an unknown stage")
+    t.done()
+    return report("5. the site: prepare, look, remark, approve", problems)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if all([case_prepare(), case_remarks_and_yes(), case_free(), case_site()]) else 1)

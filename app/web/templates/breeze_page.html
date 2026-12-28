@@ -18,6 +18,7 @@
     {% if run_message == 'started' %}<p class="note">{{ _('The run started: it takes 10 to 15 minutes.') }}</p>{% endif %}
     {% if run_message == 'cancelling' %}<p class="note">{{ _('Stopping the run…') }}</p>{% endif %}
     {% if run_message == 'not-cancelled' %}<p class="alert">{{ _('The run could not be stopped:') }} {{ run_why or '' }}</p>{% endif %}
+    {% if run_message == 'nothing-prepared' %}<p class="alert">{{ _('Nothing prepared is waiting: prepare the video again.') }}</p>{% endif %}
     {% if live %}
     <div class="live-run" data-progress="{{ url_for('run_progress_view', channel_id=route.channel_id) }}">
       <div data-live-block>{% include "partials/run_block.html" %}</div>
@@ -38,8 +39,9 @@
       <div class="toggles"><label class="toggle"><input type="checkbox" name="skip" value="1"> {{ _('Skip publication and analytics') }}</label>
         <label class="toggle" title="{{ _('the history leading to the subject first, then its explanation (a longer video, 3 to 5 min)') }}"><input type="checkbox" name="story" value="1"> {{ _('Story') }}</label></div>
       <div class="form-foot">
-        <p class="hint">{{ _('about $0.06 with the free voice, $0.60 with ElevenLabs') }}</p>
-        <button type="submit" class="lg" {% if busy %}disabled{% endif %}>{{ icon('play') }} {{ _('Start') }}</button>
+        <p class="hint">{{ _('Prepare') }} : {{ _('stops before the voice: you see the plan and the pictures first') }}{% if prepare_cost %} ({{ _('about') }} {{ ("%.2f" | format(prepare_cost)).replace(".", ",") }} $ {{ _('of models') }}){% endif %}</p>
+        <button type="submit" class="lg" name="stage" value="prepare" {% if busy %}disabled{% endif %}>{{ icon('layout') }} {{ _('Prepare') }}</button>
+        <button type="submit" class="ghost" name="stage" value="" {% if busy %}disabled{% endif %}>{{ icon('play') }} {{ _('Start directly') }}</button>
       </div>
     </form>
     {% if web_runs %}
@@ -47,12 +49,14 @@
     <ul class="list">
       {% for r in web_runs %}
       <li><span class="badge {{ 'running' if r.state == 'running' else ('succeeded' if r.state == 'succeeded' else ('cancelled' if r.state == 'cancelled' else 'failed')) }}">{{ _(r.state) }}</span>
-        <span class="prose">{{ r.started_at }} · <span lang="fr">{{ r.topic or '—' }}</span>{% if r.story %} · {{ _('story') }}{% endif %}</span>
+        <span class="prose">{{ r.started_at }} · <span lang="fr">{{ r.topic or '—' }}</span>{% if r.story %} · {{ _('story') }}{% endif %}{% if r.stage %} · {{ _({'prepare': 'prepared'}.get(r.stage, r.stage)) }}{% endif %}</span>
         <a class="small" href="{{ url_for('run_log', name=r.name) }}">{{ _('Log') }}</a></li>
       {% endfor %}
     </ul>
     {% endif %}
   </section>
+
+  {% if waiting and not live %}{% include "partials/prepared.html" %}{% endif %}
 
   {% if agents %}
   <section class="panel">

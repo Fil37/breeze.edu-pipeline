@@ -39,6 +39,7 @@ sys.path = [BASE_DIR] + [p for p in sys.path if os.path.abspath(p or ".") != os.
 
 from app.web import page
 from app import run_supervision
+from app import prepared
 from app import run_progress
 from app import library
 from app import voice_mend
@@ -225,6 +226,14 @@ FRENCH = {
     "research": "recherche", "simplification": "simplification", "script": "script", "storyboard": "storyboard",
     "quality check": "contrôle qualité", "rendering": "rendu", "metadata": "métadonnées", "publication": "publication",
     "Step": "Étape", "Elapsed": "Écoulé", "Left": "Restant", "Ends around": "Fin vers", "Spent so far": "Dépensé",
+    "Prepare": "Préparer", "stops before the voice: you see the plan and the pictures first": "s'arrête avant la voix : tu vois d'abord le plan et les images",
+    "Start directly": "Lancer directement", "about": "environ", "Waits for your yes": "Attend ton accord", "No voice paid yet.": "Aucune voix payée pour l'instant.",
+    "Approve and make the video": "Valider et lancer", "Send my remarks": "Envoyer mes remarques", "The parts of this subject": "Les parties de ce sujet", "this video": "cette vidéo",
+    "Still said wrong by the check": "Ce que le contrôle trouve encore à redire", "Your remark on this scene (optional)": "Ta remarque sur cette scène (facultatif)",
+    "Your remark on the whole video (optional)": "Ta remarque sur toute la vidéo (facultatif)", "scene": "scène", "characters of voice": "caractères de voix", "spent so far": "dépensé jusqu'ici",
+    "Remarks change the scenes, not the parts: to cut the subject another way, prepare it again with a more precise topic.": "Les remarques changent les scènes, pas le découpage : pour découper autrement, prépare de nouveau avec un sujet plus précis.",
+    "Nothing prepared is waiting: prepare the video again.": "Rien de préparé n'attend : prépare de nouveau la vidéo.", "Write a remark first.": "Écris d'abord une remarque.",
+    "prepared": "préparation", "approved": "validée", "remarks": "remarques", "of models": "d'IA",
     "starting": "démarrage", "on channel": "sur la chaîne", "no run in progress": "aucun run en cours",
     "the run's process is gone": "le processus du run n'existe plus",
     "the run does not lead its process group": "le run a été lancé depuis un terminal : Ctrl-C l'arrête",
@@ -381,7 +390,9 @@ def channel(channel_id):
     settings = page.load_json(os.path.join(page.SCHEMAS_DIR, "settings.json")) or {}
     accounts = {a["channel_id"]: a for a in tiktok.accounts(settings)}
     live = run_live(data["route"]["channel_id"])
-    return render_template("breeze_page.html", active="channel", web_runs=runs, busy=busy_reason(),
+    waiting = prepared.view(data["route"]["channel_id"], os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, data["route"]["channel_id"]))
+    history = page.load_json(os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, "costs_history.json"))
+    return render_template("breeze_page.html", active="channel", web_runs=runs, busy=busy_reason(), waiting=waiting, prepare_cost=prepared.usual_cost(history),
                            live=live, live_text=live and live_text(live),
                            run_why=translate(request.args.get("why")) if request.args.get("why") in CANCEL_REASONS else None,
                            run_message=request.args.get("run"), publish_message=request.args.get("publish"),
@@ -643,8 +654,25 @@ def run_start():
     target = url_for("channel", channel_id=channel_id)
     if busy_reason():
         return redirect(target + "?run=busy#run")
+    stage, folder = request.form.get("stage", ""), os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id)
+    if stage not in ("", "prepare", "approved", "remarks"):
+        abort(400)
+    if stage in ("approved", "remarks") and not prepared.read(channel_id, folder):
+        return redirect(target + "?run=nothing-prepared#run")
+    remarks = {k[7:]: v for k, v in request.form.items() if k.startswith("remark_") and v.strip()} if stage == "remarks" else {}
+    if stage == "remarks":
+        try:
+            remarks = prepared.remarks_of(json.dumps(remarks))
+        except ValueError:
+            return redirect(target + "?run=no-remark#prepared")
     argv = [sys.executable, ORCHESTRATOR, "--channel", channel_id]
-    if topic:
+    if stage in ("prepare", "approved"):
+        argv.append("--" + stage)
+    if remarks:
+        argv.append("--remarks=" + json.dumps(remarks, ensure_ascii=False))
+    if stage in ("approved", "remarks"):
+        topic = (prepared.view(channel_id, folder) or {}).get("title", "")       # for the list of runs only: it is written already
+    if topic and stage not in ("approved", "remarks"):
         argv.append(f"--topic={topic}")                  # "=": a topic starting with "-" stays a topic
     skip = request.form.get("skip") == "1"
     if skip:
@@ -658,7 +686,7 @@ def run_start():
     proc = (app.config.get("LAUNCHER") or start_process)(argv, os.path.join(runs_dir, name + ".log"))
     RUNNING[name] = proc
     with open(os.path.join(runs_dir, name + ".json"), "w", encoding="utf-8") as f:
-        json.dump({"name": name, "channel": channel_id, "topic": topic, "skip": skip, "story": story, "pid": getattr(proc, "pid", None),
+        json.dump({"name": name, "channel": channel_id, "topic": topic, "skip": skip, "story": story, "stage": stage, "pid": getattr(proc, "pid", None),
                    "started_at": time.strftime("%Y-%m-%d %H:%M:%S")}, f, ensure_ascii=False)
     return redirect(target + "?run=started#run")
 
@@ -857,6 +885,16 @@ def video(channel_id):
     if path is None:
         abort(404)
     return send_file(path, mimetype="video/mp4", conditional=True)     # range requests: the player can seek
+
+
+@app.route("/prepared/<name>/<path:channel_id>")
+def prepared_picture(name, channel_id):
+    """One picture of the video that waits for the user's yes."""
+    channel_id = unquote(channel_id)
+    path = os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id, "look", name)
+    if not prepared.PICTURE.match(name) or not page.find_route(page.routes(), channel_id) or not os.path.isfile(path):
+        abort(404)
+    return send_file(path, mimetype="image/jpeg", max_age=0)
 
 
 @app.route("/logo/<path:channel_id>")

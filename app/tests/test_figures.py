@@ -3,6 +3,7 @@ A figure heard is a figure seen (app/pieces/figures.py), and what the trials of 
     python app/tests/test_figures.py
 """
 
+import re
 import json
 import os
 import sys
@@ -69,6 +70,14 @@ def case_closing():
         problems.append("« une matrice étire l'image » passes, or the multiplication is refused")
     if show.FLAT_MATRIX.sub("", "La matrice inverse : M⁻¹ = (½  0 ; 0  1)") != "La matrice inverse" or not show.FLAT_MATRIX.search("A = [[1,0],[0,0]]") or show.FLAT_MATRIX.search("le point (1 ; 2) arrive en (2 ; 2)"):
         problems.append("a matrix on one line is not seen, or a point is taken for one")
+    coil = [scene(1, "Un aimant.", {"piece": "MAGNET_COIL", "state": {"kind": "move"}})]
+    if show.closing_problems({"parts": [{"picture": "lamp", "label": "lampe allumée"}]}, coil, "physics_math") or "may recall" not in str(show.closing_problems({"parts": [{"picture": "symbol", "symbol": "E", "label": "x"}]}, coil, "physics_math")):
+        problems.append("the lamp of the magnet and the coil is « never shown », or the refusal does not say what may be used")
+    from test_drawn_pieces import DRAWN, EXAMPLES
+    for name, state in EXAMPLES.items():                  # every drawing whose steps tell a lamp, a capacitor, a wave... is in the list of what shows one
+        told = " ".join(str(DRAWN[name].draw(s, *DRAWN[name].size).get("says")) for s in [state] + [s for s in show.STAGES.get(name, []) if "kind" in s])
+        problems += [f"{name} shows « {word} »: add it to show.SHOWN_BY[\"{kind}\"]" for kind, word in (("lamp", "lampe"), ("capacitor", "condensateur"), ("diode", "diodes?"), ("switch", "interrupteurs?"))
+                     if name != "SUMMARY_FLOW" and re.search(rf"\b{word}\b", told) and name not in show.SHOWN_BY[kind]]
     from app.pieces.timing import closing
     for end in ("C'est fini. Prochaine vidéo : quand est-ce que ça marche ?", "C'est fini. Mais quand est-ce que ça marche ? Réponse dans la prochaine vidéo."):      # the second was not seen: 8.7 s with nothing new (2026-12-28)
         if closing({}, end)[0] != "Quand est-ce que ça marche ?":

@@ -2,7 +2,7 @@
   <div class="panel-title"><h2>{{ _('Waits for your yes') }}</h2></div>
   <p class="prose"><b lang="fr">{{ waiting.title }}</b><br>
     {{ _('about') }} {{ waiting.seconds // 60 }} min {{ "%02d" | format(waiting.seconds % 60) }} · {{ waiting.characters }} {{ _('characters of voice') }} · {{ ("%.2f" | format(waiting.spent)).replace(".", ",") }} $ {{ _('spent so far') }}. {{ _('No voice paid yet.') }}</p>
-  {% if waiting.not_applied %}<p class="alert"><b>{{ _('Your remarks could not be applied, the version before is back:') }}</b> {{ waiting.not_applied }}</p>{% endif %}
+  {% if waiting.not_applied %}<p class="alert"><b>{{ _('The last try did not get to its end, the version before is back:') }}</b> {{ waiting.not_applied }}</p>{% endif %}
   {% if waiting.stopped %}<p class="alert"><b>{{ _('Approved, but the video could not be finished:') }}</b> {{ waiting.stopped }}</p>{% endif %}
   {% if run_message == 'no-remark' %}<p class="alert">{{ _('Write a remark first.') }}</p>{% endif %}
   {% if waiting.parts | length > 1 %}

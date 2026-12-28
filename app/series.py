@@ -708,7 +708,7 @@ def settle(outline, domain, ask, part=None, doubts=None):
             problems.append(f"beat {lines[0][0]}: CODE_RUN follows ONE line of code: the same \"a\", \"b\" and \"op\" in its beats, and its kinds once each, in this order: translate, board, bits, run")
         return problems + [f"beat {n}: the same drawing with the same values as beat {marks.index(m) + 1}: the same values, and \"upto\" smaller in the first one: how many of its steps are drawn" for n, m in enumerate(marks, 1) if marks.index(m) < n - 1]
 
-    states, notes, looked, tries, opened = [], "", False, 0, None
+    states, notes, looked, tries, opened, refused = [], "", False, 0, None, []
     for _ in range(SETTLE_TRIES + 1):
         found = read(ask(prompt(notes)))
         problems = wrong(found)
@@ -792,6 +792,8 @@ def settle(outline, domain, ask, part=None, doubts=None):
             if tries > 2 and [w.split("; you gave")[0] for w in problems] == before:
                 break                      # the same refusal again: this drawing cannot carry it, another plan
             notes = f"Your last answer: {json.dumps(found, ensure_ascii=False)}\nIt had to be fixed, keep the rest: " + "; ".join(problems) + "\n"
+            notes += "Already refused before, never come back to it: " + "; ".join(refused) + "\n" if refused else ""      # the third answer was the first one again (2026-12-28)
+            refused += [w for w in (p.split("; you gave")[0] for p in problems) if w not in refused]
             continue
         states, kept = found, (list(pictures), list(outline["learning_outline"]))
         if looked:

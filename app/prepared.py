@@ -70,7 +70,7 @@ def again(channel_id, folder=None):
     before = os.path.join(folder, BEFORE)
     shutil.rmtree(before, ignore_errors=True)
     os.makedirs(before)
-    for name in (*SHOWN, "outline.json", "qa.json", FILE):
+    for name in (*SHOWN, "research.json", "outline.json", "qa.json", FILE):
         if os.path.isfile(os.path.join(folder, name)):
             shutil.copy2(os.path.join(folder, name), before)
     if os.path.isdir(os.path.join(folder, "look")):
@@ -81,7 +81,7 @@ def again(channel_id, folder=None):
 
 
 def restore(channel_id, why, spent=0, folder=None):
-    """Remarks that did not get to their end (cancelled, a model down): what waited before comes back, it had been paid for."""
+    """Remarks, or a new preparation, that did not get to their end (cancelled, a model down): what waited before comes back, it had been paid for."""
     folder = folder or _folder(channel_id)
     before = os.path.join(folder, BEFORE)
     if not os.path.isfile(os.path.join(before, FILE)):

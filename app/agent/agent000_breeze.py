@@ -199,7 +199,7 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
             print(f"WARNING cancelled run not recorded: {exc}", file=sys.stderr)
         raise
     finally:                                      # whatever stopped it, what the user had been shown is not lost
-        if stage == "remarks" and not prepared.read(route["channel_id"], folder=os.path.join(INSTANCE_DIR, route["channel_id"])):
+        if stage in ("remarks", "prepare") and not prepared.read(route["channel_id"], folder=os.path.join(INSTANCE_DIR, route["channel_id"])):
             prepared.restore(route["channel_id"], "the run stopped before its end" if progress.data.get("state") == "cancelled" else _last_error(run_id, route["channel_id"]), costs.models_spent(), folder=os.path.join(INSTANCE_DIR, route["channel_id"]))
         elif stage == "approved" and not prepared.read(route["channel_id"], folder=os.path.join(INSTANCE_DIR, route["channel_id"])):
             prepared.stopped(route["channel_id"], "the run stopped before its end", folder=os.path.join(INSTANCE_DIR, route["channel_id"]))
@@ -228,6 +228,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     before_voice = stage in ("prepare", "remarks")            # app/prepared.py: this run shows what it made, then stops
     done_before = {"approved": {*CONTENT_STEPS, "agent005"}, "remarks": {"agent001", "agent002"}}.get(stage, set())
     skip = frozenset(skip) | done_before
+    if stage == "prepare" and prepared.read(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id)):
+        prepared.again(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))                              # kept aside: a new try that failed erased a video ready to be approved (Maxwell 2/4, 2026-12-28)
     if stage != "approved" and stage != "remarks":
         prepared.clear(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))                              # what waited is about to be written over
     if stage == "remarks":                                       # the user looks at it right after: one correction by itself, not three (1.66 $ on Maxwell, 2026-12-28)

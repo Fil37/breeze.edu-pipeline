@@ -186,6 +186,15 @@ def case_not_lost():
         kept = prepared.read(CHANNEL, folder) or {}
         if prepared.marks(folder) == shown or kept.get("not_applied") or os.path.isdir(os.path.join(folder, prepared.BEFORE)):
             problems.append(f"remarks after a failure: {kept}")
+        shown = prepared.marks(folder)
+        run(root, ["--prepare"], broken="agent004")          # a new preparation that fails erased the one that waited (Maxwell 2/4, 2026-12-28)
+        kept = prepared.read(CHANNEL, folder) or {}
+        if prepared.marks(folder) != shown or "model down" not in str(kept.get("not_applied")):
+            problems.append(f"a new preparation that fails loses the one that waited: {kept}")
+        run(root, ["--prepare"])
+        kept = prepared.read(CHANNEL, folder) or {}
+        if not kept or kept.get("not_applied") or kept.get("rounds") != 1 or os.path.isdir(os.path.join(folder, prepared.BEFORE)):
+            problems.append(f"a new preparation after a failure: {kept}")
         _, _, code = run(root, ["--approved"], broken="agent010")
         if code != 1 or "model down" not in str((prepared.read(CHANNEL, folder) or {}).get("stopped")):
             problems.append("a stopped approval says nothing, or is « succeeded »")

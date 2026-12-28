@@ -636,9 +636,9 @@ def series_problems(scenes, part):
 BITS_SPELLED = re.compile(r"\b(?:z[ée]ro|un)(?:[\s,-]+(?:z[ée]ro|un)\b){2,}", re.I)
 
 
-SHOWN_BY = {"diode": {"RECTIFIER", "LED_RESISTOR", BUILT}, "capacitor": {"SMOOTHING", "RC_CHARGE", "OSCILLATOR", "TRANSISTOR_TAP", BUILT}, "switch": {"TRANSISTOR_SWITCH", "GATE_SWITCHES", "BREADBOARD", BUILT}, "lamp": {"TRANSISTOR_SWITCH", "LAMPS", "LED_RESISTOR", "PWM_LIGHT", "SMOOTHING", "BREADBOARD", "BIT_VALUES", BUILT},
+SHOWN_BY = {"diode": {"RECTIFIER", "LED_RESISTOR", BUILT}, "capacitor": {"SMOOTHING", "RC_CHARGE", "OSCILLATOR", "TRANSISTOR_TAP", BUILT}, "switch": {"TRANSISTOR_SWITCH", "GATE_SWITCHES", "BREADBOARD", BUILT}, "lamp": {"TRANSISTOR_SWITCH", "LAMPS", "LED_RESISTOR", "PWM_LIGHT", "SMOOTHING", "BREADBOARD", "BIT_VALUES", "GATE_SWITCHES", "MEMORY_LOOP", "RECTIFIER", "MAGNET_COIL", BUILT},
             "chip": {"CHIP_ZOOM", "HAIR_SCALE", "MICROCONTROLLER", "FPGA_GRID", "PHOTO", "CODE_RUN", "TEXT_BITS", BUILT}, "clock": {"TIMING_DIAGRAM", "RC_CHARGE", "MICROCONTROLLER", BUILT},
-            "wave": {"RECTIFIER", "SMOOTHING", "WAVE", "DOPPLER", "SOUND_STEPS", "INTERFERENCE", "TRANSISTOR_TAP", "AMPLIFIER", "SPECTRUM", "OSCILLATOR", "SKY_LIGHT", "ATOM_SPECTRUM", BUILT}}      # a microphone recalled by a switch (2026-12-25)
+            "wave": {"RECTIFIER", "SMOOTHING", "WAVE", "DOPPLER", "SOUND_STEPS", "INTERFERENCE", "TRANSISTOR_TAP", "AMPLIFIER", "SPECTRUM", "OSCILLATOR", "SKY_LIGHT", "ATOM_SPECTRUM", "HIGH_LOW", "LIGHT_WAVE", BUILT}}      # a microphone recalled by a switch (2026-12-25)
 DREW_BARS = {"DOUBLING", "MAGNITUDE_BARS", "RATE_CHAIN", "LOAN", "PERCENT_STEPS", "BASKET", "PAIRS", "BAR_CHART", "LIGHT_LIMIT", BUILT}
 
 
@@ -712,6 +712,9 @@ def closing_problems(state, others, domain, in_series=True):
             found.append(f"SUMMARY_FLOW draws growing bars for one figure, « {part['label']} »: \"symbol\" with this figure, and what it is as its label")
     if in_series and domain == "electronics":
         found += [f"SUMMARY_FLOW: its sentence names « {word} », that none of its parts shows: a part with its name as label (picture \"{kind}\" if the video drew one), or a sentence without it" for kind, word in named_not_drawn(state, domain)]
+    if in_series and found:                   # told what it may use too, not only what is refused: three answers turned in a circle, and the run stopped (Maxwell 2/4, 2026-12-28)
+        may = [f'"{k}"' for k, by in SHOWN_BY.items() if drew & (by - {BUILT}) and domain in CLOSING.get(k, (domain,))]
+        found[-1] += f" (the pictures this video showed and may recall: {', '.join(may)})" if may else ""
     strange = placed.new_amounts(state, others) if in_series else []
     if in_series and (why := two_ratios(state.get("sentence"), " | ".join(t for s in others for t in placed.steps_of(s) or []))):
         found.append(f"SUMMARY_FLOW: {why}")

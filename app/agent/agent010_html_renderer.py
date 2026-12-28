@@ -6603,7 +6603,7 @@ function enterBy(kind, t) {
 }
 let WORLD = null, CAMERA = [];
 function buildCamera() {
-  const keep = new Set(["bg", "strip", "title", "subtitle", "plan", "fade", "subs"]);
+  const keep = new Set(["bg", "strip", "title", "subtitle", "plan", "fade", "subs", "coming"]);      // "coming": enlarged with the drawing on the phone, it left the screen on both sides (2026-12-28)
   WORLD = el("div"); WORLD.id = "world";
   for (const child of [...stage.children]) if (!keep.has(child.id) && child !== PROGRESS) WORLD.append(child);
   stage.insertBefore(WORLD, document.getElementById("title"));
@@ -7122,7 +7122,7 @@ function portraitLayout() {
   }
   const strip = document.getElementById("strip");
   if (strip) { strip.style.top = `${below + 24}px`; below += 24 + 130; }
-  const area = {l: 40, r: W - 40, t: below + 50, b: H - 390 - 170 - (COMING ? 130 : 0)};     // above the subtitles and TikTok's caption
+  const area = {l: 40, r: W - 40, t: below + 50, b: H - 390 - 170 - (COMING ? COMING.offsetHeight + 30 : 0)};     // above the subtitles and TikTok's caption
   // the channel's logo stays a fixed size, top right (the user's choice): never enlarged with the drawing
   const mark = document.getElementById("watermark");
   if (mark) stage.append(mark);

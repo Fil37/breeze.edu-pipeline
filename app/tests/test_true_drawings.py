@@ -194,6 +194,15 @@ def case_second_chance():
         problems.append(f"a scene kept: {[s['narration_text'] for s in back]}")
     if series.impose({"scenes": [{"scene_id": 1, "told": [{"step": 1, "say": "On tape. Le processeur ne comprend pas ce texte."}]}]}, {"drawings": made["drawings"][:1]})["scenes"][0]["narration_text"].count("comprend") != 1:
         problems.append("a sentence of the drawing said twice")
+    # a drawing outside electronics also says what the voice must say, and what it may not (« la borne positive », a field that « s'écoule », 2026-12-27)
+    for text, wanted in (("Le champ électrique s'écoule de la borne positive.", 3), ("Le champ électrique de cette charge pousse les autres charges.", 0)):
+        told = show.series_problems([{"scene_id": 1, "narration_text": text, "show": {"piece": "FIELD_SOURCES", "state": {"kind": "charge"}}}], {})
+        if sum("not understood without" in w or "« borne »" in w or "nothing flows" in w for w in told) != wanted:
+            problems.append(f"« {text} »: {told}")
+    from app.pieces import physics
+    ends = [line[0][0] for line in physics.field_lines({"charges": [{"q": 1, "x": -2, "y": 0}, {"q": -1, "x": 2, "y": 0}]})]
+    if not any(x > 2.5 for x in ends):
+        problems.append("no field line reaches the − charge from its far side")
     named = lambda label: show.closing_problems({"parts": [{"picture": "chip", "label": label}]}, [of(1, "CODE_RUN", {"kind": "run"})], "electronics")      # noqa: E731
     if not any("drawn as a processor" in w for w in named("code machine")) or named("processeur"):
         problems.append("a processor closed under another name")

@@ -1,5 +1,6 @@
 """
 Maxwell's equations, one experiment each (« Les équations de Maxwell » stopped on 2026-12-27: no drawing could show them):
+  MAXWELL_RULES    the four rules on one board, each in a sentence, the ones of this video in colour (asked by the user, 2026-12-27)
   FIELD_SOURCES    where the two fields come from: a charge has lines that leave it, a magnet cut in two keeps two poles
   MAGNET_COIL      a magnet that moves in a coil lights a lamp, one that stops does not
   CAPACITOR_FIELD  what Maxwell added: between two plates nothing crosses, yet a compass turns while the electric field changes
@@ -33,8 +34,17 @@ def drawn(name, make):
         kind, D = state.get("kind", next(iter(KINDS[name]))), Drawing(width, height)
         says = make(kind, D, is_tall(width, height))
         out = D.out(says=says)
+        out.update(must=MUST.get((name, kind), []), never=NEVER if name == "FIELD_SOURCES" else [])
         return cut(out, state["upto"]) if "upto" in state else out
     return draw
+
+
+# what the voice has to say for the picture to be understood, and what it may not say (part 1 of 2026-12-27: « champ magnétique » never said, « la borne positive », a field that « s'écoule »)
+PUSHES = (r"\bpouss\w+", "what an electric field does: « il pousse les charges »")
+MUST = {("FIELD_SOURCES", "charge"): [(r"champ électrique", "« champ électrique »"), PUSHES], ("FIELD_SOURCES", "magnet"): [(r"champ magnétique", "the name of these lines: « le champ magnétique » of the magnet")],
+        ("MAGNET_COIL", "speed"): [(r"champ magnétique", "« un champ magnétique qui change »"), (r"champ électrique", "« crée un champ électrique »")],
+        ("CAPACITOR_FIELD", "charge"): [(r"\bimagin\w+", "« imaginons une boussole »: a real one would hardly move there")]}
+NEVER = [(r"\bbornes?\b", "« borne » is a battery's: « la charge positive »"), (r"\bs'écoul\w+|\bcoul(?:e|ent)\b", "nothing flows along a field line: it tells which way a charge is pushed")]
 
 
 def law(layer, D, up, lines, formula):
@@ -79,13 +89,17 @@ def sources(kind, D, up):
         body(D.layer(), at[0], "+", RED, "charge +")
         two = D.layer()
         rays(two, at[0], True)
+        far = [(ball + 24) + (reach - ball - 34) * (k / 20) ** 2 for k in range(21)]      # a small charge put down there: pushed away, between two lines
+        turn = math.pi / 12
+        two.anim("circle", {"cx": [at[0] + d * math.cos(turn) for d in far], "cy": [cy - d * math.sin(turn) for d in far]}, 2.0, loop=True, r=14.0 if up else 18.0, fill=RED, c="ink", w=3)
+        two.anim("text", {"x": [at[0] + d * math.cos(turn) for d in far], "y": [cy - d * math.sin(turn) + 9 for d in far]}, 2.0, loop=True, s="+", size=26, c="#FFFFFF", anchor="middle", bold=True)
         two.text(at[0], cy + reach + 44, "les lignes partent", size=size, c=ORANGE, bold=True)
         three = D.layer()
         body(three, at[1], "−", BLUE, "charge −")
         rays(three, at[1], False)
         three.text(at[1], cy + reach + 44, "les lignes arrivent", size=size, c=ORANGE, bold=True)
         law(D.layer(), D, up, ["le champ électrique", "vient des charges"], "∇·E = ρ / ε₀")
-        return ["one + charge, alone, at rest", "its electric field: orange lines that leave it on every side", "a − charge, alone: the lines arrive on it",
+        return ["one + charge, alone, at rest", "its electric field: orange lines that leave it on every side; a small + charge put down there is pushed away along them", "a − charge, alone: the lines arrive on it",
                 "the rule: the electric field comes from the charges; below, how Maxwell writes it (first equation: shown, never read aloud nor explained sign by sign)"]
     long, thick = (300, 52) if up else (460, 66)
     x, rows = w / 2, (150, 352, 470) if up else (150, 352, 480)
@@ -110,6 +124,55 @@ def sources(kind, D, up):
     law(D.layer(), D, up, ["on ne trouve jamais", "un pôle tout seul"], "∇·B = 0")
     return ["a magnet with its two poles, N and S; its field lines (purple) leave the N pole and come back by the S pole", "the magnet cut in two: each half has its own N and its own S",
             "cut again: four small magnets, two poles each, always", "the rule: never a pole alone, the magnetic lines always come back; below, how Maxwell writes it (second equation: shown, never read aloud nor explained sign by sign)"]
+
+
+# ---- MAXWELL_RULES
+RULES = ("une charge crée un champ électrique", "un aimant garde toujours deux pôles", "un champ magnétique qui change crée un champ électrique", "un courant, ou un champ électrique qui change, crée un champ magnétique")
+
+
+def rules_problem(state):
+    lit = state.get("lit", [1, 2])
+    if not (isinstance(lit, list) and 1 <= len(lit) <= 4 and all(type(n) is int and 1 <= n <= 4 for n in lit) and len(set(lit)) == len(lit)):
+        return 'MAXWELL_RULES "lit": the numbers, 1 to 4, of the rules this video shows'
+    return upto_problem(state, "MAXWELL_RULES", 5)
+
+
+def rules_draw(state, width, height):
+    from app.pieces.draw import cut
+    up, D, lit = is_tall(width, height), Drawing(width, height), state.get("lit", [1, 2])
+    size, one = 26 if up else 34, D.layer()
+    for n, (name, does, tint) in enumerate((("champ électrique", "pousse les charges", ORANGE), ("champ magnétique", "fait tourner une boussole", PURPLE))):
+        cx, reach, y = width * (0.25 + 0.5 * n), 120 if up else 210, 78 if up else 100
+        one.text(cx, 30, name, size=size, c=tint, bold=True)
+        for dy in (-26, 0, 26):
+            one.line(cx - reach, y + dy, cx + reach, y + dy, c=tint, w=4, arrow=True)
+        if n == 0:
+            xs = [cx - reach * 0.75 + reach * 1.4 * (k / 20) ** 2 for k in range(21)]
+            one.anim("circle", {"cx": xs}, 1.8, loop=True, cy=float(y), r=20.0, fill=RED, c="ink", w=3)
+            one.anim("text", {"x": xs}, 1.8, loop=True, y=float(y + 11), s="+", size=32, c="#FFFFFF", anchor="middle", bold=True)
+        else:
+            one.circle(cx, y, 36, fill="card", c="ink", w=4)
+            turn = [math.radians(90 * max(0.0, 1 - k / 12)) for k in range(25)]
+            for way, c in ((-1, "muted"), (1, RED)):
+                one.anim("line", {"x2": [cx + way * 28 * math.cos(a) for a in turn], "y2": [y - way * 28 * math.sin(a) for a in turn]}, 2.4, loop=True, x1=float(cx), y1=float(y), c=c, w=8)
+        one.text(cx, y + (74 if up else 82), does, size=size - 2, c="text", bold=True)
+    top, row, high = (182, 126, 114) if up else (218, 112, 98)
+    for n, words in enumerate(RULES, 1):
+        layer, y = D.layer(), top + row * (n - 1)
+        on, tint = n in lit, ORANGE if n in (1, 3) else PURPLE
+        layer.rect(4 if up else 20, y, width - (8 if up else 40), high, fill="card", c=tint if on else "border", sw=5 if on else 2, rx=12)
+        layer.circle(48 if up else 84, y + high / 2, 26 if up else 30, fill=tint if on else "muted", c=None, w=0)
+        layer.text(48 if up else 84, y + high / 2 + 12, n, size=34, c="#FFFFFF", bold=True)
+        lines = [words]
+        if up and len(words) > 34:
+            at = min((k for k, ch in enumerate(words) if ch == " "), key=lambda k: abs(k - len(words) / 2))
+            lines = [words[:at], words[at + 1:]]
+        for k, line in enumerate(lines):
+            layer.text(92 if up else 146, y + high / 2 + size * 0.36 + (k - (len(lines) - 1) / 2) * 36, line, size=size, c="text" if on else "muted", anchor="start", bold=True)
+    out = D.out(says=["the two fields, side by side: an electric field pushes the charges, a magnetic field turns a compass; the equations of Maxwell are four rules about them"]
+                + [f"rule {n}: « {words} »" + (", in colour: this video shows it" if n in lit else ", in grey: another video") for n, words in enumerate(RULES, 1)],
+                must=[(r"\b(?:quatre|4) (?:règles|lois|équations)", "« ce sont quatre règles »"), PUSHES, (r"\bboussole", "what a magnetic field does: « il fait tourner une boussole »")], never=NEVER)
+    return cut(out, state["upto"]) if "upto" in state else out
 
 
 # ---- MAGNET_COIL
@@ -351,8 +414,11 @@ def light(kind, D, up):
 
 SHOWN_LAST = 'the equation is only seen, at the last step, after its rule in words; initial_state {"kind": "%s"} (optional "upto": how many steps are drawn, from 1)'
 PIECES = {
+    "MAXWELL_RULES": Piece(WIDE, rules_problem, rules_draw,
+                           '{"step": n} the first n layers: 1 the two fields and what each does: the electric one pushes the charges, the magnetic one turns a compass, 2 to 5 the four rules, one sentence each, one a step; '
+                           'initial_state {"lit": [1, 2]} ("lit": the rules this video shows, in colour, the others stay grey). To open the first video on Maxwell\'s equations: it says at once what they are; no symbol of mathematics', TALL),
     "FIELD_SOURCES": Piece(WIDE, problem_of("FIELD_SOURCES"), drawn("FIELD_SOURCES", sources),
-                           '{"step": n} the first n layers; in this order: kind "charge": 1 a + charge alone, 2 its electric lines leave it, 3 a − charge alone: the lines arrive on it, 4 the rule: the electric field comes from the charges; '
+                           '{"step": n} the first n layers; in this order: kind "charge": 1 a + charge alone, 2 its electric lines leave it and push a small + charge away, 3 a − charge alone: the lines arrive on it, 4 the rule: the electric field comes from the charges; '
                            'kind "magnet": 1 a magnet, its lines go from N to S, 2 cut in two: each half has a N and a S, 3 cut in four: the same, 4 the rule: never a pole alone; ' + SHOWN_LAST % "charge", TALL),
     "MAGNET_COIL": Piece(WIDE, problem_of("MAGNET_COIL"), drawn("MAGNET_COIL", induction),
                          '{"step": n} the first n layers; in this order: kind "move": 1 a coil joined to a lamp, a magnet at rest beside it: lamp off, 2 the magnet goes in and out: lamp lit, 3 it stops inside the coil: lamp off, 4 what counts: the field changes; '
@@ -365,6 +431,7 @@ PIECES = {
                         '{"step": n} the first n layers; in this order: kind "chain": 1 a charge shaken, its electric field changes, 2 it makes a magnetic field, 3 that one makes an electric field further, 4 the wave goes on by itself, even in empty space; '
                         'kind "wave": 1 the wave moving, electric and magnetic across each other, 2 the two measured numbers, 3 the speed they give: about 300 000 km/s, 4 it is the speed of light; ' + SHOWN_LAST.replace("the equation is only seen, at the last step, after its rule in words; ", "") % "chain", TALL)}
 WHAT = {
+    "MAXWELL_RULES": "what Maxwell's equations are: the two fields and what each does, then the four rules in one sentence each, the ones this video shows in colour: the first picture of a video that asks what these equations are",
     "FIELD_SOURCES": "where an electric field and a magnetic field come from: lines that leave a + charge and arrive on a − one (kind charge), a magnet cut in two, then in four, that always keeps two poles (kind magnet): the first two equations of Maxwell",
     "MAGNET_COIL": "how a magnet lights a lamp without a battery (induction, a dynamo, a generator): it moves in a coil, the lamp is lit, it stops, the lamp is off (kind move); slowly or fast (kind speed): Faraday's law, the third equation of Maxwell",
     "CAPACITOR_FIELD": "what Maxwell added (the displacement current): a capacitor being charged, nothing crosses the empty space, yet a compass turns there while the electric field changes (kind charge), beside a wire (kind add): the fourth equation of Maxwell",

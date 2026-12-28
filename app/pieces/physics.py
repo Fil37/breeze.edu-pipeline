@@ -108,6 +108,15 @@ def field_lines(state):
                 line = _trace(f, cx + 0.2 * math.cos(a), cy + 0.2 * math.sin(a), -1,
                               lambda x, y: math.hypot(x - charges[0][1], y) < 0.22)
                 lines.append(line[::-1])
+    elif sign > 0:                       # what comes from far away to a − charge: nothing was drawn on its other side, as if the field stopped there (part 1 on Maxwell, 2026-12-27)
+        plus = [c for c in charges if c[0] > 0]
+        for q, cx, cy in [c for c in charges if c[0] < 0]:
+            n = int(round(8 * min(abs(q), 3)))
+            for k in range(n):
+                a = 2 * math.pi * (k + 0.5) / n
+                back = _trace(f, cx + 0.2 * math.cos(a), cy + 0.2 * math.sin(a), -1, lambda x, y: any(math.hypot(x - px, y - py) < 0.22 for _, px, py in plus))
+                if len(back) > 2 and all(math.hypot(back[-1][0] - px, back[-1][1] - py) > 0.35 for _, px, py in plus):
+                    lines.append(back[::-1])
     return lines
 
 
@@ -177,9 +186,9 @@ def field_draw(state, width, height):
     note = D.layer()
     name = ("Champ magnétique d'un courant" if magnetic else "Champ magnétique d'un aimant" if state.get("magnet")
             else "Champ électrique")
-    note.rect(8, 4, 640, 80, fill="card", c="border", sw=2, rx=8)      # the lines went through the words
-    note.text(24, 36, name, size=26, c="text", anchor="start", bold=True)
-    note.text(24, 70, "Les lignes ne se croisent jamais ; serrées = champ intense", size=21, c="muted", anchor="start")
+    note.rect(8, 4, 900, 92, fill="card", c="border", sw=2, rx=8)      # the lines went through the words
+    note.text(24, 40, name, size=32, c="text", anchor="start", bold=True)
+    note.text(24, 80, "Les lignes ne se croisent jamais ; serrées = champ intense", size=29, c="muted", anchor="start")
     if state.get("probe") and not magnetic and not state.get("magnet"):
         f = _field(state)
         px, py = state["probe"]

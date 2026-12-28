@@ -281,6 +281,8 @@ A doubt is REAL only when one of these is true, and you can quote it:
 - the voice says something false (a wrong fact, a wrong sum);
 - the voice and the screen contradict each other: another figure, another thing, an arrow, a colour or an action the voice describes and the screen does not have;
 - a beginner is lost: a technical word that no scene so far explains or shows, or a step missing between two sentences;
+- the thing the video is about is shown but its name is never said, or the voice announces a set (« quatre règles ») and says nothing at all of the ones it leaves for later;
+- a verb or an image of the voice tells a beginner something untrue (a field that « s'écoule », a « borne » for a charge): an image is no excuse;
 - the drawing has nothing to do with what the voice explains;
 - the video stops before its answer: the cause or the result its question asks for is never said in words, only left to be guessed on the drawing.
 It is NOT real when it only wishes for another or a richer drawing, a component, an arrow or a value the voice does not speak of; wants a word said that the voice does without; refuses a figure rounded to the unit; says a right figure has no source or no formula; repeats a rule; finds an
@@ -290,7 +292,7 @@ Answer with JSON only: {{"checks": [{{"n": 1, "real": false, "voice": "<the word
 
 
 # « débutant : ... sans que leur traduction soit expliquée » was dropped with « the scene already shows it », no words to prove it, and the user was lost exactly there (2026-12-27)
-STEP_MISSING = re.compile(r"^\s*débutant.{0,400}?(?:sans (?:que|étape|expli|dire|montrer)|étape|manqu|pas (?:expliqu|dit)|jamais (?:expliqu|dit)|distinguer|deux sens)", re.I | re.S)
+STEP_MISSING = re.compile(r"^\s*débutant.{0,400}?(?:sans (?:que|étape|expli|dire|montrer)|étape|manqu|pas (?:expliqu|dit)|jamais (?:expliqu|dit|donn|nomm|défini|prononc)|(?:sans|pas|jamais) (?:être )?nomm|n.en (?:avoir )?(?:présent|montr|expliqu|cit)\w* que|que (?:une|deux|trois) (?:sur|des)|distinguer|deux sens)", re.I | re.S)
 
 
 def quoted(proof, voice):

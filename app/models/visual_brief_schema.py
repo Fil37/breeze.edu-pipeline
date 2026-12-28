@@ -161,6 +161,7 @@ class ComponentType(str, Enum):
     RAINDROP = "RAINDROP"
     PIXEL_MIX = "PIXEL_MIX"
     RECTIFIER = "RECTIFIER"
+    MAXWELL_RULES = "MAXWELL_RULES"
     FIELD_SOURCES = "FIELD_SOURCES"          # app/pieces/maxwell.py, 2026-12-27
     MAGNET_COIL = "MAGNET_COIL"
     CAPACITOR_FIELD = "CAPACITOR_FIELD"

@@ -254,6 +254,13 @@ def case_confirmed():
         qa.confirm(doubt, [scene(1, "Ensuite, un programme traduit la ligne en ordres.", LOAN), scene(2, "Ces ordres sont des bits.", LOAN)], {}, lambda p, said=said: {"checks": [{"n": 1, "real": False, "explained": said, "why": "x"}]})
         if doubt[0]["severity"] != wanted:
             got.append(f"a missing step, « {said} »: {doubt[0]['severity']}")
+    voice = "Les équations de Maxwell forment quatre règles reliant ces champs."      # part 1 on Maxwell, 2026-12-27: these three were dropped, two of them were why nobody could follow
+    for text, wanted in (("débutant : les lignes de l'aimant sont montrées, mais le nom « champ magnétique » n'est jamais donné.", "blocking"), ("débutant : la conclusion annonce quatre règles après n'en avoir présenté que deux.", "blocking"),
+                         ("débutant : l'exemple du ballon frotté serait plus parlant.", "informative")):
+        doubt = [issue("1", text)]
+        qa.confirm(doubt, [scene(1, voice, LOAN)], {}, lambda p: {"checks": [{"n": 1, "real": False, "explained": "", "why": "x"}]})
+        if doubt[0]["severity"] != wanted:
+            got.append(f"« {text} »: {doubt[0]['severity']}")
     return report("8. a doubt of the review needs its proof", [] if got == ["blocking", "informative", "informative"] else [str(got)])
 
 

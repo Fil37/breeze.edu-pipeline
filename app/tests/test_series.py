@@ -72,6 +72,13 @@ def case_file():
                 past.append(part["concept"])
             if series.pending("c", past) is not None:
                 problems.append("a finished series still gives a part")
+            newer = series.add("c", {**PLAN, "subject": "Une série plus récente"}, RESEARCH)      # the one worked on last goes on first (the user, 2026-12-28)
+            one = [series.label(newer, 0)]
+            if series.pending("c", one)[0]["subject"] != newer["subject"] or series.pending("c", [])[0]["subject"] == newer["subject"]:
+                problems.append("the series worked on last does not go on first, or a new one passes before an older one")
+            if series.pending("c", [series.label(made, 0), *one])[0]["subject"] != made["subject"]:
+                problems.append("two series begun: the one made last is not the one that goes on")
+            agent.save_json(series._path("c"), {"series": [made]})
             from app.pieces import story                   # a switch never open beside the lamp it lights (2026-12-23)
             for w, h in ((1500, 620), (900, 1200)):
                 drawn = json.dumps(story.summary_draw({"parts": [{"picture": "switch", "label": "a"}, {"picture": "lamp", "label": "b"}, {"picture": "chip", "label": "c"}]}, w, h))

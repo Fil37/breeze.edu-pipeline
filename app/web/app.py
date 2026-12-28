@@ -227,7 +227,7 @@ FRENCH = {
     "quality check": "contrôle qualité", "rendering": "rendu", "metadata": "métadonnées", "publication": "publication",
     "Step": "Étape", "Elapsed": "Écoulé", "Left": "Restant", "Ends around": "Fin vers", "Spent so far": "Dépensé",
     "Prepare": "Préparer", "stops before the voice: you see the plan and the pictures first": "s'arrête avant la voix : tu vois d'abord le plan et les images",
-    "Start directly": "Lancer directement", "about": "environ", "Waits for your yes": "Attend ton accord", "No voice paid yet.": "Aucune voix payée pour l'instant.",
+    "Start directly": "Lancer directement", "about": "environ", "Waits for your yes": "Attend ton accord", "Left empty, this comes next:": "Case vide, voici la suite :", "part": "partie", "No voice paid yet.": "Aucune voix payée pour l'instant.",
     "Approve and make the video": "Valider et lancer", "Send my remarks": "Envoyer mes remarques", "The parts of this subject": "Les parties de ce sujet", "this video": "cette vidéo",
     "Still said wrong by the check": "Ce que le contrôle trouve encore à redire", "Your remark on this scene (optional)": "Ta remarque sur cette scène (facultatif)",
     "Your remark on the whole video (optional)": "Ta remarque sur toute la vidéo (facultatif)", "scene": "scène", "characters of voice": "caractères de voix", "spent so far": "dépensé jusqu'ici",
@@ -393,7 +393,7 @@ def channel(channel_id):
     live = run_live(data["route"]["channel_id"])
     waiting = prepared.view(data["route"]["channel_id"], os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, data["route"]["channel_id"]))
     history = page.load_json(os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, "costs_history.json"))
-    return render_template("breeze_page.html", active="channel", web_runs=runs, busy=busy_reason(), waiting=waiting, prepare_cost=prepared.usual_cost(history),
+    return render_template("breeze_page.html", active="channel", web_runs=runs, busy=busy_reason(), waiting=waiting, to_come=parts_to_come(data["route"], settings), prepare_cost=prepared.usual_cost(history),
                            live=live, live_text=live and live_text(live),
                            run_why=translate(request.args.get("why")) if request.args.get("why") in CANCEL_REASONS else None,
                            run_message=request.args.get("run"), publish_message=request.args.get("publish"),
@@ -514,6 +514,15 @@ def pid_alive(pid):
     return alive(pid)
 
 
+def log_says_critical(run):
+    """The orchestrator's last line of the channel, « breeze_(physics)  critical  001:healthy … », in the run's log."""
+    try:
+        with open(os.path.join(app.config.get("RUNS_DIR") or RUNS_DIR, f"{run.get('name')}.log"), encoding="utf-8", errors="replace") as f:
+            return any(re.match(rf"\s*{re.escape(str(run.get('channel')))}\s+critical\s+001:", line) for line in f.readlines()[-12:])
+    except OSError:
+        return False
+
+
 def web_runs():
     """The runs started from the site, newest first: {name, channel, topic, skip, started_at, state, code}."""
     runs_dir = app.config.get("RUNS_DIR") or RUNS_DIR
@@ -527,7 +536,8 @@ def web_runs():
         proc = RUNNING.get(run.get("name"))
         code = proc.poll() if proc else None
         alive = code is None if proc else pid_alive(run.get("pid"))
-        state = "running" if alive else ("succeeded" if code in (0, None) else "failed")
+        ended_badly = code is None and not alive and log_says_critical(run)        # started before the site was restarted: its exit code is lost
+        state = "running" if alive else ("succeeded" if code in (0, None) and not ended_badly else "failed")
         if run.get("cancelled_at") and not alive:     # stopped by its Cancel button (exit 130, or not ours: None)
             state = "cancelled"
         run.update(state=state, code=code)
@@ -669,6 +679,8 @@ def run_start():
     argv = [sys.executable, ORCHESTRATOR, "--channel", channel_id]
     if stage in ("prepare", "approved"):
         argv.append("--" + stage)
+    settings, route = page.load_json(os.path.join(page.SCHEMAS_DIR, "settings.json")) or {}, page.find_route(page.routes(), channel_id)
+    coming = "" if topic or request.form.get("story") == "1" else next((p["question"] for p in parts_to_come(route, settings)), "")       # read before it starts: what an empty subject means
     if remarks:
         argv.append("--remarks=" + json.dumps(remarks, ensure_ascii=False))
     if stage in ("approved", "remarks"):
@@ -687,7 +699,7 @@ def run_start():
     proc = (app.config.get("LAUNCHER") or start_process)(argv, os.path.join(runs_dir, name + ".log"))
     RUNNING[name] = proc
     with open(os.path.join(runs_dir, name + ".json"), "w", encoding="utf-8") as f:
-        json.dump({"name": name, "channel": channel_id, "topic": topic, "skip": skip, "story": story, "stage": stage, "pid": getattr(proc, "pid", None),
+        json.dump({"name": name, "channel": channel_id, "topic": topic or coming, "skip": skip, "story": story, "stage": stage, "pid": getattr(proc, "pid", None),
                    "started_at": time.strftime("%Y-%m-%d %H:%M:%S")}, f, ensure_ascii=False)
     return redirect(target + "?run=started#run")
 
@@ -886,6 +898,16 @@ def video(channel_id):
     if path is None:
         abort(404)
     return send_file(path, mimetype="video/mp4", conditional=True)     # range requests: the player can seek
+
+
+def parts_to_come(route, settings):
+    """The parts an empty subject would take, in order; a page is never lost for them."""
+    from app import series
+    try:
+        return series.to_come(route["channel_id"], route.get("domain"), settings)
+    except Exception as exc:      # noqa: BLE001 (said in the log, the page goes on without it)
+        app.logger.warning("the parts to come of %s: %s", route["channel_id"], exc)
+        return []
 
 
 @app.route("/prepared/<name>/<path:channel_id>")

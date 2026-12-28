@@ -227,12 +227,27 @@ def add(channel_id, planned, research):
 
 
 def pending(channel_id, past):
-    """(series, index) of the next part to make, the oldest unfinished series first; None when all are over."""
-    for series in load(channel_id):
-        for index in range(len(series["parts"])):
-            if label(series, index) not in past:
-                return series, index
-    return None
+    """(series, index) of the next part to make; None when all are over. `past`: the subjects made, newest first."""
+    return next(iter(waiting(channel_id, past)), None)
+
+
+def waiting(channel_id, past):
+    """[(series, index)] of every part still to make: the series worked on last goes on first, those never begun after, the oldest first. The oldest
+    came first whatever had just been published: after Maxwell 1/4, an empty subject went to a series on the Moon (the user, 2026-12-28)."""
+    past = list(past)
+
+    def last_made(series):
+        return min((past.index(label(series, i)) for i in range(len(series["parts"])) if label(series, i) in past), default=len(past))
+    return [(s, i) for s in sorted(load(channel_id), key=last_made) for i in range(len(s["parts"])) if label(s, i) not in past]
+
+
+def to_come(channel_id, domain, settings):
+    """The page's « empty: … »: [{"subject", "part", "parts", "question"}] in the order agent001 takes them; [] when it would look for a new subject."""
+    from app.agent.agent001_conceptresearcher import past_topics
+    from app.pieces.show import drawn_channel
+    if not enabled(settings) or domain == "language" or not drawn_channel(channel_id) or not load(channel_id):
+        return []
+    return [{"subject": s["subject"], "part": i + 1, "parts": len(s["parts"]), "question": s["parts"][i]["question"]} for s, i in waiting(channel_id, past_topics(channel_id))]
 
 
 def asked(channel_id, topic):

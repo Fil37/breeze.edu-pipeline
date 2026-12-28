@@ -258,6 +258,14 @@ def case_site():
     post(stage="approved")
     if "--approved" not in started[-1].argv or any(a.startswith("--topic") for a in started[-1].argv):
         problems.append(f"approved: {started[-1].argv}")
+    started[-1].code = 0
+    name = max(n[:-5] for n in os.listdir(os.path.join(root, "runs")) if n.endswith(".json"))
+    with open(os.path.join(root, "runs", name + ".log"), "a") as f:
+        f.write(f"  {t.CHANNEL}       critical     001:skipped 010:critical\n")
+    kept, t.web.RUNNING = t.web.RUNNING, {}                    # the site restarted: only the log knows
+    if next(r["state"] for r in t.web.web_runs() if r["name"] == name) != "failed":
+        problems.append("after a restart of the site, a run that stopped is « succeeded »")
+    t.web.RUNNING = kept
     if post(stage="nope").status_code not in (302, 400):
         problems.append("an unknown stage")
     t.done()

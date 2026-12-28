@@ -92,7 +92,7 @@ def run(root, argv, qa="healthy", seen=(), gate=(), broken=None):
     try:
         for n, v in patched.items():
             setattr(orchestrator, n, v)
-        provenance.INSTANCE_DIR, prepared._folder = root, lambda c: os.path.join(root, c)
+        provenance.INSTANCE_DIR, prepared._folder = root, lambda c: (_ for _ in ()).throw(AssertionError("the run looked in the real folder: a test erased what waited there (2026-12-28)"))
         with contextlib.redirect_stdout(out):
             orchestrator.main(["--channel", CHANNEL, *argv])
     except SystemExit as exc:

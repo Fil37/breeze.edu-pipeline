@@ -199,10 +199,10 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
             print(f"WARNING cancelled run not recorded: {exc}", file=sys.stderr)
         raise
     finally:                                      # whatever stopped it, what the user had been shown is not lost
-        if stage == "remarks" and not prepared.read(route["channel_id"]):
-            prepared.restore(route["channel_id"], "the run stopped before its end" if progress.data.get("state") == "cancelled" else _last_error(run_id, route["channel_id"]), costs.models_spent())
-        elif stage == "approved" and not prepared.read(route["channel_id"]):
-            prepared.stopped(route["channel_id"], "the run stopped before its end")
+        if stage == "remarks" and not prepared.read(route["channel_id"], folder=os.path.join(INSTANCE_DIR, route["channel_id"])):
+            prepared.restore(route["channel_id"], "the run stopped before its end" if progress.data.get("state") == "cancelled" else _last_error(run_id, route["channel_id"]), costs.models_spent(), folder=os.path.join(INSTANCE_DIR, route["channel_id"]))
+        elif stage == "approved" and not prepared.read(route["channel_id"], folder=os.path.join(INSTANCE_DIR, route["channel_id"])):
+            prepared.stopped(route["channel_id"], "the run stopped before its end", folder=os.path.join(INSTANCE_DIR, route["channel_id"]))
     progress.finish("finished")
     return result
 
@@ -229,7 +229,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     done_before = {"approved": {*CONTENT_STEPS, "agent005"}, "remarks": {"agent001", "agent002"}}.get(stage, set())
     skip = frozenset(skip) | done_before
     if stage != "approved" and stage != "remarks":
-        prepared.clear(channel_id)                              # what waited is about to be written over
+        prepared.clear(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))                              # what waited is about to be written over
     if stage == "remarks":                                       # the user looks at it right after: one correction by itself, not three (1.66 $ on Maxwell, 2026-12-28)
         settings = {**settings, "max_revisions": min(1, settings.get("max_revisions", 3))}
     statuses = {name: "not_run" for name in AGENTS}          # nine agents per channel, in pipeline order
@@ -323,7 +323,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
 
     def show_it(problems=()):
         """Stops here, nothing paid for the voice: what was made waits for the user on the channel's page."""
-        kept = prepared.mark(channel_id, run_id, costs.models_spent(), problems)
+        kept = prepared.mark(channel_id, run_id, costs.models_spent(), problems, folder=os.path.join(INSTANCE_DIR, channel_id))
         statuses.update({name: "skipped" for name in delivery_steps})
         if problems:
             statuses["agent005"] = "not_healthy"
@@ -338,11 +338,11 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     if stage == "remarks":
         scenes = [str(s.get("scene_id")) for s in (load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes") or []]
         asked = prepared.feedback(remarks, scenes)
-        prepared.free_scenes(channel_id, {i["scene_id"] for i in asked["blocking_issues"]})
-        prepared.again(channel_id)
+        prepared.free_scenes(channel_id, {i["scene_id"] for i in asked["blocking_issues"]}, folder=os.path.join(INSTANCE_DIR, channel_id))
+        prepared.again(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))
         os.environ[QA_FEEDBACK_ENV] = json.dumps(asked, ensure_ascii=False)
     if stage == "approved":
-        prepared.accept(channel_id)
+        prepared.accept(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))
     try:
         written = all(step(name) for name in CONTENT_STEPS)      # all() stops at the first critical
     finally:
@@ -495,7 +495,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     duration = round(time.perf_counter() - start, 3)
     finished_at = utc_now()
     overall = overall_status(statuses)
-    if before_voice and prepared.read(channel_id):
+    if before_voice and prepared.read(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id)):
         overall = "prepared"                                    # not a video: « healthy » counted its subject as made, and the series went on to the next part (2026-12-28)
 
     reports = load_json(REPORTS_PATH) or []
@@ -508,10 +508,10 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     research = load_json(os.path.join(INSTANCE_DIR, channel_id, "research.json"))
     topic = research.get("concept") if statuses["agent001"] in ("healthy", "not_healthy") or stage in ("approved", "remarks") else None
     if stage == "approved" and statuses["agent008"] in ("healthy", "not_healthy", "skipped") and statuses[RENDERER] in ("healthy", "not_healthy"):
-        prepared.clear(channel_id)                              # delivered: nothing waits any more
+        prepared.clear(channel_id, folder=os.path.join(INSTANCE_DIR, channel_id))                              # delivered: nothing waits any more
     elif stage == "approved":
         why = next((f"{t['agent']}: {t['error']}" for t in reversed(timings) if t.get("status") == "critical" and t.get("error")), "")
-        prepared.stopped(channel_id, why or f"{', '.join(n for n, s in statuses.items() if s == 'critical') or 'the run'} stopped")
+        prepared.stopped(channel_id, why or f"{', '.join(n for n, s in statuses.items() if s == 'critical') or 'the run'} stopped", folder=os.path.join(INSTANCE_DIR, channel_id))
         print(f"  {channel_id}: approved, not finished: {why}", flush=True)
     run_rows = [r for r in load_json(ROWS_PATH) or [] if r["run_id"] == run_id and r["channel"] == channel_id]
     video_url = next((r["data"]["url"] for r in run_rows if r["stage"] == "publish" and r["data"].get("url")), None)
@@ -669,7 +669,7 @@ def main(argv=None):
     load_json(REPORTS_PATH)  # fails loudly here if reports.json is corrupted, before any work
     if not settings or not routes or not words:
         sys.exit("settings.json, routes.json and words.json must exist in app/schemas/")
-    if args.stage in ("approved", "remarks") and not prepared.read(args.channel):
+    if args.stage in ("approved", "remarks") and not prepared.read(args.channel, folder=os.path.join(INSTANCE_DIR, args.channel)):
         sys.exit(f"{args.channel}: nothing prepared is waiting (or its files changed since): prepare the video again")
     if args.channel and not any(route["channel_id"] == args.channel for route in routes):
         sys.exit(f"--channel: {args.channel!r} is not in routes.json (known: {', '.join(r['channel_id'] for r in routes)})")

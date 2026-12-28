@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import types
@@ -22,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app.agent as helpers                             # noqa: E402
 from app import prepared, provenance                    # noqa: E402
 from app.agent import agent000_breeze as orchestrator   # noqa: E402
+from app.agent import agent008_platformpublisher        # noqa: E402
 
 CHANNEL = "breeze_(test)"
 ROUTE = {"channel_id": CHANNEL, "name": "Test", "domain": "electronics", "schedule_cron": "0 6 * * *", "enabled": True}
@@ -38,7 +40,7 @@ def write(folder, name, content):
         json.dump(content, f, ensure_ascii=False)
 
 
-def run(root, argv, qa="healthy", seen=(), gate=()):
+def run(root, argv, qa="healthy", seen=(), gate=(), broken=None):
     """The orchestrator on stubs: [(agent, its feedback)], what it printed."""
     folder, called = os.path.join(root, CHANNEL), []
     write(os.path.join(root, "schemas"), "settings.json", {"max_revisions": 1})
@@ -52,6 +54,8 @@ def run(root, argv, qa="healthy", seen=(), gate=()):
         def go(channel_id, settings, routes):
             told = os.environ.get(orchestrator.QA_FEEDBACK_ENV)
             called.append((name, json.loads(told) if told else None))
+            if name == broken:
+                return {"status": "critical", "output_path": None, "error": "model down"}
             if name == "agent001":
                 write(folder, "research.json", {"concept": "C"})
             if name == "agent003":
@@ -59,8 +63,12 @@ def run(root, argv, qa="healthy", seen=(), gate=()):
             if name == "agent004":
                 write(folder, "storyboard.json", {"n": len(called), "scenes": []})
             if name == "agent005":
-                write(folder, "qa.json", {"reject_to": "agent003", "issues": [{"scene_id": "1", "text": "faux", "severity": "blocking"}]})
+                write(folder, "qa.json", {"verdict": "pass" if qa == "healthy" else "reject", "blocking_count": 0 if qa == "healthy" else 1, "reject_to": "agent003", "issues": [{"scene_id": "1", "text": "faux", "severity": "blocking"}]})
                 return {"status": qa, "output_path": None, "error": None}
+            if name in ("agent010", "agent008"):              # their REAL condition on the review: stubbed away, it hid that an approved video was refused (2026-12-28)
+                refused = agent008_platformpublisher.qa_problem(folder)
+                if refused:
+                    return {"status": "critical", "output_path": None, "error": refused}
             if name == "agent010":
                 write(folder, "render_manifest.json", {"gate": gate.pop(0) if gate else []})
             return {"status": "healthy", "output_path": None, "error": None}
@@ -144,12 +152,47 @@ def case_remarks_and_yes():
         called, _, _ = run(root, ["--approved"], gate=[["scene 2: overlap"]], qa="revision_needed", seen=[wrong])      # the reviewer would send the text back: it is not asked
         if names(called).count("agent010") != 2 or "agent004" not in names(called) or {"agent003", "agent005"} & set(names(called)):
             problems.append(f"approved, then a defect of the page: {names(called)}")
+        run(root, ["--prepare"], qa="revision_needed")          # the reviewer still says no, the user says yes
+        called, _, _ = run(root, ["--approved"])
+        if "agent008" not in names(called) or prepared.read(CHANNEL, folder):
+            problems.append(f"the user's yes is not enough: {names(called)}")
+        run(root, ["--prepare"])
+        run(root, ["--approved"], gate=[["scene 2: overlap"]] * 5)
+        if "overlap" not in str((prepared.read(CHANNEL, folder) or {}).get("stopped")):
+            problems.append("a video that could not be finished: nothing says why")
         run(root, ["--prepare"])
         write(folder, "script.json", {"scenes": []})
         called, _, code = run(root, ["--approved"])
         if called or not code:
             problems.append(f"a script changed since is approved: {names(called)} {code}")
     return report("2 to 4. remarks on their scene, then exactly what was shown", problems)
+
+
+def case_not_lost():
+    problems = []
+    with tempfile.TemporaryDirectory() as root:
+        folder = os.path.join(root, CHANNEL)
+        run(root, ["--prepare"])
+        with contextlib.closing(sqlite3.connect(os.path.join(root, "breeze.db"))) as conn:
+            state = conn.execute("SELECT overall_status FROM runs").fetchone()[0]
+        if state != "prepared":
+            problems.append(f"a prepared video is recorded « {state} »: its subject counts as made")
+        shown = prepared.marks(folder)
+        _, _, code = run(root, ["--remarks", '{"1": "x"}'], broken="agent004")
+        kept = prepared.read(CHANNEL, folder) or {}
+        if prepared.marks(folder) != shown or "model down" not in str(kept.get("not_applied")) or code != 1:
+            problems.append(f"remarks that fail lose what was prepared: {kept} {code}")
+        run(root, ["--remarks", '{"1": "x"}'])
+        kept = prepared.read(CHANNEL, folder) or {}
+        if prepared.marks(folder) == shown or kept.get("not_applied") or os.path.isdir(os.path.join(folder, prepared.BEFORE)):
+            problems.append(f"remarks after a failure: {kept}")
+        _, _, code = run(root, ["--approved"], broken="agent010")
+        if code != 1 or "model down" not in str((prepared.read(CHANNEL, folder) or {}).get("stopped")):
+            problems.append("a stopped approval says nothing, or is « succeeded »")
+        _, _, code = run(root, ["--approved"])
+        if code or prepared.read(CHANNEL, folder):
+            problems.append("it cannot be launched again")
+    return report("2d. what was prepared is never lost, nor counted as made", problems)
 
 
 def case_words():
@@ -222,4 +265,4 @@ def case_site():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if all([case_prepare(), case_remarks_and_yes(), case_free(), case_words(), case_site()]) else 1)
+    sys.exit(0 if all([case_prepare(), case_remarks_and_yes(), case_free(), case_words(), case_not_lost(), case_site()]) else 1)

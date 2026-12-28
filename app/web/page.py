@@ -36,12 +36,13 @@ AGENT_JOBS = {
 }
 STATUS_LABELS = {
     "healthy": "healthy", "not_healthy": "warning", "critical": "critical", "revision_needed": "revision",
-    "not_run": "not run", "skipped": "skipped",
+    "not_run": "not run", "skipped": "skipped", "prepared": "prepared",
 }
 STATUS_PHRASES = {
     "healthy": "finished cleanly",
     "not_healthy": "finished with a warning",
     "critical": "failed",
+    "prepared": "prepared, waits for your yes",
     "revision_needed": "asked for a revision",
     "not_run": "did not run (an earlier agent failed)",
     "skipped": "skipped on purpose (--skip-agents)",

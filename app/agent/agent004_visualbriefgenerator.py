@@ -4053,6 +4053,11 @@ def components_text(banned=frozenset()):
                      if not any(line.startswith(f"  * {name}:") for name in banned))
 
 
+def never_shown(banned):
+    """The rules above name some of them as examples (WATER_TANK for an analogy): offered there, then sent back (audit of 2026-12-28)."""
+    return f"\n\nNEVER USE, even where a rule above names it as an example (not for this channel): {', '.join(sorted(banned))}. Show the thing another way." if banned else ""
+
+
 # Story mode (script "format": "story", 2026-12-05): act 1 tells the history, scene by scene, on ONE TIMELINE
 # that fills up (the same events in every scene of act 1, set_state step n), the people and objects of each
 # step around it; act 2 explains with the usual pieces.
@@ -4300,7 +4305,7 @@ def ask_for_storyboard(scenes_for_prompt, qa_section="", measure=None, footage_e
                                actions=", ".join(ACTIONS), schema=json.dumps(SceneVisualBrief.model_json_schema()),
                                scenes=json.dumps(asked, ensure_ascii=False))
         return {s["scene_id"]: s["duration_sec"] for s in asked}, \
-            prompt.replace("\n\nAnswer with JSON only", qa_section + note + "\n\nAnswer with JSON only", 1)
+            prompt.replace("\n\nAnswer with JSON only", never_shown(hidden) + qa_section + note + "\n\nAnswer with JSON only", 1)
 
     frozen = dict(kept)
     asked_durations, prompt = asking(frozen)

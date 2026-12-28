@@ -79,7 +79,7 @@ app.jinja_env.filters["local_day"] = lambda value: local(value, "%Y-%m-%d")
 
 # The kit's colours by state: breeze's agent statuses -> the kit's badge and step classes.
 BADGES = {"healthy": "healthy", "not_healthy": "warning", "critical": "critical", "revision_needed": "partial",
-          "not_run": "pending", "skipped": "skipped"}
+          "not_run": "pending", "skipped": "skipped", "prepared": "pending"}
 STEPS = {"healthy": "succeeded", "not_healthy": "partial", "critical": "failed", "revision_needed": "partial",
          "not_run": "not_run", "skipped": "skipped"}
 app.jinja_env.filters["badge"] = lambda status: BADGES.get(status, "plain")
@@ -232,7 +232,8 @@ FRENCH = {
     "Still said wrong by the check": "Ce que le contrôle trouve encore à redire", "Your remark on this scene (optional)": "Ta remarque sur cette scène (facultatif)",
     "Your remark on the whole video (optional)": "Ta remarque sur toute la vidéo (facultatif)", "scene": "scène", "characters of voice": "caractères de voix", "spent so far": "dépensé jusqu'ici",
     "Remarks change the scenes, not the parts: to cut the subject another way, prepare it again with a more precise topic.": "Les remarques changent les scènes, pas le découpage : pour découper autrement, prépare de nouveau avec un sujet plus précis.",
-    "Nothing prepared is waiting: prepare the video again.": "Rien de préparé n'attend : prépare de nouveau la vidéo.", "Write a remark first.": "Écris d'abord une remarque.",
+    "Nothing prepared is waiting: prepare the video again.": "Rien de préparé n'attend : prépare de nouveau la vidéo.", "prepared, waits for your yes": "préparée, attend ton accord", "Your remarks could not be applied, the version before is back:": "Tes remarques n'ont pas pu être appliquées, la version d'avant est de retour :",
+    "Approved, but the video could not be finished:": "Validée, mais la vidéo n'a pas pu être terminée :", "Write a remark first.": "Écris d'abord une remarque.",
     "prepared": "préparation", "approved": "validée", "remarks": "remarques", "of models": "d'IA",
     "starting": "démarrage", "on channel": "sur la chaîne", "no run in progress": "aucun run en cours",
     "the run's process is gone": "le processus du run n'existe plus",

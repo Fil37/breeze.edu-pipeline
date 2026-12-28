@@ -49,6 +49,8 @@ if not any(line.startswith("  * GAUGE:") for line in text.split("\n")):
     p.append("GAUGE dropped by mistake")
 if a004.components_text() != a004.COMPONENTS_FOR_PROMPT:
     p.append("nothing banned should change nothing")
+if "WATER_TANK" not in a004.never_shown({"WATER_TANK"}) or a004.never_shown(frozenset()):
+    p.append("the prompt's examples still offer a banned piece (audit of 2026-12-28)")
 report("2. the prompt: a banned piece not offered, the others kept", p)
 
 

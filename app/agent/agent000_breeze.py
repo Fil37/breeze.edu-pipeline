@@ -198,8 +198,22 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
         except Exception as exc:      # noqa: BLE001 (stopping matters more than the record)
             print(f"WARNING cancelled run not recorded: {exc}", file=sys.stderr)
         raise
+    finally:                                      # whatever stopped it, what the user had been shown is not lost
+        if stage == "remarks" and not prepared.read(route["channel_id"]):
+            prepared.restore(route["channel_id"], "the run stopped before its end" if progress.data.get("state") == "cancelled" else _last_error(run_id, route["channel_id"]), costs.models_spent())
+        elif stage == "approved" and not prepared.read(route["channel_id"]):
+            prepared.stopped(route["channel_id"], "the run stopped before its end")
     progress.finish("finished")
     return result
+
+
+def _last_error(run_id, channel_id):
+    try:
+        with db_connect() as conn:
+            row = conn.execute("SELECT agent, error FROM reports WHERE run_id = ? AND channel = ? AND error IS NOT NULL ORDER BY (status = 'critical') DESC, id DESC LIMIT 1", (run_id, channel_id)).fetchone()
+        return f"{row[0]}: {row[1]}" if row else "the run stopped before its end"
+    except Exception:      # noqa: BLE001 (the reason only)
+        return "the run stopped before its end"
 
 
 def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error, progress, stage=None, remarks=None):
@@ -327,6 +341,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         prepared.free_scenes(channel_id, {i["scene_id"] for i in asked["blocking_issues"]})
         prepared.again(channel_id)
         os.environ[QA_FEEDBACK_ENV] = json.dumps(asked, ensure_ascii=False)
+    if stage == "approved":
+        prepared.accept(channel_id)
     try:
         written = all(step(name) for name in CONTENT_STEPS)      # all() stops at the first critical
     finally:
@@ -479,6 +495,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     duration = round(time.perf_counter() - start, 3)
     finished_at = utc_now()
     overall = overall_status(statuses)
+    if before_voice and prepared.read(channel_id):
+        overall = "prepared"                                    # not a video: « healthy » counted its subject as made, and the series went on to the next part (2026-12-28)
 
     reports = load_json(REPORTS_PATH) or []
     for entry in reports:
@@ -491,6 +509,10 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
     topic = research.get("concept") if statuses["agent001"] in ("healthy", "not_healthy") or stage in ("approved", "remarks") else None
     if stage == "approved" and statuses["agent008"] in ("healthy", "not_healthy", "skipped") and statuses[RENDERER] in ("healthy", "not_healthy"):
         prepared.clear(channel_id)                              # delivered: nothing waits any more
+    elif stage == "approved":
+        why = next((f"{t['agent']}: {t['error']}" for t in reversed(timings) if t.get("status") == "critical" and t.get("error")), "")
+        prepared.stopped(channel_id, why or f"{', '.join(n for n, s in statuses.items() if s == 'critical') or 'the run'} stopped")
+        print(f"  {channel_id}: approved, not finished: {why}", flush=True)
     run_rows = [r for r in load_json(ROWS_PATH) or [] if r["run_id"] == run_id and r["channel"] == channel_id]
     video_url = next((r["data"]["url"] for r in run_rows if r["stage"] == "publish" and r["data"].get("url")), None)
 
@@ -709,6 +731,8 @@ def main(argv=None):
                                    {"breeze_run": run_id, "channels": len(overalls)})
         except Exception as exc:      # noqa: BLE001
             print(f"WARNING supervision: run not closed: {exc}", file=sys.stderr)
+    if args.stage and "critical" in overalls:
+        sys.exit(1)                                             # the site's list said « succeeded » for an approved video that had stopped
 
 
 if __name__ == "__main__":

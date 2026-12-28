@@ -11,8 +11,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 
 FILE = "prepared.json"
+BEFORE = "prepared_before"                # what was shown, while remarks are being applied
 SHOWN = ("script.json", "storyboard.json")
 REMARK_MAX = 600
 PICTURE = re.compile(r"^look_\d{1,3}_\d{1,3}\.jpg$")
@@ -50,6 +52,7 @@ def mark(channel_id, run_id, spent, problems=(), folder=None):
         kept.update(spent=round(kept["spent"] + float(before.get("spent") or 0), 4), rounds=int(before.get("rounds") or 1) + 1)
     with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
         json.dump(kept, f, ensure_ascii=False, indent=1)
+    shutil.rmtree(os.path.join(folder, BEFORE), ignore_errors=True)
     return kept
 
 
@@ -64,9 +67,66 @@ def again(channel_id, folder=None):
     """Remarks are on their way: prepared.json remembers what was spent; its files are about to change, so nothing can be approved meanwhile."""
     folder = folder or _folder(channel_id)
     kept = _json(folder, FILE) or {}
+    before = os.path.join(folder, BEFORE)
+    shutil.rmtree(before, ignore_errors=True)
+    os.makedirs(before)
+    for name in (*SHOWN, "outline.json", "qa.json", FILE):
+        if os.path.isfile(os.path.join(folder, name)):
+            shutil.copy2(os.path.join(folder, name), before)
+    if os.path.isdir(os.path.join(folder, "look")):
+        shutil.copytree(os.path.join(folder, "look"), os.path.join(before, "look"))
     kept.update(again=True, marks=None)
     with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
         json.dump(kept, f, ensure_ascii=False, indent=1)
+
+
+def restore(channel_id, why, spent=0, folder=None):
+    """Remarks that did not get to their end (cancelled, a model down): what waited before comes back, it had been paid for."""
+    folder = folder or _folder(channel_id)
+    before = os.path.join(folder, BEFORE)
+    if not os.path.isfile(os.path.join(before, FILE)):
+        return False
+    for name in os.listdir(before):
+        there = os.path.join(folder, name)
+        if name == "look":
+            shutil.rmtree(there, ignore_errors=True)
+            shutil.copytree(os.path.join(before, name), there)
+        else:
+            shutil.copy2(os.path.join(before, name), there)
+    shutil.rmtree(before, ignore_errors=True)
+    kept = _json(folder, FILE) or {}
+    kept.update(not_applied=" ".join(str(why or "").split())[:600], spent=round(float(kept.get("spent") or 0) + float(spent or 0), 4))
+    with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
+        json.dump(kept, f, ensure_ascii=False, indent=1)
+    return True
+
+
+def accept(channel_id, folder=None):
+    """The user's yes, written where the renderer and the publisher read the review: they refused « Valider et lancer » on the reviewer's old « reject »
+    (Maxwell, 2026-12-28). What it still reproached stays readable, no longer blocking."""
+    folder = folder or _folder(channel_id)
+    kept = _json(folder, FILE)
+    if kept and kept.pop("stopped", None):                    # launched again
+        with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
+            json.dump(kept, f, ensure_ascii=False, indent=1)
+    qa = _json(folder, "qa.json") or {}
+    if qa.get("approved_by") != "user":
+        qa.update(verdict_before=qa.get("verdict"), approved_by="user")
+    qa.update(verdict="pass", blocking_count=0, reject_to=None)
+    qa["issues"] = [{**i, "severity": "accepted"} if isinstance(i, dict) and i.get("severity") == "blocking" else i for i in qa.get("issues") or []]
+    with open(os.path.join(folder, "qa.json"), "w", encoding="utf-8") as f:
+        json.dump(qa, f, ensure_ascii=False, indent=2)
+
+
+def stopped(channel_id, why, folder=None):
+    """An approved video that did not get to its end: the page says so and why (it went back to « waits » without a word, 2026-12-28)."""
+    folder = folder or _folder(channel_id)
+    kept = _json(folder, FILE)
+    if kept:
+        kept["stopped"] = kept.get("stopped") or " ".join(str(why or "").split())[:600]
+        kept["marks"] = marks(folder)                         # a layout redone changed the storyboard: the same video, that can be launched again
+        with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
+            json.dump(kept, f, ensure_ascii=False, indent=1)
 
 
 def clear(channel_id, folder=None):
@@ -146,5 +206,5 @@ def view(channel_id, folder=None):
             pictures = [{**p, "says": w} for p, w in zip(pictures, written)]
         scenes.append({"id": sid, "title": titles.get(sid) or "", "text": scene.get("narration_text") or "", "pictures": pictures})
     words = sum(len(s["text"].split()) for s in scenes)
-    return {"title": mine.get("question") or script.get("title") or "", "subject": mine.get("subject"), "parts": parts, "scenes": scenes, "problems": kept["problems"], "spent": kept["spent"],
+    return {"title": mine.get("question") or script.get("title") or "", "subject": mine.get("subject"), "parts": parts, "scenes": scenes, "problems": kept["problems"], "stopped": kept.get("stopped"), "not_applied": kept.get("not_applied"), "spent": kept["spent"],
             "rounds": kept["rounds"], "characters": sum(len(s["text"]) for s in scenes), "seconds": round(words / 2.6)}

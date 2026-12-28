@@ -141,8 +141,8 @@ def case_remarks_and_yes():
         if prepared.marks(folder) != shown or prepared.read(CHANNEL, folder):
             problems.append("approved: what was shown was changed, or still waits")
         run(root, ["--prepare"])
-        called, _, _ = run(root, ["--approved"], gate=[["scene 2: overlap"]])
-        if names(called).count("agent010") != 2 or "agent004" not in names(called):
+        called, _, _ = run(root, ["--approved"], gate=[["scene 2: overlap"]], qa="revision_needed", seen=[wrong])      # the reviewer would send the text back: it is not asked
+        if names(called).count("agent010") != 2 or "agent004" not in names(called) or {"agent003", "agent005"} & set(names(called)):
             problems.append(f"approved, then a defect of the page: {names(called)}")
         run(root, ["--prepare"])
         write(folder, "script.json", {"scenes": []})

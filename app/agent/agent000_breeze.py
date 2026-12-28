@@ -338,12 +338,12 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         wished = choice.wanted((load_json(os.path.join(INSTANCE_DIR, channel_id, "script.json")) or {}).get("scenes"))
         if wished:                                 # the pictures the writer did not find in the list: the next ones to build
             remember_missing(run_id, channel_id, 0, wished)
-        approved = stage == "approved"               # read and looked at by the user: not judged again before its voice
+        approved = stage == "approved"               # the user's yes holds to the end: its text is never judged nor written again, only a layout defect of the page is
         while True:                                  # the render gate's loop: QA, render, check what the page shows
             qa_passed = False
             while True:
                 if step("agent005"):
-                    skip = skip - done_before        # from here on, what the page's check sends back is done again
+                    skip = skip - ({"agent004"} if approved else done_before)        # from here on, what the page's check sends back is done again
                     if statuses["agent005"] != "revision_needed":
                         qa_passed = True
                         break
@@ -403,7 +403,6 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             if not qa_passed:
                 break
             seen = [] if approved else looked()
-            approved = False
             if seen is None:
                 break
             if before_voice and (not seen or redraws >= settings.get("max_revisions", 3)):

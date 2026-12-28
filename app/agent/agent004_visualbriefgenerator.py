@@ -61,7 +61,7 @@ from app.render import fluent3d
 from app.render import footage as film
 from app.render.footage import clean_query, query_problem
 from app.render.layout_check import measured_conflicts
-from app.render.quality import STILL_SEC, longest_still, still_message, words_between
+from app.render.quality import STILL_SEC, longest_still, moving_times, still_message, words_between
 from app.models.visual_brief_schema import (COMPONENT_PORTS, LANE_ICONS, LOGIC_GATES, POPULATION_DOTS, POPULATION_GROUPS, RACE_DISTANCE_UNITS, RACE_SPEED_UNITS, SAFE_MATH_FUNCTIONS, SVG_TYPES, ComponentType, SceneVisualBrief,
                                         DEFAULT_OBJECT_ICON, OBJECT_ICON_NAMES, OBJECT_ICONS, emphasis_problem, find_cue, measure_problem, measured_axis, move_problem, narration_words, scene_point)
 
@@ -1111,7 +1111,7 @@ STRICT RULES:
     COMPOUND; a currency converted, a rate moving: EXCHANGE.
   * Physics: electric or magnetic field lines (charges, a magnet, currents): FIELD_LINES; a lens, its rays and its
     image, or refraction and total reflection: OPTICS; a gas, its pressure, temperature, volume: GAS; an engine's
-    cycle: PV_CYCLE; how a fridge makes cold: HEAT_PUMP; ears that hurt under water: EARDRUM; why nothing goes faster than light: LIGHT_LIMIT; what an electric or a magnetic field does to a charge, a current to compasses: TWO_FIELDS; Maxwell's equations: MAXWELL_RULES, FIELD_SOURCES, MAGNET_COIL, CAPACITOR_FIELD, LIGHT_WAVE; a rainbow: RAINDROP; the colours of a screen: PIXEL_MIX; alternating current made one-way by diodes: RECTIFIER; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
+    cycle: PV_CYCLE; how a fridge makes cold: HEAT_PUMP; ears that hurt under water: EARDRUM; why nothing goes faster than light: LIGHT_LIMIT; what an electric or a magnetic field does to a charge, a current to compasses: TWO_FIELDS; the inverse of a matrix: MATRIX_INVERSE; Maxwell's equations: MAXWELL_RULES, FIELD_SOURCES, MAGNET_COIL, CAPACITOR_FIELD, LIGHT_WAVE; a rainbow: RAINDROP; the colours of a screen: PIXEL_MIX; alternating current made one-way by diodes: RECTIFIER; two slits and fringes: INTERFERENCE; a siren passing by: DOPPLER; an atom's
     levels and spectral lines: ATOM_SPECTRUM.
   * Maths: a triangle or polygon (sides, angles, area, Pythagoras): POLYGON; complex numbers: COMPLEX_PLANE; a
     matrix as a transformation or a product: MATRIX; a differential system / a flow: VECTOR_FIELD; a function of
@@ -3686,8 +3686,8 @@ def still_gaps(order, briefs, layouts, durations, narrations):
             continue
         data, narration = brief.model_dump(mode="json"), str(narrations.get(scene_id) or "")
         time_to_cues(data, narration, duration)
-        start, end = longest_still([float(a["at"]) for a in data.get("actions") or []
-                                    if isinstance(a.get("at"), (int, float))], duration)
+        start, end = longest_still(moving_times(data, [float(a["at"]) for a in data.get("actions") or []
+                                                       if isinstance(a.get("at"), (int, float))], duration), duration)
         if end - start > STILL_SEC:
             length = max(len(narration), 1)
             spoken = [(duration * m.start() / length, m.group()) for m in re.finditer(r"\S+", narration)]

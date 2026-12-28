@@ -64,7 +64,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 from app.agent import channel_dir, finish, load_json, run_standalone, save_json, utc_now
 from app import provenance
 from app import story_contract
-from app.render.quality import longest_still, visual_quality, words_between
+from app.render.quality import longest_still, moving_times, visual_quality, words_between
 from app.render import schematic_symbols
 from app import signals
 from app.render import kicad3d
@@ -1496,7 +1496,7 @@ def page_data(brief, voice_duration, planned_duration, spoken=None, layout="circ
     orient_parts(brief)
     compact_oscillators(brief)
     by_id = {e["id"]: e for e in brief["entities"]}
-    overlay = brief.get("text_overlay") or {}
+    overlay = {k: re.sub(r"(\d) ([×x]) (?=\d)", "\\1\u00a0\\2\u00a0", v) if isinstance(v, str) else v for k, v in (brief.get("text_overlay") or {}).items()}      # « 4 × 4 » never cut in two lines
     style = style or dict(DEFAULT_STYLE)
     entities = [entity_data(e, by_id, style["tokens"].get("icon", "#0F172A"), style["tokens"].get("ink", "#334155"))
                 for e in brief["entities"]]
@@ -7755,9 +7755,9 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                                      scene_field(job["source"], "duration_sec", "duration_seconds"), job["spoken"],
                                      layout, job["scene"].get("panel_titles"), style, number)
                     # when things really happen on screen, on the spoken words: the gate's "nothing new" is measured on it
-                    job["entry"]["action_times"] = sorted(round(float(ev["at"]), 2) for ev in timeline(
-                        job["scene"]["visual_brief"], job["total"], scene_field(job["source"], "duration_sec", "duration_seconds"),
-                        job["spoken"]) if is_number(ev.get("at")))
+                    played = timeline(job["scene"]["visual_brief"], job["total"], scene_field(job["source"], "duration_sec", "duration_seconds"), job["spoken"])
+                    job["entry"]["action_times"] = moving_times({**job["scene"]["visual_brief"], "actions": played},
+                                                                sorted(round(float(ev["at"]), 2) for ev in played if is_number(ev.get("at"))), job["total"])
                     # the scenes where something HAPPENS (2026-12-22): appearing or being highlighted is not a demonstration; a
                     # worked-out piece plays its own steps
                     job["entry"]["changes"] = sum(1 for a in job["scene"]["visual_brief"].get("actions") or []

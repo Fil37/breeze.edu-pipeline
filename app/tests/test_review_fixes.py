@@ -241,6 +241,17 @@ def case_fill_still():
         problems.append(f"still {end - start:.1f} s left ({start:.1f} to {end:.1f}): {fixes}")
     if not any("comes on" in f for f in fixes) or not any("pulses on" in f for f in fixes):
         problems.append(f"neither brought forward nor pulsed: {fixes}")
+    from app.render.quality import moving_times
+    board = lambda state, second: {"entities": [{"id": "d", "type": "MAXWELL_RULES", "initial_state": {**state, "step": 1}}],      # noqa: E731
+                                   "actions": [{"at": second, "action": "set_state", "target": "d", "state": {"step": 2}}]}
+    moving = lambda brief, second, end: longest_still(moving_times(brief, [0.0, second], end), end)      # noqa: E731
+    if (span := moving(board({"lit": [1, 2]}, 12.0), 12.0, 14.0))[1] - span[0] > 8:      # its charge and its compass never stop (2026-12-28)
+        problems.append(f"a drawing that moves by itself is taken for a still one: {span}")
+    if (span := moving(board({"lit": [1, 2]}, 20.0), 20.0, 21.0))[1] - span[0] <= 8:
+        problems.append("the same movement for 20 s is let through")
+    quiet = {"entities": [{"id": "d", "type": "MATRIX", "initial_state": {"matrix": [[2, 1], [0, 1]], "step": 1}}], "actions": []}
+    if (span := moving(quiet, 0.0, 12.0))[1] - span[0] <= 8:
+        problems.append("a drawing where nothing moves is let through")
     return report("8. what the LLM leaves still, the program fills (a pulse on what is named, the first thing sooner)",
                   problems)
 

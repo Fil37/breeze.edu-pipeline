@@ -279,7 +279,7 @@ def pictures(channel_id, folder):
                 f.write(page_of.build_page(data))
             page_of.open_scene(page, html)
             from app.pieces import placed
-            still = None if isinstance((script.get(sid) or {}).get("show"), dict) and placed.alive(script[sid]) else still_line(sid, scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, clear)
+            still = still_line(sid, scene["visual_brief"], seconds + 0.6, (script.get(sid) or {}).get("duration_sec"), spoken, clear)
             lines = said_lines(said, spoken, seconds)
             for k, (start, end, words) in enumerate(lines):
                 image, at = os.path.join(folder, f"look_{sid}_{k + 1}.jpg"), settled(max(start, end - 0.2), [e["at"] for e in data.get("events") or [] if isinstance(e.get("at"), (int, float))])
@@ -304,7 +304,7 @@ def still_line(scene_id, brief, seconds, planned, spoken, clear=None):
     times = [float(e["at"]) for e in timeline(brief, seconds, planned, spoken) if isinstance(e.get("at"), (int, float))]
     if clear:
         times = [t for t in times if t > clear] + [clear * k / 3 for k in range(4)]
-    start, end = quality.longest_still(times, seconds)
+    start, end = quality.longest_still(quality.moving_times({**brief, "actions": timeline(brief, seconds, planned, spoken)}, times, seconds), seconds)
     return quality.still_message(scene_id, start, end, quality.words_between(spoken, start, end)) if end - start > quality.STILL_SEC else None
 
 

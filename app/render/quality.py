@@ -23,6 +23,31 @@ def longest_still(times, duration):
     return max(zip(marks, marks[1:]), key=lambda span: span[1] - span[0], default=(0.0, duration))
 
 
+def moving_times(brief, times, duration):
+    """`times`, and one more in the middle of each long stretch where a ready drawing moves by itself (a charge pushed again and again, a compass that
+    turns): such a stretch may last twice as long. The script's check knew it (placed.alive), the render gate and agent004's did not: the pulses hid it, and once
+    they were gone a finished video was refused three times for « nothing new » over a moving picture (Maxwell 1/4, 2026-12-28)."""
+    from app.pieces import DRAWN
+    spans = []
+    for entity in (brief or {}).get("entities") or []:
+        piece, state = DRAWN.get(entity.get("type")), {k: v for k, v in (entity.get("initial_state") or {}).items() if k != "step"}
+        if piece is None or piece.problem(state):
+            continue
+        came = [(0.0, int((entity.get("initial_state") or {}).get("step") or 1))] + sorted(
+            (float(a["at"]), int(a["state"]["step"])) for a in brief.get("actions") or []
+            if a.get("target") == entity.get("id") and isinstance(a.get("at"), (int, float)) and isinstance(a.get("state"), dict) and isinstance(a["state"].get("step"), int))
+        at = lambda layer: min((t for t, step in came if step > layer), default=None)      # noqa: E731 - when this layer (from 0) is in
+        for n, layer in enumerate(piece.draw(state, *piece.size)["layers"]):
+            for item in layer["items"]:
+                if item.get("loop") or item.get("flow") or item.get("blink") or item["k"] in ("particles", "rings"):
+                    start, ends = at(n), [at(j) for j in (item.get("until"), layer.get("fade_after") if layer.get("hide") else None) if isinstance(j, int)]
+                    if start is not None:
+                        spans.append((start, min([e for e in ends if e is not None], default=duration)))
+    marks = [0.0] + sorted(t for t in times if 0 <= t <= duration) + [duration]
+    middles = [(a + b) / 2 for a, b in zip(marks, marks[1:]) if b - a > STILL_SEC and any(s <= a + 1 and e >= b - 1 for s, e in spans)]
+    return sorted([*times, *(round(m, 2) for m in middles)])
+
+
 def words_between(spoken, start, end):
     """What the voice says from start to end: spoken = [(seconds, words)], as generate_voice gives it."""
     return " ".join(str(text).strip() for at, text in spoken or [] if start <= float(at) < end).strip()

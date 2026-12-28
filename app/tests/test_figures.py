@@ -154,6 +154,19 @@ def case_drawings_first():
         out = series.plan({"imposed_topic": "Les équations de Maxwell"}, "16", "electronics", ask=lambda p: (said.append(p), turns.pop(0))[1], strays=lambda state: stray.pop(0))
         if [p["question"] for p in out["parts"]] != ["A ?", "C ?"] or "leave it out" not in said[2]:
             problems.append(f"one missing drawing stops or breaks the series: {out}")
+    # a drawing is offered to the channel it was made for (MATRIX_INVERSE only reached physics: the maths plan did without it, 2026-12-28)
+    from app.pieces import inverse, maths, maxwell, show as shows
+    for domain, module in (("math", inverse), ("math", maths), ("physics_math", maxwell)):
+        if missing := set(module.PIECES) - set(shows.DOMAIN_PIECES[domain]):
+            problems.append(f"{domain} is not offered {missing}")
+    if nowhere := set(shows.PIECES if hasattr(shows, "PIECES") else {**inverse.PIECES, **maths.PIECES, **maxwell.PIECES}) - {n for d in shows.DOMAIN_PIECES.values() for n in d}:
+        problems.append(f"no channel is offered {nowhere}")
+    # an equation is only drawn where the voice has to explain it (« je n'ai pas compris le parallèle entre ce qui est dit et les formules », the user)
+    for name, state in (("FIELD_SOURCES", {"kind": "charge"}), ("FIELD_SOURCES", {"kind": "magnet"}), ("MAGNET_COIL", {"kind": "speed"}), ("CAPACITOR_FIELD", {"kind": "add"}), ("FIELD_BOX", {"kind": "electric"}), ("FIELD_BOX", {"kind": "magnetic"})):
+        out = maxwell.PIECES[name].draw(state, *maxwell.PIECES[name].size)
+        written = any("∇" in str(i.get("s")) for layer in out["layers"] for i in layer["items"])
+        if written and not any("nabla" in rule[0] for rule in out["must"]):
+            problems.append(f"{name} {state}: an equation nobody explains")
     from app.agent import agent001_conceptresearcher as research
     if "WHOLE" not in research.IMPOSED_WHOLE.format(topic="x") or "misunderstand" in research.IMPOSED_WHOLE:
         problems.append("an imposed subject is narrowed to one of its concepts")

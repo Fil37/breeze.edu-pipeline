@@ -164,6 +164,7 @@ class ComponentType(str, Enum):
     MAXWELL_RULES = "MAXWELL_RULES"
     FIELD_SOURCES = "FIELD_SOURCES"          # app/pieces/maxwell.py, 2026-12-27
     MAGNET_COIL = "MAGNET_COIL"
+    FIELD_BOX = "FIELD_BOX"
     MATRIX_INVERSE = "MATRIX_INVERSE"        # app/pieces/inverse.py, 2026-12-28
     CAPACITOR_FIELD = "CAPACITOR_FIELD"
     LIGHT_WAVE = "LIGHT_WAVE"

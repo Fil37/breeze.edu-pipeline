@@ -2,6 +2,7 @@
 Maxwell's equations, one experiment each (« Les équations de Maxwell » stopped on 2026-12-27: no drawing could show them):
   MAXWELL_RULES    the four rules on one board, each in a sentence, the ones of this video in colour (asked by the user, 2026-12-27)
   FIELD_SOURCES    where the two fields come from: a charge has lines that leave it, a magnet cut in two keeps two poles
+  FIELD_BOX        what the first two equations say, sign by sign: a small closed box, the lines that go out and those that come in, counted
   MAGNET_COIL      a magnet that moves in a coil lights a lamp, one that stops does not
   CAPACITOR_FIELD  what Maxwell added: between two plates nothing crosses, yet a compass turns while the electric field changes
   LIGHT_WAVE       each field that changes makes the other: the wave leaves by itself, at the speed of light
@@ -15,7 +16,7 @@ from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece
 from app.pieces.ideas import TALL, WIDE, is_tall, upto_problem
 
 LIT = "#FACC15"
-KINDS = {"FIELD_SOURCES": {"charge": 4, "magnet": 4}, "MAGNET_COIL": {"move": 4, "speed": 3}, "CAPACITOR_FIELD": {"charge": 5, "add": 3}, "LIGHT_WAVE": {"chain": 4, "wave": 4}}
+KINDS = {"FIELD_SOURCES": {"charge": 4, "magnet": 4}, "FIELD_BOX": {"electric": 4, "magnetic": 4}, "MAGNET_COIL": {"move": 4, "speed": 3}, "CAPACITOR_FIELD": {"charge": 5, "add": 3}, "LIGHT_WAVE": {"chain": 4, "wave": 4}}
 
 
 def problem_of(name):
@@ -42,19 +43,21 @@ def drawn(name, make):
 
 # what the voice has to say for the picture to be understood, and what it may not say (part 1 of 2026-12-27: « champ magnétique » never said, « la borne positive », a field that « s'écoule »)
 PUSHES = (r"\bpouss\w+", "what an electric field does: « il pousse les charges »")
-MUST = {("FIELD_SOURCES", "charge"): [(r"champ électrique", "« champ électrique »"), PUSHES], ("FIELD_SOURCES", "magnet"): [(r"champ magnétique", "the name of these lines: « le champ magnétique » of the magnet")],
+MUST = {("FIELD_BOX", "electric"): [(r"\bnabla", "« nabla point E », the name of the sign"), (r"\bboîte", "« une petite boîte fermée »"), (r"\bcharge", "« rô, la charge dans la boîte »"), (r"\bepsilon", "« epsilon zéro, un nombre fixe »")],
+        ("FIELD_BOX", "magnetic"): [(r"\bnabla", "« nabla point B »"), (r"\bboîte", "« une petite boîte fermée »"), (r"\bzéro", "« toujours zéro »")],
+        ("FIELD_SOURCES", "charge"): [(r"champ électrique", "« champ électrique »"), PUSHES], ("FIELD_SOURCES", "magnet"): [(r"champ magnétique", "the name of these lines: « le champ magnétique » of the magnet")],
         ("MAGNET_COIL", "speed"): [(r"champ magnétique", "« un champ magnétique qui change »"), (r"champ électrique", "« crée un champ électrique »")],
         ("CAPACITOR_FIELD", "charge"): [(r"\bimagin\w+", "« imaginons une boussole »: a real one would hardly move there")]}
 NEVER = [(r"\bbornes?\b", "« borne » is a battery's: « la charge positive »"), (r"\bs'écoul\w+|\bcoul(?:e|ent)\b", "nothing flows along a field line: it tells which way a charge is pushed")]
 
 
-def law(layer, D, up, lines, formula):
-    """The rule in words, then its equation, at the bottom of the picture."""
+def law(layer, D, up, lines):
+    """The rule in words at the bottom of the picture. Its equation was under it, never said (« je n'ai pas compris le parallèle entre ce qui est dit et les
+    formules », the user, 2026-12-28): an equation is only drawn where each of its signs is explained (FIELD_BOX)."""
     lines = lines if up else [" ".join(lines)]
     foot = D.height - 14
-    layer.text(D.width / 2, foot, formula, size=30 if up else 38, c="muted", bold=True)
     for n, line in enumerate(reversed(lines)):
-        layer.text(D.width / 2, foot - (46 if up else 56) - 36 * n, line, size=28 if up else 38, c="text", bold=True)
+        layer.text(D.width / 2, foot - 20 - 36 * n, line, size=28 if up else 38, c="text", bold=True)
 
 
 def bar(layer, x, y, long, thick, size, **move):
@@ -114,9 +117,9 @@ def sources(kind, D, up):
         body(three, at[1], "−", BLUE, "charge −")
         rays(three, at[1], False)
         three.text(at[1], cy + reach + 44, "les lignes arrivent", size=size, c=ORANGE, bold=True)
-        law(D.layer(), D, up, ["le champ électrique", "vient des charges"], "∇·E = ρ / ε₀")
+        law(D.layer(), D, up, ["le champ électrique", "vient des charges"])
         return ["one + charge, alone, at rest", "its electric field: orange lines that leave it on every side; a small + charge put down there is pushed away along them", "a − charge, alone: the lines arrive on it",
-                "the rule: the electric field comes from the charges; below, how Maxwell writes it (first equation: shown, never read aloud nor explained sign by sign)"]
+                "the rule: the electric field comes from the charges"]
     long, thick = (300, 52) if up else (460, 66)
     x, rows = w / 2, (150, 352, 470) if up else (150, 352, 480)
     one = D.layer()
@@ -152,9 +155,9 @@ def sources(kind, D, up):
     two, three = D.layer(), D.layer()
     pieces(two, rows[1], 2)
     pieces(three, rows[2], 4)
-    law(D.layer(), D, up, ["on ne trouve jamais", "un pôle tout seul"], "∇·B = 0")
+    law(D.layer(), D, up, ["on ne trouve jamais", "un pôle tout seul"])
     return ["a magnet with its two poles, N and S; its field lines (purple) leave the N pole and come back by the S pole", "the magnet cut in two: each half has its own N and its own S",
-            "cut again: four small magnets, two poles each, always", "the rule: never a pole alone, the magnetic lines always come back; below, how Maxwell writes it (second equation: shown, never read aloud nor explained sign by sign)"]
+            "cut again: four small magnets, two poles each, always", "the rule: never a pole alone, the magnetic lines always come back"]
 
 
 # ---- MAXWELL_RULES
@@ -292,8 +295,8 @@ def induction(kind, D, up):
             layer.text(cx, 40, f"aimant : {name}", size=size, c="text", bold=True)
             layer.text(cx + bulb + 40, lamp_y - 24, light, size=size, c=tint, anchor="start", bold=True)
         says.append(f"the magnet goes in and out {'slowly: the lamp is weak' if n == 0 else 'fast, the same magnet and the same coil: the lamp is bright'}")
-    law(D.layer(), D, up, ["un champ magnétique qui change", "crée un champ électrique"], "∇×E = − ∂B/∂t")
-    return says + ["the rule: a magnetic field that changes makes an electric field, which pushes the current in the wire; below, how Maxwell writes it (third equation: shown, never read aloud nor explained sign by sign)"]
+    law(D.layer(), D, up, ["un champ magnétique qui change", "crée un champ électrique"])
+    return says + ["the rule: a magnetic field that changes makes an electric field, which pushes the current in the wire"]
 
 
 # ---- CAPACITOR_FIELD
@@ -377,9 +380,9 @@ def displacement(kind, D, up):
             layer.text(cx, cy + high + 50, "champ magnétique", size=size, c=PURPLE, bold=True)
         elif n == 0:
             layer.text(cx - reach * 0.62, cy + 48, "magnétique", size=size - 1, c=PURPLE, bold=True)
-    law(D.layer(), D, up, ["un champ électrique qui change", "crée un champ magnétique"], "∇×B = μ₀ J + μ₀ε₀ ∂E/∂t")
+    law(D.layer(), D, up, ["un champ électrique qui change", "crée un champ magnétique"])
     return ["around a wire: the current (green) makes a magnetic field that circles it (purple ring), known before Maxwell", "between the plates: no current, an electric field that changes (orange), and the same purple ring around it: what Maxwell added",
-            "the rule: an electric field that changes makes a magnetic field; below, how Maxwell writes it (fourth equation: shown, never read aloud nor explained sign by sign)"]
+            "the rule: an electric field that changes makes a magnetic field"]
 
 
 # ---- LIGHT_WAVE
@@ -442,7 +445,116 @@ def light(kind, D, up):
             "Maxwell puts them in his equations: the wave must go at about 300 000 kilometres a second", "it is the speed of light, measured before: light is such a wave"]
 
 
-SHOWN_LAST = 'the equation is only seen, at the last step, after its rule in words; initial_state {"kind": "%s"} (optional "upto": how many steps are drawn, from 1)'
+# ---- FIELD_BOX
+def signs(layer, D, up, parts, words):
+    """An equation, each of its signs with what it means under it: parts [(sign, [lines], colour, width share)]."""
+    size, note, y = (46, 24, 500) if up else (60, 30, 512)
+    x = 0
+    for sign, lines, tint, share in parts:
+        middle = (x + share / 2) * D.width
+        x += share
+        layer.text(middle, y, sign, size=size, c=tint, bold=True)
+        for n, line in enumerate(lines):
+            layer.text(middle, y + 42 + n * (29 if up else 34), line, size=note, c=tint, bold=True)
+    layer.text(D.width / 2, D.height - (18 if up else 6), words, size=note + 2, c="text", bold=True)
+
+
+def counted(layer, x, y, up, out, into, total, step=34):
+    """« 8 sortent, 0 entre : 0 » under a box."""
+    size = 24 if up else 34
+    gone, come = f"{out} {'sort' if out < 2 else 'sortent'}", f"{into} {'entre' if into < 2 else 'entrent'}"
+    if up:
+        layer.text(x, y, gone, size=size, c=GREEN, bold=True)
+        layer.text(x, y + step, come, size=size, c=BLUE, bold=True)
+    else:
+        layer.text(x - 14, y, gone, size=size, c=GREEN, anchor="end", bold=True)
+        layer.text(x + 14, y, come, size=size, c=BLUE, anchor="start", bold=True)
+    layer.text(x, y + (2 if up else 1) * step + 6, f"{out} − {into} = {total}", size=size + 4, c="text", bold=True)
+
+
+def boxes(kind, D, up):
+    w, h = D.width, D.height
+    def frame(layer, x, y, bw, bh):
+        l, t = x - bw / 2, y - bh / 2
+        return [layer.rect(l, t, bw, bh, fill="muted", c=None, sw=0, rx=0, op=0.13),
+                layer.path([(l, t), (l + bw, t), (l + bw, t + bh), (l, t + bh)], c="ink", w=5, draw=False, dash=True, close=True)]
+    dot = lambda layer, x, y, tint: layer.circle(x, y, 7 if up else 10, fill=tint, c=None, w=0)      # noqa: E731
+    if kind == "electric":
+        cy, half, reach, ball = (135, 58, 98, 20) if up else (170, 90, 150, 32)
+        at = [w * f for f in ((0.17, 0.5, 0.83) if up else (0.18, 0.5, 0.82))]
+        for n, (sign, tint, out) in enumerate((("+", RED, True), ("−", BLUE, False))):
+            layer = D.layer()
+            frame(layer, at[n], cy, 2 * half, 2 * half)
+            for k in range(8):
+                a = math.pi * (k + 0.5) / 4
+                ux, uy = math.cos(a), math.sin(a)
+                near, far = (at[n] + (ball + 6) * ux, cy + (ball + 6) * uy), (at[n] + reach * ux, cy + reach * uy)
+                layer.line(*(near + far if out else far + near), c=ORANGE, w=4, arrow=True)
+                edge = half / max(abs(ux), abs(uy))
+                dot(layer, at[n] + edge * ux, cy + edge * uy, GREEN if out else BLUE)
+                run = [ball + 8 + (reach - ball - 12) * i / 12 for i in range(13)]
+                run = run if out else run[::-1]
+                layer.anim("circle", {"cx": [at[n] + d * ux for d in run], "cy": [cy + d * uy for d in run]}, 2.0, loop=True, r=5.0 if up else 7.0, fill=ORANGE, c=None)
+            layer.circle(at[n], cy, ball, fill=tint, c="ink", w=3)
+            layer.text(at[n], cy + ball * 0.42, sign, size=ball * 1.4, c="#FFFFFF", bold=True)
+            counted(layer, at[n], cy + reach + 40, up, 8 if out else 0, 0 if out else 8, "+8" if out else "−8", 31 if up else 42)
+        three = D.layer()
+        frame(three, at[2], cy, 2 * half, 2 * half)
+        for dy in (-0.55, 0, 0.55):
+            y = cy + dy * half
+            three.line(at[2] - reach, y, at[2] + reach, y, c=ORANGE, w=4, arrow=True)
+            dot(three, at[2] - half, y, BLUE)
+            dot(three, at[2] + half, y, GREEN)
+            three.anim("circle", {"cx": [at[2] - reach, at[2] + reach]}, 2.0, loop=True, cy=float(y), r=5.0 if up else 7.0, fill=ORANGE, c=None)
+        counted(three, at[2], cy + reach + 40, up, 3, 3, 0, 31 if up else 42)
+        three.text(at[2], cy - reach - (4 if up else 0), "boîte vide", size=24 if up else 34, c="muted", bold=True)
+        signs(D.layer(), D, up, [("∇·E", ["ce qui sort", "− ce qui entre"], ORANGE, 0.4), ("=", [], "text", 0.05), ("ρ", ["la charge", "dans la boîte"], RED, 0.28), ("/", [], "text", 0.05), ("ε₀", ["un nombre", "fixe"], "muted", 0.22)],
+              "les lignes naissent sur les + et finissent sur les −")
+        return ["a small closed box around a + charge: 8 field lines go out, none comes in, the count is positive (« on compte ce qui sort moins ce qui entre »)", "the same box around a − charge: none goes out, 8 come in, the count is negative",
+                "an empty box beside: 3 lines come in, the same 3 go out, the count is zero: no charge inside",
+                "the first equation, sign by sign: « nabla point E », what goes out minus what comes in, equals « rô », the charge in the box, divided by « epsilon zéro », a fixed number"]
+    x, y, long, thick = (w / 2, 190, 280, 96) if up else (w / 2, 200, 460, 120)
+    offs = [thick * f for f in (-0.36, -0.15, 0.15, 0.36)]
+    one = D.layer()
+    for dx, tint in ((-long / 2, BLUE), (0, RED)):
+        one.rect(x + dx, y - thick / 2, long / 2, thick, fill=tint, c=None, sw=0, rx=0)
+    # each line closed: out of N, round to S, and back from S to N inside the magnet
+    for n, dy in enumerate(offs):
+        way, outer = (-1 if dy < 0 else 1), n in (0, 3)
+        wide, high = ((74, 74) if outer else (96, 104)) if up else ((110, 82) if outer else (150, 124))
+        a, b, top = x + long / 2, x - long / 2, thick / 2 + high - thick * 0.3
+        turn = [(a + wide * math.sin(math.pi * i / 16), y + dy + (way * top - dy) * (1 - math.cos(math.pi * i / 16)) / 2) for i in range(17)]
+        back = [(2 * x - px, py) for px, py in reversed(turn)]
+        loop = turn + [(a + (b - a) * i / 12, y + way * top) for i in range(1, 12)] + back
+        one.path(loop, c=PURPLE, w=4, draw=False)
+        one.line(b, y + dy, a, y + dy, c="#FFFFFF", w=3)
+        one.line(b + long * 0.3, y + dy, b + long * 0.34, y + dy, c="#FFFFFF", w=3, arrow=True)
+        one.line(x + 6, y + way * top, x - 6, y + way * top, c=PURPLE, w=4, arrow=True)
+        closed = loop + [(b + (a - b) * i / 12, y + dy) for i in range(1, 13)]
+        one.anim("circle", {"cx": [px for px, _ in closed], "cy": [py for _, py in closed]}, 4.0, loop=True, r=8.0 if up else 11.0, fill="#FACC15", c="ink", w=2)
+    for dx, tint, pole in ((-long * 0.42, BLUE, "S"), (long * 0.42, RED, "N")):
+        one.text(x + dx, y + 12, pole, size=30 if up else 36, c="#FFFFFF", bold=True)
+    below, size = (390, 26) if up else (400, 34)
+
+    def around(layer, left, right, words, until=None):
+        kept = frame(layer, (left + right) / 2, y, right - left, thick + (22 if up else 30))
+        for dy in offs:
+            kept += [dot(layer, left, y + dy, "#38BDF8"), dot(layer, right, y + dy, GREEN)]
+        kept += [layer.text(w / 2, below, words, size=size, c="text", bold=True), layer.text(w / 2, below + (36 if up else 44), "4 sortent, 4 entrent : 4 − 4 = 0", size=size + 2, c=GREEN, bold=True)]
+        for item in kept:
+            if until:
+                item["until"] = until
+    side = 24 if up else 36
+    around(D.layer(), x - long / 2 - side, x + long / 2 + side, "boîte autour de l'aimant", 2)
+    around(D.layer(), x + long * 0.12, x + long / 2 + side, "boîte autour du pôle nord seul")
+    last = D.layer()
+    signs(last, D, up, [("∇·B", ["ce qui sort", "− ce qui entre"], PURPLE, 0.45), ("=", [], "text", 0.1), ("0", ["toujours", "zéro"], "text", 0.45)], "aucune ligne ne naît, aucune ne finit")
+    return ["a magnet and its magnetic lines: out of N, back by S, then from S to N inside the magnet: closed loops", "a small closed box around the whole magnet: 4 lines go out, 4 come in, the count is zero",
+            "the box around the north pole alone: 4 go out outside, 4 come in through the inside of the magnet: zero again",
+            "the second equation, sign by sign: « nabla point B », what goes out minus what comes in, equals zero, always: no line is born, none ends"]
+
+
+SHOWN_LAST = 'the rule in words at the last step, no equation (FIELD_BOX explains the first two); initial_state {"kind": "%s"} (optional "upto": how many steps are drawn, from 1)'
 PIECES = {
     "MAXWELL_RULES": Piece(WIDE, rules_problem, rules_draw,
                            '{"step": n} the first n layers: 1 the two fields and what each does: the electric one pushes the charges, the magnetic one turns a compass, 2 to 5 the four rules, one sentence each, one a step; '
@@ -450,6 +562,9 @@ PIECES = {
     "FIELD_SOURCES": Piece(WIDE, problem_of("FIELD_SOURCES"), drawn("FIELD_SOURCES", sources),
                            '{"step": n} the first n layers; in this order: kind "charge": 1 a + charge alone, 2 its electric lines leave it and push a small + charge away, 3 a − charge alone: the lines arrive on it, 4 the rule: the electric field comes from the charges; '
                            'kind "magnet": 1 a magnet, its lines go from N to S, 2 cut in two: each half has a N and a S, 3 cut in four: the same, 4 the rule: never a pole alone; ' + SHOWN_LAST % "charge", TALL),
+    "FIELD_BOX": Piece(WIDE, problem_of("FIELD_BOX"), drawn("FIELD_BOX", boxes),
+                       '{"step": n} the first n layers; in this order: kind "electric": 1 a small closed box around a + charge: 8 lines go out, 0 come in, +8, 2 around a − charge: 0 out, 8 in, −8, 3 an empty box: 3 in, 3 out, 0, 4 the equation, what each sign means written under it; '
+                       'kind "magnetic": 1 a magnet and its closed lines, inside it too, 2 the box around the whole magnet: 4 out, 4 in, 0, 3 around the north pole alone: 4 out, 4 in, 0, 4 the equation, sign by sign; initial_state {"kind": "electric"}; each right after the FIELD_SOURCES scene of the same field', TALL),
     "MAGNET_COIL": Piece(WIDE, problem_of("MAGNET_COIL"), drawn("MAGNET_COIL", induction),
                          '{"step": n} the first n layers; in this order: kind "move": 1 a coil joined to a lamp, a magnet at rest beside it: lamp off, 2 the magnet goes in and out: lamp lit, 3 it stops inside the coil: lamp off, 4 what counts: the field changes; '
                          'kind "speed": 1 the magnet moved slowly: weak light, 2 fast: strong light, 3 the rule: a magnetic field that changes makes an electric field; ' + SHOWN_LAST % "move" + '. No battery, no figure; nobody holds the magnet', TALL),
@@ -463,6 +578,7 @@ PIECES = {
 WHAT = {
     "MAXWELL_RULES": "what Maxwell's equations are: the two fields and what each does, then the four rules in one sentence each, the ones this video shows in colour: the first picture of a video that asks what these equations are",
     "FIELD_SOURCES": "where an electric field and a magnetic field come from: lines that leave a + charge and arrive on a − one (kind charge), a magnet cut in two, then in four, that always keeps two poles (kind magnet): the first two equations of Maxwell",
+    "FIELD_BOX": "what the signs of the first two equations of Maxwell mean (∇·E = ρ/ε₀, ∇·B = 0, the divergence, Gauss's law): the lines that go out of a small closed box minus those that come in, counted, around a charge (kind electric), around a magnet and one of its poles (kind magnetic)",
     "MAGNET_COIL": "how a magnet lights a lamp without a battery (induction, a dynamo, a generator): it moves in a coil, the lamp is lit, it stops, the lamp is off (kind move); slowly or fast (kind speed): Faraday's law, the third equation of Maxwell",
     "CAPACITOR_FIELD": "what Maxwell added (the displacement current): a capacitor being charged, nothing crosses the empty space, yet a compass turns there while the electric field changes (kind charge), beside a wire (kind add): the fourth equation of Maxwell",
     "LIGHT_WAVE": "why light comes out of Maxwell's equations: each field that changes makes the other, the wave goes on by itself (kind chain), and its speed, worked out from two measured numbers, is the speed of light (kind wave)",

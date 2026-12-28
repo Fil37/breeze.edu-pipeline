@@ -233,7 +233,7 @@ def check(state, D, up):
             text = f"{signed(m[i][0])}×{signed(inv[0][j])} + {signed(m[i][1])}×{signed(inv[1][j])} = {1 if i == j else 0}"
             row.text(D.width / 2, (532 if up else 430) + 42 * j if up else 430 + 56 * j, text, size=28 if up else 38, c="text", bold=True)["until"] = i + 2
     last = D.layer()
-    rule(last, D, up, ["des 1 sur la diagonale, des 0 ailleurs :", "la matrice qui ne change rien"], "M × M⁻¹ = I")
+    rule(last, D, up, ["des 1 sur la diagonale, des 0 ailleurs :", "la matrice qui ne change rien"], "M × M⁻¹ = identité")
     return ["la matrice multipliée par son inverse", "la première ligne donne 1 et 0", "la deuxième ligne donne 0 et 1", "c'est la matrice identité, celle qui ne change rien : l'inverse est juste"]
 
 

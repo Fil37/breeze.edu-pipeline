@@ -79,6 +79,25 @@ def case_file():
             if series.pending("c", [series.label(made, 0), *one])[0]["subject"] != made["subject"]:
                 problems.append("two series begun: the one made last is not the one that goes on")
             agent.save_json(series._path("c"), {"series": [made]})
+            forgot = {"question": "Et pour une plus grande ?", "idea": "La même méthode.", "example": "3 × 3", "shows": ["MATRIX_INVERSE", "DRAGON"], "why": "le cas général"}      # what the cutting dropped is said, and added by the user (2026-12-28)
+            said = series.left_out(PLAN, RESEARCH, "math", ask=lambda prompt: {"left_out": [forgot, {"question": "x"}, {**forgot, "question": PLAN["parts"][0]["question"]}]})
+            if [p["question"] for p in said] != [forgot["question"]] or said[0]["shows"] != ["MATRIX_INVERSE"] or series.left_out(PLAN, RESEARCH, "math", ask=lambda prompt: []):
+                problems.append(f"what the parts leave out: {said}")
+            more = series.add("c", {**PLAN, "left_out": said}, RESEARCH)
+            done, count = [series.label(more, 0)], len(more["parts"])
+            agent.save_json(f"{folder}/research.json", series.part_research(more, 0))
+            if series.add_part("c", more["subject"], "inconnue") or not series.add_part("c", more["subject"], forgot["question"]):
+                problems.append("a part left out cannot be added, or anything can")
+            series.recount("c")
+            now, research = series.load("c")[0], agent.load_json(f"{folder}/research.json")
+            if len(now["parts"]) != count + 1 or now["left_out"] or f"(1/{count + 1})" not in research["concept"] or research["series"]["of"] != count + 1:
+                problems.append(f"the part added: {len(now['parts'])}, {research['concept']}")
+            if series.pending("c", done)[1] != 1:
+                problems.append("one part more, and the first one is no longer recognised as made")
+            twin = lambda name: {"subject": "x", "parts": [{**PART("a"), "shows": [name]}, {**PART("b"), "shows": [name]}]}      # noqa: E731
+            if series.same_drawing(twin("MATRIX_INVERSE")) or not series.same_drawing(twin("TAX_BRACKETS")):
+                problems.append("two ideas of one drawing in several kinds are joined, or two parts on one picture are not")
+            agent.save_json(series._path("c"), {"series": [made]})
             from app.pieces import story                   # a switch never open beside the lamp it lights (2026-12-23)
             for w, h in ((1500, 620), (900, 1200)):
                 drawn = json.dumps(story.summary_draw({"parts": [{"picture": "switch", "label": "a"}, {"picture": "lamp", "label": "b"}, {"picture": "chip", "label": "c"}]}, w, h))

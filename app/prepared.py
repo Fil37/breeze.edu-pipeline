@@ -129,6 +129,17 @@ def stopped(channel_id, why, folder=None):
             json.dump(kept, f, ensure_ascii=False, indent=1)
 
 
+def remark_marks(channel_id, change, folder=None):
+    """Runs `change`, that touches only what the series says around the video (« (1/5) »), and what waited goes on waiting."""
+    folder = folder or _folder(channel_id)
+    waits = read(channel_id, folder)
+    change()
+    if waits:
+        waits["marks"] = marks(folder)
+        with open(os.path.join(folder, FILE), "w", encoding="utf-8") as f:
+            json.dump(waits, f, ensure_ascii=False, indent=1)
+
+
 def clear(channel_id, folder=None):
     try:
         os.remove(os.path.join(folder or _folder(channel_id), FILE))
@@ -192,10 +203,11 @@ def view(channel_id, folder=None):
         return None
     script, board, look = _json(folder, "script.json") or {}, _json(folder, "storyboard.json") or {}, _json(os.path.join(folder, "look"), "look.json") or {}
     mine = script.get("series") or {}
-    parts, saved = [], (_json(folder, "series.json") or {}).get("series") or []
+    parts, left, saved = [], [], (_json(folder, "series.json") or {}).get("series") or []
     for one in saved:
         if any(p.get("question") == mine.get("question") for p in one.get("parts") or []):
             parts = [{"question": p.get("question"), "idea": p.get("idea"), "this": p.get("question") == mine.get("question")} for p in one["parts"]]
+            left = [{k: p.get(k) for k in ("question", "idea", "why", "shows")} for p in one.get("left_out") or []]
     titles = {str(s.get("scene_id")): ((s.get("visual_brief") or {}).get("text_overlay") or {}).get("title") for s in board.get("scenes") or []}
     scenes = []
     for scene in script.get("scenes") or []:
@@ -206,5 +218,5 @@ def view(channel_id, folder=None):
             pictures = [{**p, "says": w} for p, w in zip(pictures, written)]
         scenes.append({"id": sid, "title": titles.get(sid) or "", "text": scene.get("narration_text") or "", "pictures": pictures})
     words = sum(len(s["text"].split()) for s in scenes)
-    return {"title": mine.get("question") or script.get("title") or "", "subject": mine.get("subject"), "parts": parts, "scenes": scenes, "problems": kept["problems"], "stopped": kept.get("stopped"), "not_applied": kept.get("not_applied"), "spent": kept["spent"],
+    return {"title": mine.get("question") or script.get("title") or "", "subject": mine.get("subject"), "parts": parts, "left_out": left, "scenes": scenes, "problems": kept["problems"], "stopped": kept.get("stopped"), "not_applied": kept.get("not_applied"), "spent": kept["spent"],
             "rounds": kept["rounds"], "characters": sum(len(s["text"]) for s in scenes), "seconds": round(words / 2.6)}

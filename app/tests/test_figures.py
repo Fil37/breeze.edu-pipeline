@@ -62,6 +62,10 @@ def case_closing():
     state["parts"][0]["symbol"] = "10 t"
     if placed.new_amounts(state, said):
         problems.append("the video's own figure, said in words, is refused")
+    from app.pieces.timing import closing
+    for end in ("C'est fini. Prochaine vidéo : quand est-ce que ça marche ?", "C'est fini. Mais quand est-ce que ça marche ? Réponse dans la prochaine vidéo."):      # the second was not seen: 8.7 s with nothing new (2026-12-28)
+        if closing({}, end)[0] != "Quand est-ce que ça marche ?":
+            problems.append(f"the next video's question is not seen in « {end} »")
     return report("3. the closing picture keeps the video's figures", problems)
 
 

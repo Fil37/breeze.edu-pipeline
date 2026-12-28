@@ -60,6 +60,7 @@ only when nobody could understand the answer without it. A subtraction or a divi
 When the question asks for a DIFFERENCE between two things, these lines come before the others: the "idea" says what each one does in the same case (« dans le premier ..., dans le second ... », 30 words); the "example" is ONE object put through the same one or two tests in
 both; "shows" is first the drawing that has both side by side. It is one part when these tests are enough; where one of the two comes from is another subject.
 Leave out what the main question does not need (history, records, side topics).
+A method that works for one case only (one size, one shape) is not the answer to a general subject: the general case is a part too, after the simple one, when a drawing of the list shows it.
 For each part:
 - "question": the one question it answers, said aloud (never « -t-on », « -t-il »), in everyday words, no technical word the earlier parts did not explain (60 characters at most);
 - "idea": the one sentence a beginner must be able to say after it: what the thing IS or DOES, one fact, 25 words at most. Never what it is
@@ -121,10 +122,81 @@ def same_drawing(planned):
     first, found = {}, []
     for n, part in enumerate((planned.get("parts") if isinstance(planned, dict) else None) or [], 1):
         main = (part.get("shows") or [None])[0] if isinstance(part, dict) and isinstance(part.get("shows"), list) else None
-        if main and main in first:
+        if main and main in first and not several_kinds(main):      # the 2 × 2 and the 3 × 3 were joined, and the 3 × 3 was lost (2026-12-28)
             found.append(f"parts {first[main]} and {n} have the same main drawing, {main}: join them in one part, or leave one out")
         first.setdefault(main, n)
     return found
+
+
+def several_kinds(name):
+    """A drawing made of several, one an idea (MATRIX_INVERSE: undo, flat, compute, rows...): two parts may well both use it."""
+    from app.pieces.show import STAGES
+    kinds = [s.get("kind") for s in STAGES.get(name) or []]
+    return len(kinds) > 1 and None not in kinds and len(set(kinds)) == len(kinds)
+
+
+LEFT_OUT_MAX = 3
+LEFT_OUT_PROMPT = """A subject was cut into short videos for beginners. The cutting goes for few parts, and leaves things out WITHOUT SAYING SO. Say what it left out that somebody learning this subject will need.
+Subject asked: {asked}
+What the research found: {facts}
+The parts: {parts}
+Look first for a part that is true or works for ONE case only (one size, one shape, one range) while the research, or the subject itself, has the general case: « l'inverse d'une matrice 2 × 2 » leaves out the 3 × 3 and larger ones. Then for
+a step without which the question asked is not fully answered. Not a matter of history, a proof, a curiosity, an exception nobody meets, nor something a part already says. Often there is nothing: answer [].
+{most} at most, the most useful first. For each, a part ready to be added after the others: "question" (60 characters at most, everyday words), "idea" (one fact, 25 words at most), "example" (one concrete case with small numbers, worked out and RIGHT),
+"analogy" ("" when none is exact), "new_words" ({new_words} at most), "shows" (1 to {shows} names of the drawings below that show it, exactly as written; [] when none can), "why" (what is missing without it, 20 words at most).
+The drawings:
+{shown}
+Everything in PERFECT FRENCH (JSON keys in English). Answer with JSON only: {{"left_out": [{{"question": "...", "idea": "...", "example": "...", "analogy": "...", "new_words": ["..."], "shows": ["..."], "why": "..."}}]}}"""
+
+
+def left_out(planned, research, domain, ask=None):
+    """What the cutting left out, told to the user on the page, who adds it or not (the 3 × 3 matrix was in the research, dropped without a word: the user, 2026-12-28)."""
+    from app.agent import ask_json, llm_call
+    from app.pieces.show import ready_names
+    ask, ready = ask or (lambda prompt: ask_json(llm_call, prompt)), ready_names(domain)
+    parts = [{k: p.get(k) for k in ("question", "idea", "example")} for p in planned["parts"]]
+    answer = ask(LEFT_OUT_PROMPT.format(asked=research.get("imposed_topic") or research.get("concept"), facts=json.dumps(research.get("facts") or [], ensure_ascii=False)[:9000], parts=json.dumps(parts, ensure_ascii=False),
+                                        most=LEFT_OUT_MAX, new_words=NEW_WORDS_MAX, shows=SHOWS_MAX, shown=_listed(ready)))
+    found, asked = [], {str(p.get("question") or "").strip().casefold() for p in planned["parts"]}
+    for one in (answer.get("left_out") if isinstance(answer, dict) else None) or []:
+        if not isinstance(one, dict) or not all(str(one.get(k) or "").strip() for k in ("question", "idea", "example")) or str(one["question"]).strip().casefold() in asked:
+            continue
+        shows = [s for s in one.get("shows") or [] if s in ready][:SHOWS_MAX] if isinstance(one.get("shows"), list) else []
+        words = one.get("new_words") if isinstance(one.get("new_words"), list) else []
+        found.append({**{k: str(one.get(k) or "").strip() for k in ("question", "idea", "example", "analogy", "why")}, "new_words": [str(w) for w in words][:NEW_WORDS_MAX], "shows": shows})
+    return found[:LEFT_OUT_MAX]
+
+
+def add_part(channel_id, subject, question):
+    """The user's « add this part »: it goes from "left_out" to the end of the series. The part added, or None (not there, no drawing, the series is full)."""
+    from app.agent import save_json
+    kept = load(channel_id)
+    series = next((s for s in kept if s.get("subject") == subject), None)
+    one = next((p for p in (series or {}).get("left_out") or [] if p.get("question") == question), None)
+    if not one or not one.get("shows") or len(series["parts"]) >= MAX_PARTS:
+        return None
+    series["left_out"] = [p for p in series["left_out"] if p is not one]
+    series["parts"].append({k: v for k, v in one.items() if k != "why"})
+    save_json(_path(channel_id), {"series": kept})
+    return one
+
+
+def recount(channel_id):
+    """The video under way or prepared says « (1/4) »: its files follow the series, that has one part more."""
+    from app.agent import channel_dir, load_json, save_json
+    folder = channel_dir(channel_id)
+    for name in ("research.json", "outline.json", "script.json"):
+        data = load_json(os.path.join(folder, name)) or {}
+        mine = data.get("series") or {}
+        for series in load(channel_id):
+            at = next((i for i, p in enumerate(series["parts"]) if p["question"] == mine.get("question")), None)
+            if series.get("subject") != mine.get("subject") or at is None:
+                continue
+            now = part_research(series, at)
+            data["series"] = {**mine, **{k: now["series"][k] for k in ("part", "of", "known", "others", "next_question")}}
+            if name == "research.json":
+                data["concept"] = now["concept"]
+            save_json(os.path.join(folder, name), data)
 
 
 class OffSubject(ValueError):
@@ -206,6 +278,11 @@ def label(series, index):
     return f"{series['subject']}{place} · {series['parts'][index]['question']}"
 
 
+def bare(topic):
+    """A part's topic without its « (1/4) »: one part more in the series, and those already made were no longer recognised."""
+    return re.sub(r" \(\d+/\d+\)(?= · )", "", str(topic))
+
+
 def _path(channel_id):
     from app.agent import channel_dir
     return os.path.join(channel_dir(channel_id), FILE)
@@ -221,7 +298,7 @@ def add(channel_id, planned, research):
     """Keeps the series with the research every part is built on. A series of the same subject is replaced."""
     from app.agent import save_json
     base = {k: v for k, v in research.items() if k not in ("series", "novelty")}
-    series = {"subject": planned["subject"].strip(), "parts": planned["parts"], "research": base}
+    series = {"subject": planned["subject"].strip(), "parts": planned["parts"], "research": base, **({"left_out": planned["left_out"]} if planned.get("left_out") else {})}
     save_json(_path(channel_id), {"series": [s for s in load(channel_id) if s.get("subject") != series["subject"]] + [series]})
     return series
 
@@ -234,11 +311,12 @@ def pending(channel_id, past):
 def waiting(channel_id, past):
     """[(series, index)] of every part still to make: the series worked on last goes on first, those never begun after, the oldest first. The oldest
     came first whatever had just been published: after Maxwell 1/4, an empty subject went to a series on the Moon (the user, 2026-12-28)."""
-    past = list(past)
+    past = [bare(p) for p in past]
+    name = lambda series, i: bare(label(series, i))      # noqa: E731
 
     def last_made(series):
-        return min((past.index(label(series, i)) for i in range(len(series["parts"])) if label(series, i) in past), default=len(past))
-    return [(s, i) for s in sorted(load(channel_id), key=last_made) for i in range(len(s["parts"])) if label(s, i) not in past]
+        return min((past.index(name(series, i)) for i in range(len(series["parts"])) if name(series, i) in past), default=len(past))
+    return [(s, i) for s in sorted(load(channel_id), key=last_made) for i in range(len(s["parts"])) if name(s, i) not in past]
 
 
 def to_come(channel_id, domain, settings):
@@ -256,7 +334,7 @@ def asked(channel_id, topic):
         return " ".join("".join(c.lower() if c.isalnum() else " " for c in str(text or "").replace("’", "'")).split())
     for series in load(channel_id):
         for index, part in enumerate(series["parts"]):
-            if plain(topic) and plain(topic) in (plain(part.get("question")), plain(label(series, index))):
+            if plain(topic) and plain(topic) in (plain(part.get("question")), plain(label(series, index)), plain(bare(label(series, index)))):
                 return series, index
     return None
 
@@ -975,7 +1053,7 @@ def made_problems(scenes, outline):
 def part_research(series, index):
     """research.json of a part: the subject's facts, and the one idea of this video."""
     parts = series["parts"]
-    return {**series["research"], "concept": label(series, index), "why_now": "partie suivante de la série" if index else "première partie de la série",
+    return {**(series.get("research") or {}), "concept": label(series, index), "why_now": "partie suivante de la série" if index else "première partie de la série",
             "series": {"subject": series["subject"], "part": index + 1, "of": len(parts), **parts[index],
                        "known": [{"question": p["question"], "idea": p["idea"], "new_words": p.get("new_words") or []} for p in parts[:index]],
                        "others": [p["question"] for k, p in enumerate(parts) if k != index],
@@ -1086,5 +1164,7 @@ def title(text, script, most=TITLE_MAX):
 
 
 def report(planned):
+    for one in planned.get("left_out") or []:
+        print(f"--- series: left out, said on the page: {one['question']} ({one['why']})", file=sys.stderr, flush=True)
     print(f"--- series: « {planned['subject']} » in {len(planned['parts'])} parts: " + " | ".join(p["question"] for p in planned["parts"]),
           file=sys.stderr, flush=True)

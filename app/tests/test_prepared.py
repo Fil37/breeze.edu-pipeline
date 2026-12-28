@@ -237,9 +237,9 @@ def case_site():
     if "--prepare" not in started[0].argv or "--topic=L'inverse" not in started[0].argv:
         problems.append(f"prepare: {started[0].argv}")
     started[0].code = 0
-    write(folder, "script.json", {"title": "T", "series": {"question": "Q ?"}, "scenes": [{"scene_id": 1, "narration_text": "Un <b>champ</b>."}]})
+    write(folder, "script.json", {"title": "T", "series": {"question": "Q ?", "subject": "S"}, "scenes": [{"scene_id": 1, "narration_text": "Un <b>champ</b>."}]})
     write(folder, "storyboard.json", {"scenes": [{"scene_id": 1, "visual_brief": {"text_overlay": {"title": "Le titre"}}}]})
-    write(folder, "series.json", {"series": [{"parts": [{"question": "Q ?", "idea": "i"}, {"question": "Suite ?", "idea": "j"}]}]})
+    write(folder, "series.json", {"series": [{"parts": [{"question": "Q ?", "idea": "i"}, {"question": "Suite ?", "idea": "j"}], "subject": "S", "left_out": [{"question": "Oubli ?", "idea": "k", "example": "l", "why": "cas général", "shows": ["LOAN"]}, {"question": "Sans dessin ?", "idea": "k", "example": "l", "why": "w", "shows": []}]}]})
     write(os.path.join(folder, "look"), "look.json", {"pictures": [{"id": "1.1", "says": "Un <b>champ</b>.", "image": "look_1_1.jpg"}, {"id": "1.2", "says": "x", "image": "../../.env"}]})
     open(os.path.join(folder, "look", "look_1_1.jpg"), "wb").write(b"x")
     prepared.mark(t.CHANNEL, "r", 0.4, ["un défaut"], folder)
@@ -247,6 +247,18 @@ def case_site():
     for need in ("Suite ?", "Le titre", "look_1_1.jpg", "un défaut", "0,40 $", 'name="remark_1"', "Un &lt;b&gt;"):
         if need not in html:
             problems.append(f"the page lacks {need!r}")
+    if html.count('action="/series/add"') != 1 or "Sans dessin ?" not in html:
+        problems.append("what the parts leave out is not shown, or its button")
+    import app.agent as agent
+    real, agent.channel_dir = agent.channel_dir, lambda channel: folder
+    try:
+        add = lambda **data: client.post("/series/add", data={"channel": t.CHANNEL, "subject": "S", "question": "Oubli ?", **data}).status_code      # noqa: E731
+        if add(csrf="forged") != 400 or add(csrf=token) != 302 or len(started) != 1:
+            problems.append("« add this part »: without its token, or it starts a run")
+    finally:
+        agent.channel_dir = real
+    if len(json.load(open(os.path.join(folder, "series.json")))["series"][0]["parts"]) != 3 or not prepared.read(t.CHANNEL, folder):
+        problems.append("the part is not added, or what waited no longer waits")
     if ".env" in html or client.get(f"/prepared/look_1_1.jpg/{t.CHANNEL}").status_code != 200 or client.get(f"/prepared/look.json/{t.CHANNEL}").status_code != 404:
         problems.append("the pictures' addresses")
     if "no-remark" not in post(stage="remarks", remark_1=" ").headers["Location"] or len(started) != 1:

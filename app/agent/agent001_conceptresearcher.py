@@ -645,6 +645,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
                     if turn == 2:
                         raise
             if planned:
+                try:                                   # what the cutting drops is said (app/series.py: left_out); never worth stopping for
+                    planned["left_out"] = series.left_out(planned, research, route["domain"])
+                except (RuntimeError, ValueError, KeyError, TypeError) as exc:
+                    print(f"--- {AGENT}: what the parts leave out could not be asked: {str(exc)[:200]}", file=sys.stderr, flush=True)
                 series.report(planned)
                 research = series.part_research(series.add(channel_id, planned, research), 0)
         except series.OffSubject as exc:               # another subject than the one asked, or the old long video: neither is wanted

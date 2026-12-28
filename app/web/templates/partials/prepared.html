@@ -9,6 +9,15 @@
   <h3>{{ _('The parts of this subject') }}</h3>
   <ol lang="fr" class="prose">{% for p in waiting.parts %}<li>{% if p.this %}<b>{{ p.question }}</b> ({{ _('this video') }}){% else %}{{ p.question }}{% endif %}<br><span class="hint">{{ p.idea }}</span></li>{% endfor %}</ol>
   {% endif %}
+  {% if waiting.left_out %}
+  <h3>{{ _('Not covered by these parts') }}</h3>
+  <ul class="list" id="left-out">{% for p in waiting.left_out %}
+    <li><span class="prose" lang="fr"><b>{{ p.question }}</b><br><span class="hint">{{ p.why or p.idea }}</span></span>
+      {% if not p.shows %}<span class="hint">{{ _('its drawing has to be made first') }}</span>{% elif waiting.parts | length < 6 %}
+      <form method="post" action="{{ url_for('part_add') }}" data-once><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="channel" value="{{ route.channel_id }}">
+        <input type="hidden" name="subject" value="{{ waiting.subject }}"><input type="hidden" name="question" value="{{ p.question }}">
+        <button type="submit" class="ghost" {% if busy %}disabled{% endif %}>{{ _('Add this part') }}</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
   {% if waiting.problems %}
   <div class="alert"><b>{{ _('Still said wrong by the check') }}</b><ul lang="fr">{% for p in waiting.problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
   {% endif %}

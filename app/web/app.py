@@ -227,7 +227,7 @@ FRENCH = {
     "quality check": "contrôle qualité", "rendering": "rendu", "metadata": "métadonnées", "publication": "publication",
     "Step": "Étape", "Elapsed": "Écoulé", "Left": "Restant", "Ends around": "Fin vers", "Spent so far": "Dépensé",
     "Prepare": "Préparer", "stops before the voice: you see the plan and the pictures first": "s'arrête avant la voix : tu vois d'abord le plan et les images",
-    "Start directly": "Lancer directement", "about": "environ", "Waits for your yes": "Attend ton accord", "Left empty, this comes next:": "Case vide, voici la suite :", "part": "partie", "No voice paid yet.": "Aucune voix payée pour l'instant.",
+    "Start directly": "Lancer directement", "about": "environ", "Waits for your yes": "Attend ton accord", "Not covered by these parts": "Pas traité par ces parties", "Add this part": "Ajouter cette partie", "its drawing has to be made first": "son dessin est à créer d'abord", "Left empty, this comes next:": "Case vide, voici la suite :", "part": "partie", "No voice paid yet.": "Aucune voix payée pour l'instant.",
     "Approve and make the video": "Valider et lancer", "Send my remarks": "Envoyer mes remarques", "The parts of this subject": "Les parties de ce sujet", "this video": "cette vidéo",
     "Still said wrong by the check": "Ce que le contrôle trouve encore à redire", "Your remark on this scene (optional)": "Ta remarque sur cette scène (facultatif)",
     "Your remark on the whole video (optional)": "Ta remarque sur toute la vidéo (facultatif)", "scene": "scène", "characters of voice": "caractères de voix", "spent so far": "dépensé jusqu'ici",
@@ -908,6 +908,23 @@ def parts_to_come(route, settings):
     except Exception as exc:      # noqa: BLE001 (said in the log, the page goes on without it)
         app.logger.warning("the parts to come of %s: %s", route["channel_id"], exc)
         return []
+
+
+@app.route("/series/add", methods=["POST"])
+def part_add():
+    """« Add this part »: what the cutting left out becomes the last part of the series; nothing is started. CSRF-checked."""
+    from app import series
+    check_csrf()
+    channel_id = request.form.get("channel", "")
+    if page.find_route(page.routes(), channel_id) is None:
+        abort(404)
+    target = url_for("channel", channel_id=channel_id)
+    if busy_reason():                                          # the run reads and writes these files
+        return redirect(target + "?run=busy#run")
+    added = series.add_part(channel_id, request.form.get("subject", ""), request.form.get("question", ""))
+    if added:
+        prepared.remark_marks(channel_id, lambda: series.recount(channel_id), os.path.join(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id))
+    return redirect(target + "#prepared")
 
 
 @app.route("/prepared/<name>/<path:channel_id>")

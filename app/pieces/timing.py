@@ -199,6 +199,9 @@ def cue_at(words, i, narration):
 
 ANNOUNCED = re.compile(r"\b(?:dans la )?prochaine (?:vidéo|partie)\b[^.?!]*?(?:verrons|voit|verra|découvrirons|:)\s*:?\s*(?P<what>[^.?!]+?)\s*[.?!]*\s*$", re.I)
 
+# « Mais quand une matrice a-t-elle un inverse ? Réponse dans la prochaine vidéo. »: the question first; it was not seen, and the end stood still 8.7 s, twice (2026-12-28)
+ASKED_FIRST = re.compile(r"(?:^|(?<=[.?!…]))\s*(?:(?:mais|et|alors|or|donc)\b,?\s*)*(?P<what>[^.?!…]+\?)\s*[^.?!…]*\bprochaine (?:vidéo|partie)\b[^.?!…]*[.!…]*\s*$", re.I)
+
 
 def closing(state, narration):
     """(what the next video is about, the word that announces it, the word its sentence starts on); None for what the voice does not give.
@@ -206,14 +209,15 @@ def closing(state, narration):
     before the announcement, and the next question is written when it is said."""
     from app.models.visual_brief_schema import narration_words
     text = str(narration or "")
-    m, words = ANNOUNCED.search(text), narration_words(text)
+    m, words = ANNOUNCED.search(text) or ASKED_FIRST.search(text), narration_words(text)
     if not m or not words or len(m["what"]) > 80:
         return None, None, None
     index = lambda at: next((i for i, (k, _) in enumerate(words) if k >= at), len(words) - 1)      # noqa: E731
     before = text[:m.start()].rstrip()
     starts = [0] + [s.end() for s in re.finditer(r"[.!?…:]\s+", before)]
-    what = m["what"][0].upper() + m["what"][1:]
-    return what + (" ?" if re.match(r"(?:comment|pourquoi|qu|où|quand|combien|à quoi)", what, re.I) else ""), index(m.start()), index(starts[-1])
+    what = m["what"].strip()
+    what = what[0].upper() + what[1:]
+    return what + (" ?" if not what.endswith("?") and re.match(r"(?:comment|pourquoi|qu|où|quand|combien|à quoi)", what, re.I) else ""), index(m.start()), index(starts[-1])
 
 
 def close_on_the_words(entity, brief, words, narration, duration):

@@ -5,18 +5,26 @@ MATRIX_INVERSE, the inverse of a matrix (asked by the user, 2026-12-28), one ide
   compute  the inverse of a 2 × 2 matrix: the determinant, the swap, the signs, the division
   rows     the inverse of a 3 × 3 or 4 × 4 matrix by Gauss-Jordan, one operation on the rows a step (« tu es resté uniquement à deux par deux ? », the user)
   check    the matrix times its inverse, cell by cell: the identity
+  twice    two matrices one after the other, undone in the reverse order: the last one first
 """
 
 from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, cut, fr
 from app.pieces.ideas import TALL, WIDE, is_tall, upto_problem
 from app.pieces.draw import number
 
-KINDS = {"undo": 4, "flat": 4, "compute": 5, "check": 4, "rows": 6}
+KINDS = {"undo": 4, "flat": 4, "compute": 5, "check": 4, "rows": 6, "twice": 6}
 EXAMPLE = [[4, 2], [1, 1]]
 ROWS = [[1, 0, 1], [1, 1, 1], [0, 1, 1]]      # three operations, whole numbers all the way
 BENDS, FLAT = ((2, 1), (0, 1)), ((1, 1), (0.5, 0.5))
 SHAPE = [(0, 0), (0.45, 0), (0.45, 1), (1, 1), (1, 1.4), (0.45, 1.4), (0.45, 1.6), (1.5, 1.6), (1.5, 2), (0, 2)]      # an F: turned or leaning, it is seen at once
-A, B = (0, 2), (1, 1)                 # two corners of it that FLAT sends to the same point
+ON_IT = [(0, 2), (1, 2), (0, 1), (1, 1), (0, 0)]      # points of it with whole coordinates
+
+
+def meeting(m):
+    """Two points of the picture that this matrix sends to the same place, not at the origin; None when it has none."""
+    f = through(m)
+    pairs = [(p, q) for i, p in enumerate(ON_IT) for q in ON_IT[i + 1:] if f(p) == f(q) != (0, 0)]
+    return max(pairs, key=lambda two: abs(two[0][0] - two[1][0]) + abs(two[0][1] - two[1][1]), default=None)
 
 
 def inverse_of(m):
@@ -38,8 +46,19 @@ def problem(state):
             if done is None or len(done) not in range(2, 5):
                 return 'MATRIX_INVERSE "rows": a matrix solved in 2 to 4 operations on its rows, in whole numbers: [[1, 0, 1], [1, 1, 1], [0, 1, 1]] or [[1, 0, 0, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1]]'
             return upto_problem(state, "MATRIX_INVERSE", len(done) + 2)
+        if kind == "undo":                            # the example of the voice: « ×2 à l'horizontale » was told on a picture that also leaned (2026-12-28)
+            if not (isinstance(m, list) and len(m) == 2 and all(isinstance(r, list) and len(r) == 2 and all(number(v) for v in r) for r in m)) or not inverse_of(m)[0] or m == [[1, 0], [0, 1]]:
+                return 'MATRIX_INVERSE "undo": "matrix" 2 × 2 that has an inverse and changes the picture: [[2, 0], [0, 1]]'
+            if any(not (-1 <= x <= 6 and -0.5 <= y <= 2.5) for x, y in map(through(m), SHAPE)):
+                return 'MATRIX_INVERSE "undo": this matrix sends the picture out of the plane; a smaller one, as [[2, 0], [0, 1]], [[1, 1], [0, 1]] or [[3, 0], [0, 1]]'
+            return upto_problem(state, "MATRIX_INVERSE", KINDS[kind])
+        if kind == "flat":                            # the same for « tout est écrasé sur l'axe », drawn on a slanting line
+            if not (isinstance(m, list) and len(m) == 2 and all(isinstance(r, list) and len(r) == 2 and all(number(v) for v in r) for r in m)) or inverse_of(m)[0] or not meeting(m) \
+                    or any(not (-1 <= x <= 5 and -0.5 <= y <= 2.5) for x, y in map(through(m), SHAPE)):
+                return 'MATRIX_INVERSE "flat": "matrix" 2 × 2 with a determinant of 0, the picture staying on the plane: [[1, 0], [0, 0]] or [[1, 1], [0.5, 0.5]]'
+            return upto_problem(state, "MATRIX_INVERSE", KINDS[kind])
         if kind not in ("compute", "check"):
-            return 'MATRIX_INVERSE "matrix": only with the kinds "compute", "check" and "rows"'
+            return 'MATRIX_INVERSE "matrix": not with the kind "twice"'
         if not (isinstance(m, list) and len(m) == 2 and all(isinstance(r, list) and len(r) == 2 and all(number(v) and v == int(v) and 1 <= abs(v) <= 9 for v in r) for r in m)):
             return 'MATRIX_INVERSE "matrix": 2 × 2, whole numbers from -9 to 9, none of them 0'
         det, inv = inverse_of(m)
@@ -99,7 +118,7 @@ def plane(D, up, right):
 
 def undo(state, D, up):
     base, P = plane(D, up, 6)
-    bent, size, top = through(BENDS), 28 if up else 34, 34
+    bent, size, top = through(state.get("matrix") or BENDS), 28 if up else 34, 34
     here, there = [P(*q) for q in SHAPE], [P(*bent(q)) for q in SHAPE]
     base.path(here, c="muted", w=3, dash=True, close=True, draw=False)
     base.poly(here, fill=BLUE, op=0.55, c=BLUE, w=4)["until"] = 1
@@ -116,7 +135,8 @@ def undo(state, D, up):
 
 def flat(state, D, up):
     base, P = plane(D, up, 5)
-    f, size, top = through(FLAT), 28 if up else 34, 34
+    m = state.get("matrix") or FLAT
+    f, size, top, (A, B) = through(m), 28 if up else 34, 34, meeting(m)
     here, there = [P(*q) for q in SHAPE], [P(*f(q)) for q in SHAPE]
     base.path(here, c="muted", w=3, dash=True, close=True, draw=False)
     base.poly(here, fill=BLUE, op=0.4, c=BLUE, w=4)["until"] = 1
@@ -282,23 +302,75 @@ def by_rows(state, D, up):
     return says + ["l'identité est à gauche, l'inverse est apparue à droite ; la même méthode marche pour toutes les tailles"]
 
 
-MUST = {"compute": [(r"deux par deux|2\s*[×x]\s*2|deux fois deux", "« cette recette ne marche que pour une matrice deux par deux »")],
+SWAP, DOUBLE, START = ((0, 1), (1, 0)), ((2, 0), (0, 1)), (1, 2)      # B then A, on one point: whole numbers there and back
+
+
+def twice(state, D, up):
+    """A point goes through B then A, and comes back through the inverse of A then that of B; the four stops are written in a loop beside the plane."""
+    stops = [START]
+    for m in (SWAP, DOUBLE, ((0.5, 0), (0, 1)), SWAP):
+        stops.append(tuple(through(m)(stops[-1])))
+    say = lambda p: f"({fr(p[0], 1)} ; {fr(p[1], 1)})"      # noqa: E731
+    size, top = 28 if up else 34, 34
+    one = 84 if up else 104
+    x0, y0 = ((D.width - one * 5) / 2, 60) if up else (70, 70)
+    P = Plot((x0, y0, x0 + one * 5, y0 + one * 3), (0, 5), (0, 3)).P
+    base = D.layer()
+    for k in range(6):
+        base.line(*P(k, 0), *P(k, 3), c="ink" if k == 0 else "border", w=2)
+    for k in range(4):
+        base.line(*P(0, k), *P(5, k), c="ink" if k == 0 else "border", w=2)
+    left, right, high, low = (96, D.width - 96, 392, 500) if up else (770, 1370, 150, 390)
+    places = [(left, high), ((left + right) / 2, high), (right, high), ((left + right) / 2, low), (left, low)]
+    box, tall = (144, 58) if up else (180, 74)
+
+    def stop(layer, k, tint):
+        x, y = places[k]
+        layer.rect(x - box / 2, y - tall / 2, box, tall, fill=tint, c=tint, sw=3, rx=14, op=0.14)
+        layer.text(x, y + 13, say(stops[k]), size=size + 2, c=tint, bold=True)
+    base.text(D.width / 2 if up else x0 + one * 2.5, top, "un point de départ", size=size, c=BLUE, bold=True)["until"] = 1
+    base.circle(*P(*stops[0]), 13, fill=BLUE, c=None, w=0)
+    stop(base, 0, BLUE)
+    names = [("B", "B échange les deux nombres", ORANGE), ("A", "puis A double le premier", ORANGE), ("A⁻¹", "on annule A d'abord", GREEN), ("B⁻¹", "puis on annule B : retour au départ", GREEN)]
+    for k, (name, words, tint) in enumerate(names, 1):
+        layer = D.layer()
+        (x1, y1), (x2, y2) = P(*stops[k - 1]), P(*stops[k])
+        layer.line(x1, y1, x2, y2, c=tint, w=4, dash=True)["until"] = k + 1
+        layer.anim("circle", {"cx": [x1, x2], "cy": [y1, y2]}, 1.4, r=15.0, fill=tint, c=None)["until"] = k + 1 if k < 4 else 9
+        (a, b), (c, d) = places[k - 1], places[k]
+        if k == 3:                                       # down the right side, then back to the left
+            layer.path([(a, b + tall / 2 + 4), (a, d), (c + box / 2 + 12, d)], c=tint, w=5, arrow=True)
+            layer.text((a + c + box / 2) / 2 + 14, d - 16, name, size=size + 4, c=tint, bold=True)
+        else:
+            way = 1 if c > a else -1
+            layer.line(a + way * (box / 2 + 8), b, c - way * (box / 2 + 12), d, c=tint, w=5, arrow=True)
+            layer.text((a + c) / 2, b - 16, name, size=size + 4, c=tint, bold=True)
+        stop(layer, k, tint if k < 4 else BLUE)
+        layer.text(D.width / 2 if up else x0 + one * 2.5, top, words, size=size, c=tint, bold=True)["until"] = k + 1 if k < 4 else 9
+    rule(D.layer(), D, up, ["on défait dans l'ordre inverse :", "la dernière d'abord"], "(A × B)⁻¹ = B⁻¹ × A⁻¹")
+    return [f"un point de départ, {say(START)}", f"la matrice B échange les deux nombres : {say(stops[1])}", f"puis la matrice A double le premier : {say(stops[2])}",
+            f"pour revenir, on annule A d'abord : {say(stops[3])}", f"puis on annule B : {say(stops[4])}, le point de départ", "on défait dans l'ordre inverse, la dernière d'abord"]
+
+
+MUST = {"twice": [(r"ordre inverse|dernière d'abord|commence par la dernière", "« on défait dans l'ordre inverse, la dernière d'abord »")],
+        "compute": [(r"deux par deux|2\s*[×x]\s*2|deux fois deux", "« cette recette ne marche que pour une matrice deux par deux »")],
         "rows": [(r"toutes les tailles|n'importe quelle taille|plus grand", "« la même méthode marche pour toutes les tailles »")]}
 
 
 def draw(state, width, height):
     kind, D = state.get("kind", "undo"), Drawing(width, height)
-    says = {"undo": undo, "flat": flat, "compute": compute, "check": check, "rows": by_rows}[kind](state, D, is_tall(width, height))
+    says = {"undo": undo, "flat": flat, "compute": compute, "check": check, "rows": by_rows, "twice": twice}[kind](state, D, is_tall(width, height))
     out = D.out(says=says, must=MUST.get(kind, []) if "upto" not in state else [])
     return cut(out, state["upto"]) if "upto" in state else out
 
 
 PIECES = {"MATRIX_INVERSE": Piece(WIDE, problem, draw,
-    '{"step": n} the first n layers; in this order: kind "undo": 1 a picture on a squared plane, 2 a matrix bends it, 3 its inverse puts it back exactly, 4 the rule: the inverse undoes what the matrix did; '
-    'kind "flat": 1 the picture and two of its points, A and B, 2 a matrix squashes everything on a line, 3 A and B land on the same place, 4 the rule: no way back, so no inverse, the determinant is 0; '
+    '{"step": n} the first n layers; in this order: kind "undo": 1 a picture on a squared plane, 2 a matrix bends it ("matrix": the one the voice tells, [[2, 0], [0, 1]] stretches it to twice its width; without it [[2, 1], [0, 1]], that stretches it AND makes it lean), 3 its inverse puts it back exactly, 4 the rule: the inverse undoes what the matrix did; '
+    'kind "flat": 1 the picture and two of its points, A and B, 2 a matrix squashes everything on a line ("matrix": the one the voice tells: [[1, 0], [0, 0]] on the horizontal axis, A = (1 ; 2) and B = (1 ; 1) land on (1 ; 0); without it [[1, 1], [0.5, 0.5]] on a slanting line, A = (0 ; 2) and B = (1 ; 1) land on (2 ; 1)), 3 A and B land on the same place, 4 the rule: no way back, so no inverse, the determinant is 0; '
     'kind "compute": 1 the matrix, 2 its determinant worked out, not 0, 3 the two numbers of the diagonal change places, 4 the two others change sign, 5 all divided by the determinant: the inverse (this recipe is for a 2 × 2 matrix only); '
     'kind "check": 1 the matrix times its inverse, 2 the first row of the product: 1 and 0, 3 the second: 0 and 1, 4 the identity matrix, which changes nothing; '
+    'kind "twice": 1 a point (1 ; 2), 2 a matrix B swaps its numbers: (2 ; 1), 3 then A doubles the first: (4 ; 1), 4 A is undone first: (2 ; 1), 5 then B: back at the start, 6 the rule: undone in the reverse order, the last one first; '
     'kind "rows" (Gauss-Jordan, any size): 1 the 3 × 3 matrix with the identity on its right, then one operation on the rows a step (three with the ready example: row 2 minus row 1, row 3 minus row 2, row 1 minus row 3), last: the identity is on the left, the inverse on the right; '
-    'initial_state {"kind": "undo"}; optional "matrix" for "compute" and "check", the same in both: [[4, 2], [1, 1]] (whole numbers from -9 to 9, no 0, a determinant of 1, 2, 4, 5 or 10); for "rows", leave it out, or a 4 × 4: [[1, 0, 0, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1]]; all worked out', TALL)}
+    'initial_state {"kind": "undo"}; optional "matrix" for "undo" and "flat" (the same as in the example), for "compute" and "check", the same in both: [[4, 2], [1, 1]] (whole numbers from -9 to 9, no 0, a determinant of 1, 2, 4, 5 or 10); for "rows", leave it out, or a 4 × 4: [[1, 0, 0, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1]]; all worked out', TALL)}
 WHAT = {"MATRIX_INVERSE": "what the inverse of a matrix is: a picture bent by a matrix then put back by its inverse (kind undo), why some matrices have none: the plane squashed on a line, two points at the same place (kind flat), "
-        "the inverse of a 2 × 2 matrix worked out step by step: determinant, swap, signs, division (kind compute), checked by the product that gives the identity (kind check), the inverse of a 3 × 3 or larger matrix by operations on its rows (Gauss-Jordan, kind rows)"}
+        "the inverse of a 2 × 2 matrix worked out step by step: determinant, swap, signs, division (kind compute), checked by the product that gives the identity (kind check), the inverse of a 3 × 3 or larger matrix by operations on its rows (Gauss-Jordan, kind rows), two matrices one after the other undone in the reverse order, (AB)⁻¹ = B⁻¹A⁻¹, followed on one point (kind twice)"}

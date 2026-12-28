@@ -436,6 +436,10 @@ Answer with JSON only: {{"scenes": [{{"scene_id": "2", "title": "..."}}]}}"""
 def titled(storyboard, scenes, ask):
     """A scene left without a title gets one (the spring of the siren's trial was alone on an unnamed page, 2026-12-25). In place."""
     title = lambda s: str((s["visual_brief"].get("text_overlay") or {}).get("title") or "").strip()      # noqa: E731
+    from app.pieces.show import FLAT_MATRIX
+    for scene in storyboard["scenes"]:                 # « La matrice inverse : M⁻¹ = (½  0 ; 0  1) »: a matrix is written in rows, on its drawing (2026-12-28)
+        if FLAT_MATRIX.search(title(scene)):
+            scene["visual_brief"]["text_overlay"]["title"] = FLAT_MATRIX.sub("", title(scene)).strip(" :,=") or None
     bare = [s for s in storyboard["scenes"] if not title(s)]
     if not bare:
         return

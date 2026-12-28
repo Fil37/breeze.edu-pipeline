@@ -77,6 +77,19 @@ def number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def matrix_table(layer, x, y, cell, m, name="", c="text", tints=None):
+    """A matrix as it is written by hand: its rows one under the other between two brackets, `name` = on its left; x, y: the corner of the left bracket.
+    On one line, « ( 1  0 ; 0  0 ) » was read « 10;00 » (the user, 2026-12-28)."""
+    rows, cols, size = len(m), len(m[0]), round(cell * 0.46)
+    for side, way in ((x, 1), (x + cols * cell, -1)):
+        layer.path([(side + 12 * way, y), (side, y), (side, y + rows * cell), (side + 12 * way, y + rows * cell)], c="ink", w=4, draw=False)
+    for i, row in enumerate(m):
+        for j, v in enumerate(row):
+            layer.text(x + (j + 0.5) * cell, y + (i + 0.5) * cell + size * 0.36, fr(v, 3), size=round(size * (0.75 if len(fr(v, 3)) > 3 else 1)), c=tints[j] if tints else c, bold=True)
+    if name:
+        layer.text(x - 14, y + rows * cell / 2 + size * 0.36, f"{name} =", size=size, c=c, anchor="end", bold=True)
+
+
 def fr(v, digits=3, unit=""):
     """1234.5 -> "1 234,5" (French: a comma, a narrow space between thousands), to `digits` significant figures
     (no more than the integer part needs)."""

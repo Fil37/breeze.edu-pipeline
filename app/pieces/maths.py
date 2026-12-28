@@ -9,7 +9,7 @@ SURFACE_3D (a surface z = f(x, y) in perspective, its level curves, its critical
 import cmath
 import math
 
-from app.pieces.draw import (BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, fr, number, short_text)
+from app.pieces.draw import (BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, fr, matrix_table, number, short_text)
 
 
 def _fit(points, box):
@@ -396,8 +396,10 @@ def matrix_draw(state, width, height):
     det = a * d - b * c
     images = [(a * x + b * y, c * x + d * y) for x, y in ((1, 0), (0, 1), (1, 1)) + ((tuple(state["vector"]),) if state.get("vector") else ())]
     reach = max(3.2, *(abs(v) * 1.15 for p in images for v in p))
-    side = height - 120
-    plot = Plot((70, 60, 70 + side, 60 + side), (-reach, reach), (-reach, reach))
+    up = width < height * 1.3                              # a phone: the plane, then the numbers under it (it was the wide drawing, shrunk: unreadable)
+    side = 340 if up else height - 120
+    left, high = (150, 8) if up else (70, 60)
+    plot = Plot((left, high, left + side, high + side), (-reach, reach), (-reach, reach))
     P = plot.P
     D = Drawing(width, height)
     base = D.layer()
@@ -410,7 +412,7 @@ def matrix_draw(state, width, height):
     base.line(*P(0, 0), *P(1, 0), c=GREEN, w=5, arrow=True)
     base.line(*P(0, 0), *P(0, 1), c=RED, w=5, arrow=True)
     move = D.layer()
-    move.clip = (70, 60, side, side)                       # the bent grid stays in the plane's square
+    move.clip = (left, high, side, side)                       # the bent grid stays in the plane's square
     f = lambda x, y: (a * x + b * y, c * x + d * y)
     span = [-grid + i * (2 * grid) / 20 for i in range(21)]
     for k in range(-grid, grid + 1):
@@ -420,16 +422,17 @@ def matrix_draw(state, width, height):
     move.morph([P(*q) for q in square], [P(*f(*q)) for q in square], c=ORANGE, w=3, fill=ORANGE, op=0.3, close=True)
     move.morph([P(0, 0), P(1, 0)], [P(0, 0), P(*f(1, 0))], c=GREEN, w=6, arrow=True)
     move.morph([P(0, 0), P(0, 1)], [P(0, 0), P(*f(0, 1))], c=RED, w=6, arrow=True)
-    side_x = 70 + side + 70
+    side_x = 40 if up else left + side + 70
+    small, big = (25, 28) if up else (23, 25)
     text = D.layer()
-    text.text(side_x, 120, f"M = ( {fr(a, 3)}  {fr(b, 3)} ; {fr(c, 3)}  {fr(d, 3)} )", size=28, c="text", anchor="start", bold=True)
-    text.text(side_x, 170, f"i → ({fr(a, 3)} ; {fr(c, 3)})   la 1re colonne", size=23, c=GREEN, anchor="start")
-    text.text(side_x, 206, f"j → ({fr(b, 3)} ; {fr(d, 3)})   la 2e colonne", size=23, c=RED, anchor="start")
-    text.text(side_x, 266, f"det M = {fr(a, 3)}×{fr(d, 3)} − {fr(b, 3)}×{fr(c, 3)} = {fr(det, 4)}", size=25, c=ORANGE, anchor="start", bold=True)
-    text.text(side_x, 304, ("Les aires sont multipliées par |det| = " + fr(abs(det), 4)) if det else "det = 0 : le plan est écrasé sur une droite",
-              size=22, c="text", anchor="start")
+    matrix_table(text, side_x + (60 if up else 90), 366 if up else 40, 56 if up else 62, [[a, b], [c, d]], "M", tints=(GREEN, RED))
+    text.text(250 if up else side_x, 408 if up else 212, f"i arrive en ({fr(a, 3)} ; {fr(c, 3)}) : la 1re colonne", size=small, c=GREEN, anchor="start")
+    text.text(250 if up else side_x, 448 if up else 246, f"j arrive en ({fr(b, 3)} ; {fr(d, 3)}) : la 2e colonne", size=small, c=RED, anchor="start")
+    text.text(side_x, 520 if up else 300, f"det M = {fr(a, 3)}×{fr(d, 3)} − {fr(b, 3)}×{fr(c, 3)} = {fr(det, 4)}", size=big, c=ORANGE, anchor="start", bold=True)
+    text.text(side_x, 554 if up else 336, ("Les aires sont multipliées par |det| = " + fr(abs(det), 4)) if det else "det = 0 : le plan est écrasé sur une droite",
+              size=small, c="text", anchor="start")
     if det < 0:
-        text.text(side_x, 338, "det < 0 : l'orientation est retournée", size=22, c="muted", anchor="start")
+        text.text(side_x, 586 if up else 368, "det < 0 : l'orientation est retournée", size=small, c="muted", anchor="start")
     out = {"det": det}
     if state.get("vector"):
         x, y = state["vector"]
@@ -437,7 +440,12 @@ def matrix_draw(state, width, height):
         vec = D.layer()
         vec.line(*P(0, 0), *P(x, y), c="muted", w=4, arrow=True, dash=True)
         vec.line(*P(0, 0), *P(fx, fy), c=PURPLE, w=6, arrow=True, draw=True)
-        vec.text(side_x, 400, f"M × ({fr(x, 3)} ; {fr(y, 3)}) = ({fr(fx, 4)} ; {fr(fy, 4)})", size=25, c=PURPLE, anchor="start", bold=True)
+        y0 = 628 if up else 424
+        vec.text(side_x, y0, f"on multiplie le point ({fr(x, 3)} ; {fr(y, 3)}) par M :", size=big, c=PURPLE, anchor="start", bold=True)
+        signed = lambda v: f"({fr(v, 3)})" if v < 0 else fr(v, 3)      # noqa: E731
+        for k, (p, q, r) in enumerate(((a, b, fx), (c, d, fy))):
+            vec.text(side_x, y0 + 38 + 34 * k, f"ligne {k + 1} : {signed(p)}×{signed(x)} + {signed(q)}×{signed(y)} = {fr(r, 4)}", size=big, c="text", anchor="start")
+        vec.text(side_x, y0 + 112, f"il arrive en ({fr(fx, 4)} ; {fr(fy, 4)})", size=big, c=PURPLE, anchor="start", bold=True)
         out["image"] = [fx, fy]
     return D.out(**out)
 
@@ -446,7 +454,8 @@ def _product(state, width, height):
     A, B = state["matrix"], state["other"]
     n, k, m = len(A), len(B), len(B[0])
     C = [[sum(A[i][t] * B[t][j] for t in range(k)) for j in range(m)] for i in range(n)]
-    cell = 92
+    up = width < height * 1.3
+    cell, gap, edge, size = (min(80, 500 // (k + 2 * m)), 50, (640 - 100 - (k + 2 * m) * min(80, 500 // (k + 2 * m))) // 2, 28) if up else (92, 90, 80, 32)
     D = Drawing(width, height)
     base = D.layer()
     top = 110
@@ -460,34 +469,36 @@ def _product(state, width, height):
         if shown:
             for i, row in enumerate(M):
                 for j, v in enumerate(row):
-                    layer.text(x0 + (j + 0.5) * cell, y0 + (i + 0.5) * cell + 12, fr(v, 4), size=32, c=colour, bold=True)
+                    layer.text(x0 + (j + 0.5) * cell, y0 + (i + 0.5) * cell + 12, fr(v, 4), size=size if len(fr(v, 4)) < 4 else round(size * 0.75), c=colour, bold=True)
         return y0
-    xa = 80
+    xa = edge
     ya = grid(base, A, xa)
-    xb = xa + k * cell + 90
-    base.text(xb - 45, top + 1.5 * cell + 12, "×", size=40, c="muted")
+    xb = xa + k * cell + gap
+    base.text(xb - gap / 2, top + 1.5 * cell + 12, "×", size=40, c="muted")
     yb = grid(base, B, xb)
-    xc = xb + m * cell + 90
-    base.text(xc - 45, top + 1.5 * cell + 12, "=", size=40, c="muted")
+    xc = xb + m * cell + gap
+    base.text(xc - gap / 2, top + 1.5 * cell + 12, "=", size=40, c="muted")
     yc = grid(base, C, xc, shown=False)
     for i in range(n):                      # each cell in turn, gone when the next one comes
         for j in range(m):
             layer = D.layer(fade_after=len(D.layers) + 1, hide=True)
             layer.rect(xa + 4, ya + i * cell + 6, k * cell - 8, cell - 12, fill=BLUE, c=BLUE, sw=2, rx=12, op=0.18)
             layer.rect(xb + j * cell + 6, yb + 4, cell - 12, k * cell - 8, fill=ORANGE, c=ORANGE, sw=2, rx=12, op=0.18)
-            layer.text(xc + (j + 0.5) * cell, yc + (i + 0.5) * cell + 12, fr(C[i][j], 4), size=32, c=PURPLE, bold=True)
+            layer.text(xc + (j + 0.5) * cell, yc + (i + 0.5) * cell + 12, fr(C[i][j], 4), size=size if len(fr(C[i][j], 4)) < 4 else round(size * 0.75), c=PURPLE, bold=True)
             terms = " + ".join(f"{fr(A[i][t], 3)}×{fr(B[t][j], 3)}" for t in range(k))
-            layer.text(width / 2, top + 3 * cell + 90, f"ligne {i + 1} · colonne {j + 1} : {terms} = {fr(C[i][j], 4)}", size=28, c="text", bold=True)
+            where, sum_ = f"ligne {i + 1} · colonne {j + 1}", f"{terms} = {fr(C[i][j], 4)}"
+            for n_, line in enumerate((where, sum_) if up else (f"{where} : {sum_}",)):
+                layer.text(width / 2, top + 3 * cell + 90 + 42 * n_, line, size=28, c="text", bold=True)
     keep = D.layer()                        # then the whole product
     for i in range(n):
         for j in range(m):
-            keep.text(xc + (j + 0.5) * cell, yc + (i + 0.5) * cell + 12, fr(C[i][j], 4), size=32, c=PURPLE, bold=True)
+            keep.text(xc + (j + 0.5) * cell, yc + (i + 0.5) * cell + 12, fr(C[i][j], 4), size=size if len(fr(C[i][j], 4)) < 4 else round(size * 0.75), c=PURPLE, bold=True)
     return D.out(product=C)
 
 
-MATRIX_DOC = ('{"step": n} the first n layers: "transform": 1 the grid and i, j, 2 the plane bent by the matrix (the grid, '
+MATRIX_DOC = ('{"step": n} the first n layers: "transform": 1 the grid and i, j, 2 every point multiplied by M: the plane bends (the grid, '
               'the unit square, i and j moving to the columns), 3 the matrix and its determinant as the area factor, 4 '
-              '(with "vector") its image; "product": 1 the two matrices, then each cell of the product in turn (its '
+              '(with "vector") one point multiplied by M, row by row, and where it lands; "product": 1 the two matrices, then each cell of the product in turn (its '
               'row and column lit, the sum written out), then the whole product; initial_state {"mode": "transform", '
               '"matrix": [[2, 1], [0, 1]], optional "vector": [1, 2]} or {"mode": "product", "matrix": [[1, 2], [3, 4]], '
               '"other": [[5, 6], [7, 8]]} (all worked out)')
@@ -699,7 +710,7 @@ SURFACE_DOC = ('{"step": n} the first n layers: 1 the axes, 2 and 3 the surface\
 PIECES = {
     "POLYGON": Piece((1500, 660), polygon_problem, polygon_draw, POLYGON_DOC),
     "COMPLEX_PLANE": Piece((1300, 660), complex_problem, complex_draw, COMPLEX_DOC),
-    "MATRIX": Piece((1500, 660), matrix_problem, matrix_draw, MATRIX_DOC),
+    "MATRIX": Piece((1500, 660), matrix_problem, matrix_draw, MATRIX_DOC, (640, 750)),
     "VECTOR_FIELD": Piece((1400, 660), vector_field_problem, vector_field_draw, VECTOR_FIELD_DOC),
     "SURFACE_3D": Piece((1500, 660), surface_problem, surface_draw, SURFACE_DOC),
 }

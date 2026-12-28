@@ -62,6 +62,13 @@ def case_closing():
     state["parts"][0]["symbol"] = "10 t"
     if placed.new_amounts(state, said):
         problems.append("the video's own figure, said in words, is refused")
+    from app.pieces import show
+    one = lambda text, **state: [scene(1, text, {"piece": "MATRIX", "state": {"mode": "transform", "matrix": [[2, 0], [0, 1]], **state}})]      # noqa: E731  (2026-12-28)
+    if not show.matrix_problems(one("Une matrice étire et penche l'image.")) or not show.matrix_problems(one("Voici une image.")) \
+            or show.matrix_problems(one("On multiplie chaque point de l'image par la matrice M : l'image devient deux fois plus large.")):
+        problems.append("« une matrice étire l'image » passes, or the multiplication is refused")
+    if show.FLAT_MATRIX.sub("", "La matrice inverse : M⁻¹ = (½  0 ; 0  1)") != "La matrice inverse" or not show.FLAT_MATRIX.search("A = [[1,0],[0,0]]") or show.FLAT_MATRIX.search("le point (1 ; 2) arrive en (2 ; 2)"):
+        problems.append("a matrix on one line is not seen, or a point is taken for one")
     from app.pieces.timing import closing
     for end in ("C'est fini. Prochaine vidéo : quand est-ce que ça marche ?", "C'est fini. Mais quand est-ce que ça marche ? Réponse dans la prochaine vidéo."):      # the second was not seen: 8.7 s with nothing new (2026-12-28)
         if closing({}, end)[0] != "Quand est-ce que ça marche ?":

@@ -77,7 +77,7 @@ WHAT = {
     "COMPLEX_PLANE": ("a complex number as a point and an arrow; a product as a rotation, multiplying again and again "
                       "(the powers: 1, i, −1, −i), a sum, a conjugate, the n-th roots"),
     "POLYGON": "a polygon's sides, angles, area and perimeter (Pythagoras on a right triangle)",
-    "MATRIX": "a matrix bending the plane (its determinant as the area factor), or a product cell by cell",
+    "MATRIX": "every point of the plane multiplied by a matrix: the grid bends (the voice says « on multiplie chaque point par M », never « la matrice étire »; its determinant as the area factor), or a product cell by cell",
     "VECTOR_FIELD": "mathematics, for who knows them: the arrows of a differential system and one path in its phase plane (never an electric or a magnetic field: TWO_FIELDS)",
     "SURFACE_3D": "a surface z = f(x, y) in 3D and its level curves",
 }
@@ -759,6 +759,28 @@ def undrawable(scenes, domain, built=True):
     return found + ([] if built else compared_twice(scenes))
 
 
+# « M = ( 1  0 ; 0  0 ) », « [[1,0],[0,0]] »: on one line it is read « 10;00 » (the user, 2026-12-28)
+_NUMBERS = r"\s*[-−]?[\d½⅓¼,./]+(?:\s+|\s*,\s*)[-−]?[\d½⅓¼,./]+\s*"
+FLAT_MATRIX = re.compile(rf"\s*:?\s*(?:\w+(?:⁻¹|\^-1)?\s*=\s*)?(?:\({_NUMBERS};{_NUMBERS}\)|\[\s*\[{_NUMBERS}\]\s*,\s*\[{_NUMBERS}\]\s*\]|\[{_NUMBERS};{_NUMBERS}\])")
+# a matrix does nothing by itself: each point is multiplied by it, and the picture comes out stretched (the user, 2026-12-28)
+MATRIX_ACTS = re.compile(r"\b(?:matrice|M|inverse)\b[^.?!:;]{0,45}?\b(?:étire|penche|écrase|aplatit|déforme|incline|tourne|double|déplace|envoie|remet|ramène|transforme|redresse|échange|annule)\b", re.I)
+
+
+def matrix_problems(scenes):
+    if not any((shown(s) or ("",))[0] in ("MATRIX", "MATRIX_INVERSE") for s in scenes):
+        return []
+    problems, texts = [], [(s.get("scene_id"), str(s.get("narration_text") or "")) for s in scenes]
+    for sid, text in texts:
+        for sentence in re.split(r"(?<=[.?!])\s+", text):
+            acts = MATRIX_ACTS.search(sentence)
+            if acts and not re.search(r"multipli", sentence, re.I):
+                problems.append(f"scene {sid}: « {acts[0]} »: a matrix does nothing by itself; say what is done, then what is seen: « On multiplie chaque point de l'image par la matrice M : l'image devient deux fois plus large. »")
+                break
+    if not problems and not any(re.search(r"multipli", t, re.I) for _, t in texts):
+        problems.append(f"scene {texts[0][0]}: nobody says that each point is multiplied by the matrix: say it when the picture changes")
+    return problems
+
+
 def show_problems(scenes, domain, in_series=False):
     """in_series: one idea a video (app/series.py), the same piece may come twice in a row, its values changing.
     What the script is asked to fix about its pictures (empty when they are right)."""
@@ -828,7 +850,9 @@ def show_problems(scenes, domain, in_series=False):
         if spelled:
             problems.append(f"scene {scene.get('scene_id')}: « {spelled[0]} » is read aloud digit by digit: the screen shows the bits; say which "
                             f"cases are on, or the number they make")
-    problems += choice.problems(scenes, domain)
+        if any(FLAT_MATRIX.search(t) for t in re.findall(r'"((?:[^"\\]|\\.)*)"', json.dumps((scene.get("show") or {}).get("state") or {}, ensure_ascii=False))):
+            problems.append(f"scene {scene.get('scene_id')}: a matrix written on one line cannot be read: MATRIX or MATRIX_INVERSE writes it in rows, or in an EQUATION_STEPS as \\\\begin{{pmatrix}}")
+    problems += choice.problems(scenes, domain) + (matrix_problems(scenes) if domain == "math" else [])
     if in_series:
         problems += series_problems(scenes, in_series)
     drawn = sorted({(shown(s) or ("",))[0] for s in scenes} & FIVE_VOLTS) if domain == "electronics" else []

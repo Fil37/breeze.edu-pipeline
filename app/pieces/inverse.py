@@ -8,7 +8,7 @@ MATRIX_INVERSE, the inverse of a matrix (asked by the user, 2026-12-28), one ide
   twice    two matrices one after the other, undone in the reverse order: the last one first
 """
 
-from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, cut, fr
+from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece, Plot, cut, fr, matrix_table
 from app.pieces.ideas import TALL, WIDE, is_tall, upto_problem
 from app.pieces.draw import number
 
@@ -118,19 +118,24 @@ def plane(D, up, right):
 
 def undo(state, D, up):
     base, P = plane(D, up, 6)
-    bent, size, top = through(state.get("matrix") or BENDS), 28 if up else 34, 34
+    m = [list(r) for r in state.get("matrix") or BENDS]
+    bent, size, top, back_again = through(m), 28 if up else 34, 34, [[round(v, 3) + 0 for v in r] for r in inverse_of(m)[1]]
+    first, second = ((130, 372, 58), (452, 372, 58)) if up else ((78, 130, 58), (D.width - 118, 130, 54))      # M, then its inverse: beside the plane, or under it on a phone
     here, there = [P(*q) for q in SHAPE], [P(*bent(q)) for q in SHAPE]
     base.path(here, c="muted", w=3, dash=True, close=True, draw=False)
     base.poly(here, fill=BLUE, op=0.55, c=BLUE, w=4)["until"] = 1
     base.text(D.width / 2, top, "une image", size=size, c=BLUE, bold=True)["until"] = 1
     out = D.layer(fade_after=2, hide=True)
     out.morph(here, there, c=ORANGE, w=4, fill=ORANGE, op=0.5, close=True)
-    out.text(D.width / 2, top, "la matrice M la déforme", size=size, c=ORANGE, bold=True)
+    out.text(D.width / 2, top, "on multiplie chaque point par M", size=size, c=ORANGE, bold=True)
+    matrix_table(out, *first, m, "M", ORANGE)
     back = D.layer()
     back.morph(there, here, c=GREEN, w=4, fill=GREEN, op=0.5, close=True)
-    back.text(D.width / 2, top, "son inverse la remet en place", size=size, c=GREEN, bold=True)
-    rule(D.layer(), D, up, ["l'inverse défait", "ce que la matrice a fait"], "M puis M⁻¹ : comme au départ")
-    return ["une image sur un quadrillage", "la matrice déforme l'image", "son inverse la remet exactement en place", "l'inverse défait ce que la matrice a fait"]
+    back.text(D.width / 2, top, "puis par M⁻¹ : l'image revient", size=size, c=GREEN, bold=True)
+    matrix_table(back, *first, m, "M", "muted")
+    matrix_table(back, *second, back_again, "M⁻¹", GREEN)
+    rule(D.layer(), D, up, ["multiplier par l'inverse défait", "la multiplication par M"], "× M puis × M⁻¹ : comme au départ")
+    return ["une image sur un quadrillage", "on multiplie chaque point de l'image par la matrice M : l'image se déforme", "on multiplie par l'inverse de M : l'image revient exactement en place", "multiplier par l'inverse défait la multiplication par M"]
 
 
 def flat(state, D, up):
@@ -149,7 +154,8 @@ def flat(state, D, up):
     for q, tint in ((A, PURPLE), (B, RED)):
         (x1, y1), (x2, y2) = P(*q), P(*f(q))
         squash.anim("circle", {"cx": [x1, x2], "cy": [y1, y2]}, 1.4, r=13.0, fill=tint, c=None)
-    said = squash.text(D.width / 2, top, "cette matrice écrase tout sur une droite", size=size, c=BLUE, bold=True)
+    said = squash.text(D.width / 2, top, "on multiplie chaque point par M", size=size, c=BLUE, bold=True)
+    matrix_table(squash, *((270, 372, 58) if up else (110, 130, 72)), [list(r) for r in m], "M", BLUE)
     said["until"] = 2
     same = D.layer()
     x, y = P(*f(A))
@@ -157,7 +163,7 @@ def flat(state, D, up):
     same.text(x + 40, y + 44, "A et B", size=size, c=RED, anchor="start", bold=True)
     same.text(D.width / 2, top, "A et B sont au même endroit", size=size, c=RED, bold=True)
     rule(D.layer(), D, up, ["impossible de revenir en arrière :", "pas d'inverse"], "déterminant = 0")
-    return ["deux points de l'image, A et B", "cette matrice écrase tout sur une droite", "A et B arrivent au même endroit", "on ne peut pas revenir en arrière : il n'y a pas d'inverse"]
+    return ["deux points de l'image, A et B", "on multiplie chaque point par la matrice M : toute l'image arrive sur une droite", "A et B arrivent au même endroit", "on ne peut pas revenir en arrière : il n'y a pas d'inverse"]
 
 
 def brackets(layer, x, y, cell):
@@ -313,7 +319,7 @@ def twice(state, D, up):
     say = lambda p: f"({fr(p[0], 1)} ; {fr(p[1], 1)})"      # noqa: E731
     size, top = 28 if up else 34, 34
     one = 84 if up else 104
-    x0, y0 = ((D.width - one * 5) / 2, 60) if up else (70, 70)
+    x0, y0 = (16, 60) if up else (70, 70)
     P = Plot((x0, y0, x0 + one * 5, y0 + one * 3), (0, 5), (0, 3)).P
     base = D.layer()
     for k in range(6):
@@ -328,10 +334,12 @@ def twice(state, D, up):
         x, y = places[k]
         layer.rect(x - box / 2, y - tall / 2, box, tall, fill=tint, c=tint, sw=3, rx=14, op=0.14)
         layer.text(x, y + 13, say(stops[k]), size=size + 2, c=tint, bold=True)
+    for k, (name, m) in enumerate((("B", SWAP), ("A", DOUBLE))):
+        matrix_table(base, *((512, 84 + 120 * k, 50) if up else (150 + 270 * k, 408, 60)), m, name)
     base.text(D.width / 2 if up else x0 + one * 2.5, top, "un point de départ", size=size, c=BLUE, bold=True)["until"] = 1
     base.circle(*P(*stops[0]), 13, fill=BLUE, c=None, w=0)
     stop(base, 0, BLUE)
-    names = [("B", "B échange les deux nombres", ORANGE), ("A", "puis A double le premier", ORANGE), ("A⁻¹", "on annule A d'abord", GREEN), ("B⁻¹", "puis on annule B : retour au départ", GREEN)]
+    names = [("B", "× B : les deux nombres s'échangent", ORANGE), ("A", "puis × A : le premier double", ORANGE), ("A⁻¹", "on multiplie d'abord par A⁻¹", GREEN), ("B⁻¹", "puis par B⁻¹ : retour au départ", GREEN)]
     for k, (name, words, tint) in enumerate(names, 1):
         layer = D.layer()
         (x1, y1), (x2, y2) = P(*stops[k - 1]), P(*stops[k])
@@ -348,8 +356,8 @@ def twice(state, D, up):
         stop(layer, k, tint if k < 4 else BLUE)
         layer.text(D.width / 2 if up else x0 + one * 2.5, top, words, size=size, c=tint, bold=True)["until"] = k + 1 if k < 4 else 9
     rule(D.layer(), D, up, ["on défait dans l'ordre inverse :", "la dernière d'abord"], "(A × B)⁻¹ = B⁻¹ × A⁻¹")
-    return [f"un point de départ, {say(START)}", f"la matrice B échange les deux nombres : {say(stops[1])}", f"puis la matrice A double le premier : {say(stops[2])}",
-            f"pour revenir, on annule A d'abord : {say(stops[3])}", f"puis on annule B : {say(stops[4])}, le point de départ", "on défait dans l'ordre inverse, la dernière d'abord"]
+    return [f"un point de départ, {say(START)}", f"on multiplie par la matrice B, les deux nombres s'échangent : {say(stops[1])}", f"puis par la matrice A, le premier double : {say(stops[2])}",
+            f"pour revenir, on multiplie d'abord par l'inverse de A : {say(stops[3])}", f"puis par l'inverse de B : {say(stops[4])}, le point de départ", "on défait dans l'ordre inverse, la dernière d'abord"]
 
 
 MUST = {"twice": [(r"ordre inverse|dernière d'abord|commence par la dernière", "« on défait dans l'ordre inverse, la dernière d'abord »")],
@@ -365,12 +373,12 @@ def draw(state, width, height):
 
 
 PIECES = {"MATRIX_INVERSE": Piece(WIDE, problem, draw,
-    '{"step": n} the first n layers; in this order: kind "undo": 1 a picture on a squared plane, 2 a matrix bends it ("matrix": the one the voice tells, [[2, 0], [0, 1]] stretches it to twice its width; without it [[2, 1], [0, 1]], that stretches it AND makes it lean), 3 its inverse puts it back exactly, 4 the rule: the inverse undoes what the matrix did; '
-    'kind "flat": 1 the picture and two of its points, A and B, 2 a matrix squashes everything on a line ("matrix": the one the voice tells: [[1, 0], [0, 0]] on the horizontal axis, A = (1 ; 2) and B = (1 ; 1) land on (1 ; 0); without it [[1, 1], [0.5, 0.5]] on a slanting line, A = (0 ; 2) and B = (1 ; 1) land on (2 ; 1)), 3 A and B land on the same place, 4 the rule: no way back, so no inverse, the determinant is 0; '
+    '{"step": n} the first n layers; in this order: kind "undo": 1 a picture on a squared plane, 2 every point of it is multiplied by the matrix M, written beside it: it bends ("matrix": the one the voice tells, [[2, 0], [0, 1]] stretches it to twice its width; without it [[2, 1], [0, 1]], that stretches it AND makes it lean), 3 every point multiplied by the inverse of M: it is back exactly, 4 the rule: multiplying by the inverse undoes the multiplication by M; '
+    'kind "flat": 1 the picture and two of its points, A and B, 2 every point multiplied by M, written beside it: everything lands on a line ("matrix": the one the voice tells: [[1, 0], [0, 0]] on the horizontal axis, A = (1 ; 2) and B = (1 ; 1) land on (1 ; 0); without it [[1, 1], [0.5, 0.5]] on a slanting line, A = (0 ; 2) and B = (1 ; 1) land on (2 ; 1)), 3 A and B land on the same place, 4 the rule: no way back, so no inverse, the determinant is 0; '
     'kind "compute": 1 the matrix, 2 its determinant worked out, not 0, 3 the two numbers of the diagonal change places, 4 the two others change sign, 5 all divided by the determinant: the inverse (this recipe is for a 2 × 2 matrix only); '
     'kind "check": 1 the matrix times its inverse, 2 the first row of the product: 1 and 0, 3 the second: 0 and 1, 4 the identity matrix, which changes nothing; '
     'kind "twice": 1 a point (1 ; 2), 2 a matrix B swaps its numbers: (2 ; 1), 3 then A doubles the first: (4 ; 1), 4 A is undone first: (2 ; 1), 5 then B: back at the start, 6 the rule: undone in the reverse order, the last one first; '
     'kind "rows" (Gauss-Jordan, any size): 1 the 3 × 3 matrix with the identity on its right, then one operation on the rows a step (three with the ready example: row 2 minus row 1, row 3 minus row 2, row 1 minus row 3), last: the identity is on the left, the inverse on the right; '
     'initial_state {"kind": "undo"}; optional "matrix" for "undo" and "flat" (the same as in the example), for "compute" and "check", the same in both: [[4, 2], [1, 1]] (whole numbers from -9 to 9, no 0, a determinant of 1, 2, 4, 5 or 10); for "rows", leave it out, or a 4 × 4: [[1, 0, 0, 1], [1, 1, 0, 1], [0, 1, 1, 0], [0, 0, 1, 1]]; all worked out', TALL)}
-WHAT = {"MATRIX_INVERSE": "what the inverse of a matrix is: a picture bent by a matrix then put back by its inverse (kind undo), why some matrices have none: the plane squashed on a line, two points at the same place (kind flat), "
+WHAT = {"MATRIX_INVERSE": "what the inverse of a matrix is (the voice says « on multiplie chaque point par la matrice M », never « la matrice étire »): a picture whose points are multiplied by M, then by its inverse, and it is back (kind undo), why some matrices have none: the plane squashed on a line, two points at the same place (kind flat), "
         "the inverse of a 2 × 2 matrix worked out step by step: determinant, swap, signs, division (kind compute), checked by the product that gives the identity (kind check), the inverse of a 3 × 3 or larger matrix by operations on its rows (Gauss-Jordan, kind rows), two matrices one after the other undone in the reverse order, (AB)⁻¹ = B⁻¹A⁻¹, followed on one point (kind twice)"}

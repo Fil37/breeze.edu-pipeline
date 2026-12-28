@@ -38,6 +38,7 @@ from app import channel_profiles, compute_catalog, provenance, series, story_con
 from app.agent import decide
 from app.qa_feedback import feedback_section, targeted_scenes
 from app.pieces import placed
+from app.tts_manager import ELEVENLABS_SETTINGS
 from app.pieces.show import drawn_channel, show_problems, show_rules, undrawable
 
 AGENT = "agent003"
@@ -51,14 +52,14 @@ MIN_SCENE_WORDS = 15      # below this a scene's audio is too short for its anim
 WORDS_PER_SEC = 3.1       # the narrator's pace (ElevenLabs at speed 1.12: 3.0 to 3.3 measured on the run of 2026-11-02)
 MIN_WORDS = 280           # in all the scenes: under this the video is shorter than 90 s at that pace
 MAX_WORDS = 520           # ... and over this, longer than about 170 s
-DEFAULT_SPEED = 1.12      # the ElevenLabs speed WORDS_PER_SEC was measured at (tts_manager.ELEVENLABS_SETTINGS)
+DEFAULT_SPEED = 1.12      # the ElevenLabs speed WORDS_PER_SEC was measured at
 
 
 def channel_pace(settings, channel_id):
     """(words a second, least words, most words) at the channel's voice speed: a slower voice (the German
     channel speaks at 0.9, for learners to hear the pronunciation) says fewer words in the same time."""
     voice = settings.get("voice_by_channel", {}).get(channel_id) or {}
-    speed = voice.get("speed") or DEFAULT_SPEED
+    speed = voice.get("speed") or ELEVENLABS_SETTINGS["speed"]
     factor = float(speed) / DEFAULT_SPEED
     if isinstance(voice.get("words"), list) and len(voice["words"]) == 2:     # the channel's own length
         return voice.get("words_per_sec") or round(WORDS_PER_SEC * factor, 1), int(voice["words"][0]), int(voice["words"][1])

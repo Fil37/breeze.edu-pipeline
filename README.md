@@ -1197,14 +1197,14 @@ On the dashboard, the render step is agent010's (older runs rendered by agent006
 
 agent010 makes each scene's voice with `generate_voice(text, mp3_path, spoken, engine, voice_id)`:
 
-1. **ElevenLabs** when `ELEVENLABS_API_KEY` is in `.env`: model `eleven_multilingual_v2`, a voice per
+1. **ElevenLabs** when `ELEVENLABS_API_KEY` is in `.env`: model `eleven_v4` (chosen by ear, 2026-12-28; told that the text is French; the German
+   channel stays on `eleven_multilingual_v2` until heard on v4), a voice per
    channel (`"voice_by_channel"` in `app/schemas/settings.json`: Nicolas - Narrator for electronics and
    physics, Anaïs - Instructor for maths and economics; Voice Library voices, used by their id alone).
    A channel without one gets `ELEVENLABS_VOICE_ID`, else "Olivier D" (`GFj5Qf6cNQ3Lgp8VKBwc`).
-   Settings: stability 0.5 (below, the voice now and then restarts a sentence), style 0.2, speed 1.12
-   (1.0 for maths, `VOICE_SPEEDS` in agent010, or `voice_by_channel.<channel>.speed` in the settings)
-   (the pace and short pauses of the educators it was compared with: 5.5 to 6.9 syllables a second
-   while speaking, pauses of 0.2 to 0.3 s). `ELEVENLABS_MODEL_ID` changes the model. It calls the `with-timestamps` endpoint (plain
+   Settings: stability 0.5 (below, the voice now and then restarts a sentence), style 0.2, speed 1.0
+   (or `voice_by_channel.<channel>.speed` in the settings). v4 makes its own pauses between the sentences, 0.4 to 0.7 s:
+   `app/render/breath.py` adds none to it. `ELEVENLABS_MODEL_ID` changes the model. It calls the `with-timestamps` endpoint (plain
    `requests`, no extra package), which also says when each word is spoken, for agent010's cues.
 2. **edge-tts** (`fr-FR-VivienneMultilingualNeural`, rate +3%, pitch +0Hz) without a key, or when
    ElevenLabs fails (network, timeout, invalid key, quota): a `WARNING tts: ElevenLabs failed (...)`

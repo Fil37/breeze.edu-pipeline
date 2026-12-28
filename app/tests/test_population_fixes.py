@@ -95,7 +95,8 @@ def script_of(words_per_scene, scenes=4):
 def case_short_script():
     problems = []
     prompts, status, script = run_agent003([script_of(50), script_of(80)])       # 200 words, then 320
-    if f"{agent003.WORDS_PER_SEC} words per second" not in prompts[0] or f"{agent003.MIN_WORDS} to {agent003.MAX_WORDS} words" not in prompts[0]:
+    pace, least, most = agent003.channel_pace({}, "test")          # at the voice's own speed
+    if f"{pace} words per second" not in prompts[0] or f"{least} to {most} words" not in prompts[0]:
         problems.append("the prompt does not give the pace and the words wanted")
     if len(prompts) != 2 or "the scenes have 200 words in all" not in prompts[1]:
         problems.append(f"a 200-word script not asked again with its count ({len(prompts)} calls)")

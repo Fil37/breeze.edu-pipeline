@@ -21,6 +21,7 @@ from app import pronunciation
 
 TAKES_MAX = 2
 VIDEO_TAKES_MAX = 6
+READ_ALIKE = 0.5         # one clear wrong sound costs 0.9 or more
 SPELLED = {"ɛ̃": "in", "ɑ̃": "an", "ɔ̃": "on", "ã": "an", "ʃ": "ch", "ʒ": "j", "ɲ": "gn", "ŋ": "ngue", "u": "ou", "y": "u", "ø": "eu",
            "œ": "eu", "ə": "e", "ɛ": "è", "e": "é", "ɔ": "o", "ʁ": "r", "ɐ": "a", "k": "k", "s": "ss"}
 VOWEL_SOUNDS = pronunciation.VOWELS
@@ -34,6 +35,8 @@ def respelled(sounds):
         text = SPELLED.get(sound, sound)
         if sound == "s" and before not in VOWEL_SOUNDS:
             text = "s"
+        elif sound == "ʃ" and after and after not in VOWEL_SOUNDS:
+            text = "sh"                                        # "chl" is read "kl"
         elif sound == "g" and after in set("eɛiyøœ") | {"ɛ̃"}:
             text = "gu"
         elif sound in "nm" and before in VOWEL_SOUNDS and after not in VOWEL_SOUNDS:
@@ -44,6 +47,19 @@ def respelled(sounds):
     if sounds and sounds[-1] not in VOWEL_SOUNDS and not out.endswith("e"):
         out += "e"                                               # the last consonant is said
     return out
+
+
+def reads_as(spelling, sounds, phonemes=None):
+    """Is `spelling` read with these sounds (« pole » for « pôle » is near enough)? A spelling that is not is never sent to the voice (2026-12-28: « lini »)."""
+    try:
+        phonemes = phonemes or pronunciation.load_phonemes()
+        ipa = pronunciation.said_gn(spelling, "".join(phonemes(spelling, "fr")), True)
+        if "(" in ipa:                                           # read as an English word (« magnétike »)
+            return False
+        read = [(s, 0) for s in pronunciation.sounds(ipa) if s != "ə"]
+        return bool(read) and pronunciation.compare([{"sounds": [s for s in sounds if s != "ə"]}], read)[0]["cost"] < READ_ALIKE
+    except Exception:                                            # noqa: BLE001 - not proven: the word stays as it is
+        return False
 
 
 def load(path=None):
@@ -119,7 +135,7 @@ def faults(result):
     return result.get("to_listen") or []
 
 
-def mend(voices, check=None, make=None, store=None):
+def mend(voices, check=None, make=None, store=None, reads=reads_as):
     """voices: [{"name", "audio", "text", "spoken" (list), "engine" (dict), "how" (generate_voice's arguments), "parts"}].
     Listens to them and says the faulty ones again; a better take replaces "audio" and "spoken" in place.
     Returns check_jobs' answer with "mended": [{"scene_id", "word", "heard"}] and "takes"."""
@@ -140,7 +156,9 @@ def mend(voices, check=None, make=None, store=None):
             text = voice["text"]
             if round_number == 0:                              # first the word as it sounds, then a plain second take
                 for word in wrong:
-                    text = word_pattern(word["word"]).sub(lambda _: respelled(word["expected"]), text)
+                    spelling = respelled(word["expected"])
+                    if reads(spelling, word["expected"]):
+                        text = word_pattern(word["word"]).sub(lambda _: spelling, text)
             path, spoken, engine = f"{voice['audio']}.take{round_number}.mp3", [], {}
             takes += 1
             try:

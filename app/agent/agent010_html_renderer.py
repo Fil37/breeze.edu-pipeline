@@ -72,7 +72,7 @@ from app.pieces import DRAWN
 from app.layout_solver import TIMING_ROW
 from app.layout_solver import SYMBOL_PARTS
 from app.curve_math import anchor_geometry, curve_at, curve_centre
-from app import pronunciation, voice_mend
+from app import pronunciation, tts_manager, voice_mend
 from app.pieces.show import drawn_channel
 from app.tts_manager import cached_voice, generate_voice, normalize_text_for_tts, one_voice, said_parts, spelled_acronyms, store_voice, voice_report   # the voice: ElevenLabs, else edge-tts
 # the ElevenLabs voice-overs already made, reused when a scene is rendered again with the same words (2026-12-07)
@@ -1009,7 +1009,7 @@ def population_data(state):
             "head": people(total) + (f" · 1 point = {people(1)}" if per > 1 else "")}
 
 
-VOICE_SPEEDS = {"breeze_(math)": 1.0}     # slower than the default 1.12: maths read aloud (a system, its steps) needs time
+VOICE_SPEEDS = {"breeze_(math)": 1.0}     # maths read aloud (a system, its steps) needs time
 
 
 def plain_math(text):
@@ -6522,10 +6522,11 @@ function seekWater(e, t) {
 }
 
 // "emphasize": a shake (a contradiction: 0.9 s, fading, the drawing flashing red) or a pulse (a result:
-// two beats over 1.2 s, a ring in its tone's colour). On the shape, after its own state is set.
+// two beats over 1.2 s of a ring in its tone's colour). On the shape, after its own state is set.
 const EMPHASIS = {shake: 0.9, pulse: 1.2};
 // A large drawing (tides, a seesaw, a race, a grid of dots, lanes) has no card around it: a ring would
-// draw a rectangle round the whole page; it only beats, gently.
+// draw a rectangle round the whole page: a pulse does nothing to it. Nothing ever grows then shrinks (the user, 2026-12-28:
+// « supprime la pulsation »: seen as a zoom in and out): on a card, only the ring.
 const bigDrawing = e => e.data.tides || e.data.seesaw || e.data.race || e.data.population || e.data.lanes || e.data.tunnel || e.data.wave || e.data.table || e.data.chain || e.data.simple || e.data.phys || e.data.mcu || e.data.breadboard || e.data.logic || e.data.fpga;
 function seekEmphasis(e, t) {
   if (!e.emphases || !e.shape) return;
@@ -6533,9 +6534,9 @@ function seekEmphasis(e, t) {
   if (!ev) { e.shape.style.transform = ""; if (bigDrawing(e)) e.shape.style.boxShadow = ""; return; }
   const k = (t - ev.at) / EMPHASIS[ev.effect];
   if (bigDrawing(e)) {
-    const beat = Math.sin(Math.PI * ((k * 2) % 1)), fade = 1 - k;
+    const fade = 1 - k;
     e.shape.style.transform = ev.effect === "shake" ? `translateX(${Math.sin((t - ev.at) * 2 * Math.PI * 7) * 10 * fade}px)`
-                                                    : `scale(${1 + 0.03 * beat})`;
+                                                    : "";
     e.shape.style.boxShadow = "";
   } else if (ev.effect === "shake") {
     const fade = 1 - k, dx = Math.sin((t - ev.at) * 2 * Math.PI * 7) * 14 * fade;
@@ -6544,7 +6545,7 @@ function seekEmphasis(e, t) {
     e.shape.style.boxShadow = `0 0 0 ${6 * fade}px color-mix(in srgb, var(--tone-wrong) 35%, transparent), 0 0 30px color-mix(in srgb, var(--tone-wrong) ${50 * fade}%, transparent)`;
   } else {
     const beat = Math.sin(Math.PI * ((k * 2) % 1));
-    e.shape.style.transform = `scale(${1 + 0.1 * beat})`;
+    e.shape.style.transform = "";
     e.shape.style.boxShadow = `0 0 0 ${10 * beat}px color-mix(in srgb, ${e.data.tone ? `var(--tone-${e.data.tone})` : "var(--accent)"} 35%, transparent)`;
   }
 }
@@ -7633,7 +7634,8 @@ def render_video(storyboard, script, video_path, folder, warnings, style=None, b
                                                               {**how, "pocket": stand_in, "foreign": None}))
         if (sound or {}).get("pronunciation"):       # each voice listened to, a word heard wrong said again: before anything is timed on it
             sound["pronounced"] = voice_mend.mend(voices, store=lambda *a, **k: store_voice(*a, cache_dir=VOICE_CACHE, **k))
-        added = sum(breath.breathe(made) for made in voices)      # after the check, that keeps the recordings as they came; before anything is timed on them
+        added = sum(breath.breathe(made) for made in voices
+                    if made["engine"].get("used") != "elevenlabs" or not tts_manager.own_pauses(made["how"].get("voice_id")))      # after the check, that keeps the recordings as they came; before anything is timed on them
         print(f"--- render: {added:.1f} s of pauses added between the sentences", file=sys.stderr, flush=True)
         jobs = []
         for number, (scene, made) in enumerate(zip(storyboard["scenes"], voices), start=1):

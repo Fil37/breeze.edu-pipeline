@@ -2748,6 +2748,9 @@ def fill_still(data, narration, duration, where, fixes):
     duration = float(duration or 0)
     if not words or duration <= STILL_FILL_SEC or not data.get("entities"):
         return
+    from app.pieces import DRAWN
+    if any(e.get("type") in DRAWN for e in data["entities"]):      # a ready drawing moves by itself; a pulse was a zoom in and out (2026-12-28)
+        return
     spawns = {}
     for a in data["actions"]:
         if a.get("action") == "spawn" and isinstance(a.get("at"), (int, float)):

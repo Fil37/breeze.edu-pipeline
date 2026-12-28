@@ -200,13 +200,26 @@ def case_mend():
             made = voices(n)
             return voice_mend.mend(made, check, make, lambda *a, **k: stored.append(a)), made, said, stored
         got, made, said, stored = run(1, lambda audio: [] if audio != "first" else [fault])
-        back = voice_mend.written_back([(0.0, "Voici"), (0.4, "dirichlè.")], [(0.0, "Voici"), (0.5, "Dirichlet.")])
+        back = voice_mend.written_back([(0.0, "Voici"), (0.4, "dirishlè.")], [(0.0, "Voici"), (0.5, "Dirichlet.")])
         if back != [(0.0, "Voici"), (0.4, "Dirichlet.")] or voice_mend.written_back([(0.0, "a")], []) != [(0.0, "a")]:
             problems.append(f"the drawings wait for a word written as it sounds: {back}")
-        if said != ["Voici dirichlè."] or got["mended"][0]["word"] != "Dirichlet" or got["results"]["0"]["to_listen"]:
+        if said != ["Voici dirishlè."] or got["mended"][0]["word"] != "Dirichlet" or got["results"]["0"]["to_listen"]:
             problems.append(f"not said again as it sounds: {said} {got}")
         if open(made[0]["audio"]).read() != "take1" or made[0]["spoken"] != [(1, "Voici")] or stored[0][0] != "Voici Dirichlet.":
             problems.append("the better take is not the one kept, or not cached under the script's text")
+        lines = {**fault, "expected": ["l", "i", "n", "i"]}      # « lignes » corrected into « lini » (Maxwell 1/4, 2026-12-28): never again
+        ph = voice_mend.pronunciation.load_phonemes()
+        true = {w: voice_mend.pronunciation.expected_words([(w, "fr")], ph)[0] for w in ("lignes", "signes", "alignent")}
+        if any(t["sounds"][-1] != "ɲ" or not voice_mend.reads_as(voice_mend.respelled(t["alone"]), t["alone"], ph) for t in true.values()):
+            problems.append(f"a plural in -gnes is expected wrong: {true}")
+        if voice_mend.reads_as("lini", ["l", "i", "ɲ"], ph) or voice_mend.reads_as("magnétike", ["m", "a", "ɲ", "e", "t", "i", "k"], ph):
+            problems.append("a spelling that is not read as the word is sent to the voice")
+        made = voices(1)
+        sent = []
+        voice_mend.mend(made, lambda jobs: {"status": "checked", "results": {j["name"]: {"to_listen": [lines]} for j in jobs}},
+                        lambda text, *a, **k: sent.append(text), lambda *a, **k: None, reads=lambda *a: False)
+        if set(sent) != {"Voici Dirichlet."}:
+            problems.append(f"the word is written another way without a proof: {sent}")
         got, made, said, stored = run(1, lambda audio: [fault] if audio == "first" else [fault, fault])
         if open(made[0]["audio"]).read() != "first" or stored or len(said) != voice_mend.TAKES_MAX or not got["results"]["0"]["to_listen"]:
             problems.append("a worse take replaced the first one")

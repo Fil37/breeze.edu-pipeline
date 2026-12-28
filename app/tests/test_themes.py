@@ -11,7 +11,7 @@ animated background, its fonts and its title style.
      theme, curves with a halo drawn with them and BODYs lit; on "data", the area under y = f(x) filled
   5. step 3, meaning: a "tone" (result / warning / wrong / key) on a formula or a badge is accepted,
      elsewhere refused; "emphasize" (shake / pulse) checked; agent010: the toned formula in its colour,
-     a shake moving it then letting it go, a pulse scaling it
+     a shake moving it then letting it go, a pulse never growing it
 Prints PASS or FAIL per case. Case 3 needs Playwright + Chromium (as agent010).
 
   .venv/bin/python app/tests/test_themes.py
@@ -196,7 +196,7 @@ def case_meaning():
             browser.close()
     if not got[1.2]["tone"] or got[1.2]["border"] != "rgb(239, 68, 68)":
         problems.append(f"the wrong formula is not red: {got[1.2]}")
-    if "translateX" not in got[1.2]["shake"] or "scale" not in got[2.8]["pulse"] or got[4.5]["shake"] or got[4.5]["pulse"]:
+    if "translateX" not in got[1.2]["shake"] or "scale" in got[2.8]["pulse"] or got[4.5]["shake"] or got[4.5]["pulse"]:
         problems.append(f"shake / pulse: {got}")
     return report("5. tones on formulas and badges; shake and pulse", problems, [str(got[1.2]), str(got[2.8])])
 

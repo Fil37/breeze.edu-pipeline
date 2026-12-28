@@ -9,6 +9,7 @@ Each has two kinds, two scenes of the same video; the equation comes last, once 
 """
 
 import math
+import textwrap
 
 from app.pieces.draw import BLUE, GREEN, ORANGE, PURPLE, RED, Drawing, Piece
 from app.pieces.ideas import TALL, WIDE, is_tall, upto_problem
@@ -57,16 +58,31 @@ def law(layer, D, up, lines, formula):
 
 
 def bar(layer, x, y, long, thick, size, **move):
-    """A bar magnet, S on the left, N on the right, its middle at x; `move`: xs and span (and loop), it slides through these middles."""
+    """A bar magnet, S on the left, N on the right, its middle at x; `move`: xs and span (and loop), it slides through these middles; seen: how
+    much it shows at each of these places."""
+    seen = {"fill-opacity": move.pop("seen")} if "seen" in move else {}
     halves = ((-long / 2, BLUE, "S"), (0, RED, "N"))
     for dx, tint, pole in halves:
         if move:
             xs, rest = move["xs"], {k: v for k, v in move.items() if k != "xs"}
-            layer.anim("rect", {"x": [v + dx for v in xs]}, y=float(y - thick / 2), width=float(long / 2), height=float(thick), fill=tint, c=None, sw=0, rx=0, **rest)
-            layer.anim("text", {"x": [v + dx + long / 4 for v in xs]}, y=float(y + size * 0.36), s=pole, size=size, c="#FFFFFF", anchor="middle", bold=True, **rest)
+            layer.anim("rect", {"x": [v + dx for v in xs], **seen}, y=float(y - thick / 2), width=float(long / 2), height=float(thick), fill=tint, c=None, sw=0, rx=0, **rest)
+            layer.anim("text", {"x": [v + dx + long / 4 for v in xs], **seen}, y=float(y + size * 0.36), s=pole, size=size, c="#FFFFFF", anchor="middle", bold=True, **rest)
         else:
             layer.rect(x + dx, y - thick / 2, long / 2, thick, fill=tint, c=None, sw=0, rx=0)
             layer.text(x + dx + long / 4, y + size * 0.36, pole, size=size, c="#FFFFFF", bold=True)
+
+
+def magnet_line(x, y, pole, high, way, points=60):
+    """A true field line of a magnet, from its N pole (right) to its S pole (left), `high` at its middle: along it cos a + cos b stays the
+    same, a and b the angles seen from the two poles."""
+    total, half = 2 * math.cos(math.atan2(high, pole)), []
+    first = math.acos(max(-1.0, total - 1))
+    for k in range(points // 2 + 1):
+        a = first + (math.atan2(high, pole) - first) * k / (points // 2)      # seen from N; b seen from S
+        b = math.acos(min(1.0, max(-1.0, total - math.cos(a))))
+        reach = 2 * pole * math.sin(b) / max(1e-9, math.sin(a + b))
+        half.append((x + pole - reach * math.cos(a), y + way * reach * math.sin(a)))
+    return half + [(2 * x - px, py) for px, py in reversed(half[:-1])]
 
 
 # ---- FIELD_SOURCES
@@ -104,20 +120,35 @@ def sources(kind, D, up):
     long, thick = (300, 52) if up else (460, 66)
     x, rows = w / 2, (150, 352, 470) if up else (150, 352, 480)
     one = D.layer()
-    bar(one, x, rows[0], long, thick, size)
-    for a, b in ((22, 78), (70, 122)) if up else ((30, 80), (110, 122)):
+    # the lines are seen to LEAVE the N end and to ENTER the S end (before 2026-12-28: two ovals that never touched the magnet)
+    pole, tip = long * 0.44, 78 if up else 130
+    for high in (72, 118):
         for way in (-1, 1):
-            loop = [(x + (long / 2 + a) * math.cos(t), rows[0] + way * b * math.sin(t)) for t in [math.pi * k / 40 for k in range(41)]]
+            loop = magnet_line(x, rows[0], pole, high, way)
             one.path(loop, c=PURPLE, w=4, draw=False)
-            one.line(*loop[19], *loop[21], c=PURPLE, w=4, arrow=True)
+            one.anim("circle", {"cx": [px for px, _ in loop], "cy": [py for _, py in loop]}, 3.0, loop=True, r=12.0, fill=PURPLE, c=None)      # which way: from N to S
+            for k in (round(len(loop) * f) for f in (0.16, 0.5, 0.86)):
+                one.line(*loop[k], *loop[k + 2], c=PURPLE, w=4, arrow=True)
+    for a in (-0.42, 0, 0.42):                       # the lines that go far out: away from N, towards S
+        near, far = (thick * 0.3 * math.sin(a) / 0.42, 8), (tip * math.sin(a), tip * math.cos(a))
+        one.line(x + long / 2 + near[1], rows[0] + near[0], x + long / 2 + far[1], rows[0] + far[0], c=PURPLE, w=4, arrow=True)
+        one.line(x - long / 2 - far[1], rows[0] + far[0], x - long / 2 - near[1], rows[0] + near[0], c=PURPLE, w=4, arrow=True)
+    bar(one, x, rows[0], long, thick, size)
     gap = 34 if up else 60
 
     def pieces(layer, y, n):
-        """The same magnet in n pieces that move apart."""
-        each = long / n
+        """What was above, cut before our eyes: whole, a line goes through each piece, then the n new ones move apart."""
+        each, before, far, spread = long / n, n // 2, lambda k, m: (k - (m - 1) / 2) * gap, 2.6
+        ticks = [k / 20 for k in range(21)]
+        whole, there = [float(u < 0.45) for u in ticks], [float(u >= 0.45) for u in ticks]
+        for k in range(before):
+            middle = x - long / 2 + 2 * each * (k + 0.5) + far(k, before)
+            bar(layer, 0, y, 2 * each, thick, size, xs=[middle] * 21, span=spread, seen=whole)
+            layer.anim("line", {"y2": [y - thick / 2 - 14 + (thick + 28) * min(1.0, max(0.0, (u - 0.12) / 0.25)) for u in ticks],
+                                "stroke-opacity": [float(0.12 <= u < 0.5) for u in ticks]}, spread, x1=float(middle), x2=float(middle), y1=float(y - thick / 2 - 14), c="ink", w=6)
         for k in range(n):
-            home = x - long / 2 + each * (k + 0.5)
-            bar(layer, 0, y, each, thick, size if n < 4 or not up else 24, xs=[home, home + (k - (n - 1) / 2) * gap], span=1.2)
+            home, end = x - long / 2 + each * (k + 0.5) + far(k // 2, before), x - long / 2 + each * (k + 0.5) + far(k, n)
+            bar(layer, 0, y, each, thick, size if n < 4 or not up else 24, xs=[home + (end - home) * max(0.0, (u - 0.5) / 0.5) for u in ticks], span=spread, seen=there)
     two, three = D.layer(), D.layer()
     pieces(two, rows[1], 2)
     pieces(three, rows[2], 4)
@@ -127,7 +158,7 @@ def sources(kind, D, up):
 
 
 # ---- MAXWELL_RULES
-RULES = ("une charge crée un champ électrique", "un aimant garde toujours deux pôles", "un champ magnétique qui change crée un champ électrique", "un courant, ou un champ électrique qui change, crée un champ magnétique")
+RULES = ("une charge crée un champ électrique", "un aimant garde toujours deux pôles", "un champ magnétique qui change crée un champ électrique", "des charges en mouvement, ou un champ électrique qui change, créent un champ magnétique")
 
 
 def rules_problem(state):
@@ -163,15 +194,14 @@ def rules_draw(state, width, height):
         layer.rect(4 if up else 20, y, width - (8 if up else 40), high, fill="card", c=tint if on else "border", sw=5 if on else 2, rx=12)
         layer.circle(48 if up else 84, y + high / 2, 26 if up else 30, fill=tint if on else "muted", c=None, w=0)
         layer.text(48 if up else 84, y + high / 2 + 12, n, size=34, c="#FFFFFF", bold=True)
-        lines = [words]
-        if up and len(words) > 34:
-            at = min((k for k, ch in enumerate(words) if ch == " "), key=lambda k: abs(k - len(words) / 2))
-            lines = [words[:at], words[at + 1:]]
+        rows_of = math.ceil(len(words) / (40 if up else 74)) if len(words) > 34 or not up else 1
+        lines = min((textwrap.wrap(words, n) for n in range(18, 90) if len(textwrap.wrap(words, n)) == rows_of), key=lambda ls: max(map(len, ls)))
         for k, line in enumerate(lines):
-            layer.text(92 if up else 146, y + high / 2 + size * 0.36 + (k - (len(lines) - 1) / 2) * 36, line, size=size, c="text" if on else "muted", anchor="start", bold=True)
-    out = D.out(says=["the two fields, side by side: an electric field pushes the charges, a magnetic field turns a compass; the equations of Maxwell are four rules about them"]
+            layer.text(92 if up else 146, y + high / 2 + size * 0.36 + (k - (len(lines) - 1) / 2) * (33 if len(lines) > 2 else 36), line, size=size, c="text" if on else "muted", anchor="start", bold=True)
+    out = D.out(says=["the two fields, side by side: an electric field pushes the charges, a magnetic field turns a compass; the equations of Maxwell ARE four rules on these two fields (« ce sont quatre règles sur ces deux champs »)"]
                 + [f"rule {n}: « {words} »" + (", in colour: this video shows it" if n in lit else ", in grey: another video") for n, words in enumerate(RULES, 1)],
-                must=[(r"\b(?:quatre|4) (?:règles|lois|équations)", "« ce sont quatre règles »"), PUSHES, (r"\bboussole", "what a magnetic field does: « il fait tourner une boussole »")], never=NEVER)
+                must=[(r"\b(?:quatre|4) (?:règles|lois|équations)", "« ce sont quatre règles »"), PUSHES, (r"\bboussole", "what a magnetic field does: « il fait tourner une boussole »")],
+                never=[*NEVER, (r"règles[^.?!]{0,30}\bles décri\w+", "the equations ARE the rules: « ce sont quatre règles sur ces deux champs »")])
     return cut(out, state["upto"]) if "upto" in state else out
 
 

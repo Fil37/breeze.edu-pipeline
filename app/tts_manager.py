@@ -21,7 +21,7 @@ Settings (environment / .env, all optional):
   ELEVENLABS_VOICE_ID   the voice of a channel with none of its own; default ELEVENLABS_DEFAULT_VOICE below
 Each channel may have its own voice: "voice_by_channel" in app/schemas/settings.json ({channel: {"voice_id",
 "name"}}), passed by agent010 as generate_voice(..., voice_id=...).
-  ELEVENLABS_MODEL_ID   default "eleven_multilingual_v2" (speaks French with any voice)
+  ELEVENLABS_MODEL_ID   default "eleven_v4" (chosen by ear by the user, 2026-12-28)
 """
 
 import asyncio
@@ -48,14 +48,28 @@ env.load()                         # .env, but never for a test (app/env.py)
 # native French voice from the Voice Library sounds the most natural, and works by its id alone.
 # Default: "Olivier D" (a French voice made for cartoons: slow, the channels have their own).
 ELEVENLABS_DEFAULT_VOICE = "GFj5Qf6cNQ3Lgp8VKBwc"
-ELEVENLABS_DEFAULT_MODEL = "eleven_multilingual_v2"
+ELEVENLABS_DEFAULT_MODEL = "eleven_v4"
+# A voice kept on the older model: the German channel's, never heard on v4 yet.
+ELEVENLABS_MODEL_BY_VOICE = {"7eVMgwCnXydb3CikjV7a": "eleven_multilingual_v2"}
 ELEVENLABS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps"
 ELEVENLABS_FORMAT = "mp3_44100_128"
 # Lower stability = more expressive delivery, but below 0.5 the voice now and then restarts a sentence
 # (heard: "ne remplissent pas le ..." said twice); style adds emphasis (a teaching tone, not flat); speed
 # 1.12: the pace and short pauses of the YouTube educators the voices were compared with (measured:
 # 5.5 to 6.9 syllables per second while speaking, pauses of 0.2 to 0.3 s; 1.0 gave 4.9 and 0.4 s).
-ELEVENLABS_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.2, "use_speaker_boost": True, "speed": 1.12}
+# 2026-12-28: with eleven_v4 the user chose 1.0, the voice left as it comes (it makes its own pauses, 0.4 to 0.7 s).
+ELEVENLABS_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.2, "use_speaker_boost": True, "speed": 1.0}
+
+
+def elevenlabs_model(voice_id=None):
+    return (os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_MODEL_BY_VOICE.get(voice_id or "") or ELEVENLABS_DEFAULT_MODEL)
+
+
+def own_pauses(voice_id=None):
+    """Does the voice leave real pauses between the sentences by itself (then app/render/breath.py adds none)?"""
+    return elevenlabs_model(voice_id).startswith("eleven_v4")
+
+
 ELEVENLABS_TIMEOUT_SEC = 60
 ELEVENLABS_ATTEMPTS = 2   # a second try on a network error / 429 / 5xx (not on a refused key or quota)
 
@@ -325,13 +339,14 @@ def elevenlabs_voice(text, mp3_path, key, voice_id=None, speed=None, language=No
     default), at `speed` (else ELEVENLABS_SETTINGS'), in `language` when given (ISO 639-1, "de": the
     model is told the language instead of guessing it); returns its word timings [(seconds, word)]."""
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
-    model = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_DEFAULT_MODEL
+    model = elevenlabs_model(voice)
+    spoken_in = language or ("fr" if own_pauses(voice) else None)      # v4 is told the language; the older model ignores it and guesses
     written, counts = in_words(text) if language in (None, "fr") else (text, None)
     try:
         response = requests.post(ELEVENLABS_URL.format(voice=voice), params={"output_format": ELEVENLABS_FORMAT},
                                  headers={"xi-api-key": key, "Content-Type": "application/json"},
                                  json={"text": written, "model_id": model, "voice_settings": {**ELEVENLABS_SETTINGS, **({"speed": speed} if speed else {})},
-                                       **({"language_code": language} if language else {})},
+                                       **({"language_code": spoken_in} if spoken_in else {})},
                                  timeout=ELEVENLABS_TIMEOUT_SEC)
     except requests.RequestException as exc:          # network error, timeout
         raise ElevenLabsError(f"{type(exc).__name__}: {exc}", retry=True) from exc
@@ -488,8 +503,8 @@ VOICE_CACHE_DAYS = 30     # a cached voice-over unused this long is removed when
 
 def voice_key(text, voice_id, speed, foreign, edge, pocket=None):
     """What makes two voice-overs the same: the text and everything the voice is made with."""
-    model = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or ELEVENLABS_DEFAULT_MODEL
     voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID", "").strip() or ELEVENLABS_DEFAULT_VOICE
+    model = elevenlabs_model(voice)
     made_with = {"text": text, "voice": voice, "speed": speed, "foreign": foreign, "edge": edge, "model": model,
                  "settings": ELEVENLABS_SETTINGS, "format": ELEVENLABS_FORMAT, **({"pocket": pocket} if pocket else {})}
     if not pocket and re.search(r"\d|/", str(text)):

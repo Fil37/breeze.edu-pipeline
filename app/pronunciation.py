@@ -29,7 +29,7 @@ MODEL = os.path.join(ROOT, "app", "assets", "pronunciation", "ear.int8.onnx")
 VOCAB = os.path.join(ROOT, "app", "assets", "pronunciation", "vocab.json")
 APPROVED = os.path.join(ROOT, "app", "schemas", "pronunciations.json")
 CACHE = os.path.join(ROOT, "app", "instance", "pronunciation_cache")
-VERSION = 3                 # part of the cache key: change it with the rules below
+VERSION = 4                 # part of the cache key: change it with the rules below
 TIMEOUT_SEC = 900
 RATE, FRAMES_PER_SEC, PAD_SEC = 16000, 50.0, 0.3
 SLOW = 0.85                 # the second listening
@@ -68,6 +68,15 @@ def sounds(ipa):
 
 
 FRENCH_SOUNDS = set("aeiouyøœəɛɔ" + "pbtdkgfvszʃʒmnɲŋlʁ") | NASALS
+
+
+def said_gn(token, ipa, everywhere=False):
+    """espeak-ng says the plural « lignes » "linj", read here as « lini », while « ligne » is right ("liɲ"): a voice that said « lignes » well
+    was "corrected" into « lini » (2026-12-28, Maxwell 1/4). At the end of a word: the one sound of « gn ». Inside (« magnétique »), "nj"
+    and "ɲ" are both heard from good voices; `everywhere`: for the word written again."""
+    if "gn" not in token.lower():
+        return ipa
+    return re.sub("nj" if everywhere else "nj(?![ˈˌaeiouyøœəɛɔɑ])", "ɲ", ipa)
 
 
 def spoken_alone(ipa):
@@ -136,13 +145,13 @@ def expected_words(parts, phonemes, approved=None):
                 key, bare = token.lower(), re.sub(r"^[a-zA-Z]'", "", token)
                 name = language == "fr" and not sentence_start and bare[:1].isupper() and bare.lower() not in CAPITALS_NOT_NAMES
                 known = (approved or {}).get(bare.lower())
-                usual = LEXICON.get(language, {}).get(key) or ipa
+                usual = LEXICON.get(language, {}).get(key) or (said_gn(token, ipa) if language == "fr" else ipa)
                 part.append({"word": token, "language": language, "isolated": False, "name": name and not known,
                              "sounds": sounds(known or usual), "usual": sounds(usual) if known else None,
                              # said by itself, without the liaison of the next word ("écarts à": ekaʁz): what a new spelling is made from
                              # never from an approved hearing: « un » heard « a » and approved by mistake was then WRITTEN « a », and the
                              # voice said « cela vaut a » in two videos, one of them published (2026-12-24)
-                             "alone": spoken_alone(LEXICON.get(language, {}).get(key) or "".join(phonemes(token, language)))
+                             "alone": spoken_alone(LEXICON.get(language, {}).get(key) or said_gn(token, "".join(phonemes(token, language)), True))
                              if language == "fr" and not known else None})
                 sentence_start = False
         if foreign and len(part) == 1:

@@ -53,9 +53,10 @@ def main():
     # decimal values are not read as bits
     flow = lambda a, b, label="valeur": {"parts": [{"picture": "symbol", "symbol": a, "label": label}, {"picture": "symbol", "symbol": b, "label": "n"}]}      # noqa: E731
     check(story.summary_problem(flow("10", "100")) is None and story.summary_problem(flow("10", "3", "bits")), "« 10 » read as bits, or wrong bits accepted")
-    # a title is never cut inside a word
-    long = series.title("Comment un microprocesseur écrit-il un nombre avec de simples interrupteurs ?", {"series": {"part": 2, "of": 6}})
-    check(len(long) <= series.TITLE_MAX and long.endswith("? (2/6)") and long.split(" ?")[0].split()[-1] in "Comment un microprocesseur écrit-il un nombre avec de simples interrupteurs".split(), f"title: {long}")
+    # a title too long stays a whole sentence (WHOLE_SENTENCE, test_series.py)
+    asked = "Comment un microprocesseur écrit-il un nombre avec de simples interrupteurs ?"
+    long = series.title(asked, {"series": {"part": 2, "of": 6}})
+    check(long == asked + " (2/6)" and len(long) <= series.YOUTUBE_TITLE, f"title: {long}")
     # a series: an amount is no date; the next video may be announced in the usual words
     from app.pieces import show
     part = {"idea": "i", "example": "e", "question": "q", "next_question": "Comment lire un programme ?"}

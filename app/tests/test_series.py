@@ -137,6 +137,32 @@ def case_told():
     return report("3. the next agents know the one idea, the known ones and the next", problems)
 
 
+def case_whole_titles():
+    """WHOLE_SENTENCE (2026-12-31): « … près d'un aimant qui ? (2/4) » was published, the program had cut « bouge »."""
+    from app.short_text import shortened
+    problems = []
+    part = {"series": {"part": 2, "of": 4, "subject": "Les équations de Maxwell", "question": "Pourquoi une lampe s'allume près d'un aimant qui bouge ?"}}
+    wide = "Pourquoi une lampe reliée à une bobine de fil s'allume-t-elle seulement quand un aimant bouge ?"
+    other = {"series": {**part["series"], "question": wide}}
+    for text, script, want in (
+            ("Maxwell — Pourquoi la lampe s'allume près d'un aimant qui bouge ?", part, "Pourquoi la lampe s'allume près d'un aimant qui bouge ? (2/4)"),
+            ("Maxwell : pourquoi la lampe s'allume près d'un aimant qui bouge ?", part, "Pourquoi la lampe s'allume près d'un aimant qui bouge ? (2/4)"),
+            (wide, part, "Pourquoi une lampe s'allume près d'un aimant qui bouge ? (2/4)"),
+            (wide[:-20] + "un aimant ?", other, wide[:-20] + "un aimant ? (2/4)"),
+            ("Les tranches d'impôt — Partie 2/4", part, "Les tranches d'impôt (2/4)"),
+            ("Un titre court ?", part, "Un titre court ? (2/4)"), (wide, {}, wide)):
+        got = series.title(text, script)
+        if got != want or len(got) > 100:
+            problems.append(f"« {text} » gives « {got} »")
+    if series.title_room(part) != 64 or series.title_room({}) != 70:
+        problems.append("the model is not told what the place in the series takes")
+    for text, most, want in (("Un champ qui change crée un courant dans la bobine", 40, "Un champ qui change crée un courant…"),
+                             ("La bobine : un fil enroulé autour d'un tube en carton", 40, "La bobine"), ("Courant", 40, "Courant"), ("x" * 50, 10, "x" * 9 + "…")):
+        if shortened(text, most) != want:
+            problems.append(f"shortened: « {shortened(text, most)} » instead of « {want} »")
+    return report("7. a title too long stays a whole sentence", problems)
+
+
 def case_pieces():
     problems = []
     lit = lambda number: "Allumez " + ", puis ".join(f"la case {2 ** k}" for k in (3, 2, 1, 0) if number >> k & 1) + f" : le total est {number}."      # noqa: E731
@@ -291,4 +317,4 @@ def case_one_idea():
 
 
 if __name__ == "__main__":
-    sys.exit(0 if all([case_plan(), case_file(), case_told(), case_pieces(), case_one_idea(), case_ready_drawings()]) else 1)
+    sys.exit(0 if all([case_plan(), case_file(), case_told(), case_pieces(), case_one_idea(), case_ready_drawings(), case_whole_titles()]) else 1)

@@ -16,6 +16,8 @@ never offered). A real thing is shown alone, large, a few seconds; the drawing t
 import json
 import re
 
+from app.short_text import shortened
+
 NEEDS = {
     "look": "« ça ressemble à quoi ? »: a real thing the viewer has never seen, or does not recognise",
     "inside": "« il y a quoi dedans, et de quelle taille ? »: how it is made, its parts, its scale",
@@ -148,7 +150,7 @@ def component(show):
         return show
     state = show.get("state") if isinstance(show.get("state"), dict) else {}
     name = " ".join(str(state.get("name") or "").split())
-    return {**show, "piece": "OBJECT", "state": {"icon": "user" if show.get("need") == "who" else "cpu", "label": str(state.get("label") or name)[:40],
+    return {**show, "piece": "OBJECT", "state": {"icon": "user" if show.get("need") == "who" else "cpu", "label": shortened(state.get("label") or name, 40),
                                                  "illustration": {"source": "commons", "query": name}}}
 
 

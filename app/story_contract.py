@@ -13,6 +13,8 @@ HEALTH: pure functions, no file and no network.
 import re
 import unicodedata
 
+from app.short_text import shortened
+
 STORY_SCHEMA_VERSION = 2
 PHASES = ("origin", "turning_point", "after")
 BEAT_PHASES = ("hook", "origin", "turning_point", "explanation", "after", "closing")      # in this order
@@ -225,7 +227,7 @@ def story_strip(script):
         told = max([told, *new])
         if told >= 0:
             out[scene.get("scene_id")] = {
-                "events": [{"date": short_date(e.get("when")), "label": str(e.get("label") or "")[:48],
+                "events": [{"date": short_date(e.get("when")), "label": shortened(e.get("label"), 48),
                             "turning": e.get("phase") == "turning_point"} for e in timeline[:told + 1]],
                 "total": len(timeline), "new": new}
     return out

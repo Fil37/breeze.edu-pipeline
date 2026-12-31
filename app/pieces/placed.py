@@ -14,6 +14,8 @@ import json
 import re
 import sys
 
+from app.short_text import shortened
+
 TOLD_WORDS_MAX = 20            # words said on one step: 8 s of the estimated voice (app/render/look.py), after that the picture is refused as still
 HELD_WORDS_MAX = 8             # words an action may wait for its figure (« le câble casse... il affiche zéro »: the lift fell three sentences late, 2026-12-25)
 EARLY_WORDS = 3                # words a step may come before the number it writes
@@ -394,7 +396,7 @@ def brief(scene, answer, found, steps=()):
     if len(ahead) == 1 and steps and ahead[0] not in numbers(steps[0]) and any(ahead[0] in numbers(s) for s in steps[1:]):      # « Condensateur de 1000 µF » over the one of 100 µF, drawn first
         short = re.sub(r"\s*(?:\b(?:de|à|d'|sur)\s+)?\d[\d ]*(?:,\d+)?\s*(?:[€%°Ω]|µF|\b(?:V|mA|kg|km/s|km|m|s|euros?|ans?)\b)?", "", title).strip(" :,")
         title = short if len(short) > 5 else title
-    return SceneVisualBrief.model_validate({"scene_id": str(scene["scene_id"]), "text_overlay": {"title": title[:60] or None} if title else None, "connections": [],
+    return SceneVisualBrief.model_validate({"scene_id": str(scene["scene_id"]), "text_overlay": {"title": shortened(title, 60) or None} if title else None, "connections": [],
                                             "entities": [{"id": "drawing", "type": name, "position": [0, 0, 0], "initial_state": general.bare(state) if name in general.STEPS else state}], "actions": actions})
 
 
@@ -454,7 +456,7 @@ def titled(storyboard, scenes, ask):
     for scene in bare:
         if given.get(str(scene["scene_id"])):
             brief = scene["visual_brief"]
-            brief["text_overlay"] = {"subtitle": None, "clear_previous": True, "duration": None, **(brief.get("text_overlay") or {}), "title": given[str(scene["scene_id"])][:60]}
+            brief["text_overlay"] = {"subtitle": None, "clear_previous": True, "duration": None, **(brief.get("text_overlay") or {}), "title": shortened(given[str(scene["scene_id"])], 60)}
 
 
 def by_sentence(scene, steps):

@@ -178,7 +178,7 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     banned = load_json(os.path.join(SCHEMAS_DIR, "words.json")).get("banned_clickbait", [])
 
     prompt = PROMPT.format(name=route["name"], persona=route["persona"], concept=research.get("concept"),
-                           sources=research.get("sources"), max_title=MAX_TITLE, banned=banned,
+                           sources=research.get("sources"), max_title=series.title_room(script, MAX_TITLE), banned=banned,
                            scenes=[s.get("narration_text") for s in script["scenes"]],
                            part=part_line(script))
     try:
@@ -191,7 +191,10 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
     rendered = load_json(os.path.join(folder, "render_manifest.json")).get("scenes")
     chapters = build_chapters(script["scenes"], answer.get("chapter_titles", []), rendered)
     credits = all_credits(rendered, load_json(os.path.join(folder, "storyboard.json")))
-    description = str(answer.get("description", "")) + "\n\n" + "\n".join(chapters) + ("\n\n" + "\n".join(credits) if credits else "")
+    after = "\n\n" + "\n".join(chapters) + ("\n\n" + "\n".join(credits) if credits else "")      # the credits are owed: the text gives way
+    told = str(answer.get("description", ""))
+    room = max(MAX_DESCRIPTION - len(after), 1)
+    description = (told if len(told) <= room else told[:room].rpartition(". ")[0] + ".") + after
     metadata = {
         "title": series.title(answer.get("title", ""), script, MAX_TITLE),
         "description": description[:MAX_DESCRIPTION],

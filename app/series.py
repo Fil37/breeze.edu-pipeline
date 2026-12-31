@@ -22,6 +22,8 @@ import re
 import sys
 import unicodedata
 
+from app import short_text
+
 FILE = "series.json"
 MAX_PARTS = 6
 NEW_WORDS_MAX = 2          # new technical words in one video
@@ -34,6 +36,7 @@ IDEA_WORDS = 30
 BESIDE = re.compile(r"\bni\b|;|\bmais pas\b|\bet non\b", re.IGNORECASE)
 PLAN_TRIES = 3             # corrections of a plan: one part's sentence was too long, and the whole subject went back to the old long video (2026-12-25)
 TITLE_MAX = 70             # YouTube's title, agent007's MAX_TITLE
+YOUTUBE_TITLE = 100        # what YouTube accepts
 
 TWO_THINGS = re.compile(r"différence|différen[ct]|distingu|\bcompar", re.IGNORECASE)      # its answer says one thing of each: « one fact » cannot be asked of it
 COMPARE = ("The question asks for a DIFFERENCE between two things: nobody understands it from one thing explained, then the other. Name the two things at once, then do THE SAME test on both, with the same object, and say it is the same test (« on refait la "
@@ -1151,17 +1154,24 @@ def qa_note(script):
             "The last scene announces the next video, or recalls the path of the series (nothing when the video is alone): asked for, neither a second idea nor an unfinished end. Lower \"simplicity\" for it.")
 
 
-def title(text, script, most=TITLE_MAX):
-    """The YouTube title with its place in the series, at the end: « Comment une machine lit « 2 » ? (1/4) »."""
+def title_room(script, most=TITLE_MAX):
+    """What is left to the title once its place in the series is added: the model is told this number, not the whole 70."""
     part = (script or {}).get("series")
-    if not part or part["of"] == 1:
-        return str(text)[:most].strip()
-    place = f" ({part['part']}/{part['of']})"
-    text = re.sub(rf"\s*\(?\b{part['part']}\s*/\s*{part['of']}\b\)?", "", str(text)).strip(" |·-–")      # « … | Microprocesseurs 1/6 (1/6) »
+    return most - (len(f" ({part['part']}/{part['of']})") if part and part["of"] > 1 else 0)
+
+
+def title(text, script, most=TITLE_MAX):
+    """The YouTube title with its place in the series, at the end: « Comment une machine lit « 2 » ? (1/4) ». WHOLE_SENTENCE: too
+    long, it becomes its own question without what surrounds it, else the part's question, else it stays whole (YouTube takes 100)."""
+    part, text = (script or {}).get("series"), " ".join(str(text).split())
+    place = f" ({part['part']}/{part['of']})" if part and part["of"] > 1 else ""
+    if place:      # « … | Microprocesseurs 1/6 (1/6) », « … — Partie 1/4 (1/4) »
+        text = re.sub(rf"\s*\(?(?:\b(?:partie|épisode|part)\s+)?\b{part['part']}\s*/\s*{part['of']}\b\)?", "", text, flags=re.I).strip(" |·-–—")
     room = most - len(place)
-    if len(text) > room:                        # never cut inside a word (« Comment écrire un nom… »)
-        text = text[:room].rsplit(" ", 1)[0].rstrip(" ,;:«(-") + ("" if not text.endswith("?") else " ?")
-        text = text if len(text) <= room else text[:-2].rsplit(" ", 1)[0] + " ?"
+    if len(text) > room:
+        own = [p for p in short_text.pieces(text) if len(p) <= room]
+        asked = [p for p in [*own, str((part or {}).get("question") or "")] if p.endswith("?") and len(p) <= room]
+        text = (asked or own or [short_text.shortened(text, YOUTUBE_TITLE - len(place))])[0]
     return text + place
 
 

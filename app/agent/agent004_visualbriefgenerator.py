@@ -53,6 +53,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.agent import ask_json, channel_dir, find_route, finish, llm_call, load_json, parse_llm_json, run_standalone, save_json
 from app import channel_profiles, costs, provenance, story_contract
 from app.linear_system import linear_equations
+from app.short_text import shortened
 from app.language_examples import QUESTION_WORDS, SUBORDINATORS, foreign_quotes, order_problem, tokens
 from app.qa_feedback import QA_FEEDBACK_ENV, feedback_section, targeted_scenes   # noqa: F401  (the variable's name, for tests)
 from app.curve_math import curve_at, domain
@@ -3750,7 +3751,7 @@ def panel_titles(layout, template):
     titles = (layout or {}).get("panel_titles")
     if template not in PANEL_TEMPLATES or not isinstance(titles, list) or len(titles) != 2:
         return {}
-    return {"panel_titles": [str(t)[:40] for t in titles]}
+    return {"panel_titles": [shortened(t, 40) for t in titles]}
 
 
 def log_layouts(report, problems_after_retries):
@@ -4196,8 +4197,7 @@ def story_section(script, photos=(), drawn=False):
     phases, the event each scene tells and the people whose photo is ready; on a drawn channel the timeline is not
     the picture of every step (DRAWN_STORY_NOTE)."""
     def short(text, size=36):
-        text = " ".join(str(text or "").split())
-        return text if len(text) <= size else text[:size].rsplit(" ", 1)[0]
+        return shortened(text, size)
     def events_of(timeline):
         events = [{"date": short(e.get("when"), 20), "label": short(e.get("label") or e.get("event"))}
                   for e in (timeline or []) if isinstance(e, dict)]

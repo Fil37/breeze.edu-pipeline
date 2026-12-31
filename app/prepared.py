@@ -129,6 +129,14 @@ def stopped(channel_id, why, folder=None):
             json.dump(kept, f, ensure_ascii=False, indent=1)
 
 
+def old_pictures(look):
+    """The pictures of an earlier storyboard go away: they were not drawn from the one shown."""
+    board = os.path.join(os.path.dirname(look), "storyboard.json")
+    for name in os.listdir(look) if os.path.isdir(look) and os.path.isfile(board) else []:
+        if os.path.getmtime(os.path.join(look, name)) < os.path.getmtime(board):
+            os.remove(os.path.join(look, name))
+
+
 def remark_marks(channel_id, change, folder=None):
     """Runs `change`, that touches only what the series says around the video (« (1/5) »), and what waited goes on waiting."""
     folder = folder or _folder(channel_id)

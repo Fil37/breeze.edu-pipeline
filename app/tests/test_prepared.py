@@ -40,7 +40,7 @@ def write(folder, name, content):
         json.dump(content, f, ensure_ascii=False)
 
 
-def run(root, argv, qa="healthy", seen=(), gate=(), broken=None):
+def run(root, argv, qa="healthy", seen=(), gate=(), broken=None, look=None):
     """The orchestrator on stubs: [(agent, its feedback)], what it printed."""
     folder, called = os.path.join(root, CHANNEL), []
     write(os.path.join(root, "schemas"), "settings.json", {"max_revisions": 1})
@@ -86,7 +86,7 @@ def run(root, argv, qa="healthy", seen=(), gate=(), broken=None):
     patched = {"AGENTS": {n: agent(n) for n in orchestrator.AGENTS}, "SCHEMAS_DIR": os.path.join(root, "schemas"), "INSTANCE_DIR": root, "db_connect": db_connect,
                "REPORTS_PATH": os.path.join(root, "reports.json"), "ROWS_PATH": os.path.join(root, "rows.json"), "log_status": lambda *a, **k: None, "skill_active": lambda name: True,
                "render_problems": lambda manifest: manifest["gate"], "drawn_channel": lambda c: True, "placed": types.SimpleNamespace(of_the_script=lambda *a: False),
-               "look": types.SimpleNamespace(check=lambda c, f: {"problems": seen.pop(0) if seen else []}, ALWAYS=orchestrator.look.ALWAYS, MODEL="m")}
+               "look": look or types.SimpleNamespace(check=lambda c, f: {"problems": seen.pop(0) if seen else []}, ALWAYS=orchestrator.look.ALWAYS, MODEL="m")}
     originals, before, out = {n: getattr(orchestrator, n) for n in patched}, (provenance.INSTANCE_DIR, helpers.RUN_ID, prepared._folder), io.StringIO()
     code = 0
     try:
@@ -122,6 +122,23 @@ def case_prepare():
             kept = prepared.read(CHANNEL, folder)
             if VOICE & set(names(called)) or not kept or not any("vide" in p for p in kept["problems"]):
                 problems.append(f"{what} still wrong: {names(called)} {kept}")
+        ceiling, orchestrator.REVISION_COST = orchestrator.REVISION_COST, 99      # the spending limit: 1.54 $ thrown away and « failed » (2026-12-30)
+        try:
+            for what, kw in (("review", {"qa": "revision_needed"}), ("pictures", {"seen": [wrong]})):
+                called, _, code = run(root, ["--prepare"], **kw)
+                kept = prepared.read(CHANNEL, folder)
+                if code or VOICE & set(names(called)) or not kept or "limite" not in kept["problems"][0] or len(kept["problems"]) < 2:
+                    problems.append(f"the spending limit ({what}) throws away what was prepared: {code} {kept}")
+            called, out, _ = run(root, [], qa="revision_needed")
+            if VOICE & set(names(called)) - {"agent009"} or "spending ceiling" not in out:
+                problems.append("an ordinary run over the limit goes on")
+        finally:
+            orchestrator.REVISION_COST = ceiling
+        blind = types.SimpleNamespace(check=lambda c, f: (_ for _ in ()).throw(RuntimeError("no network")), ALWAYS=(), MODEL="m")
+        _, _, code = run(root, ["--prepare"], look=blind)
+        kept = prepared.read(CHANNEL, folder)
+        if code or not kept or "contrôlées" not in kept["problems"][0]:
+            problems.append(f"pictures that could not be looked at throw everything away: {code} {kept}")
         called, _, _ = run(root, [])                           # an ordinary run: as before, and nothing waits any more
         if names(called).count("agent010") != 1 or prepared.read(CHANNEL, folder):
             problems.append(f"an ordinary run: {names(called)}")

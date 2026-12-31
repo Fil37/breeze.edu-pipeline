@@ -282,6 +282,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         if spent + max(rounds + [REVISION_COST]) <= ceiling:
             paid.append(spent)
             return False
+        if before_voice:                               # nothing is thrown away: the user sees it as it is (1.54 $ lost, and « failed » on the page, 2026-12-30)
+            return True
         error = f"spending ceiling: {spent:.2f} $ paid to the models, one more revision could go over {ceiling} $: stopped, no voice paid"
         statuses[agent] = "critical"
         timings.append({"agent": agent, "status": "critical", "duration_sec": 0, "error": error})
@@ -307,6 +309,9 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                 print(f"  {channel_id}: the pictures were looked at by the backup {report['model']} ({report.get('not_by')})")
         except Exception as exc:                      # noqa: BLE001 - said in the report, never taken for « all right »
             why = f"the pictures were NOT looked at, stopped, no voice paid: {type(exc).__name__}: {str(exc)[:300]}"
+            if stage == "prepare":                    # the text and the drawings are paid for: shown, and said not looked at
+                prepared.old_pictures(folder)
+                return [{"scene_id": "?", "text": f"les images n'ont pas pu être contrôlées : regarde-les bien ({type(exc).__name__})", "kind": "unlooked", "to": "agent004"}]
             timings.append({"agent": "agent005", "status": "critical", "duration_sec": 0, "error": why})
             log_status(run_id, "agent005", "critical", why, channel_id)
             statuses["agent005"] = "critical"
@@ -333,7 +338,17 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
         print(f"  {channel_id}: prepared, waits for your yes on the channel's page ({kept['spent']:.2f} $ of models so far, no voice paid)")
 
     def seen_problems(found):
-        return [f"scene {f['scene_id']}: {f['text']}" for f in found or []]
+        return [str(f["text"]) if f.get("kind") == "unlooked" else f"scene {f['scene_id']}: {f['text']}" for f in found or []]
+
+    def show_rejected(why=()):
+        """The review still refuses it and no other correction comes: the user judges, with what is still said wrong."""
+        seen = looked()
+        if seen is not None:
+            qa = load_json(os.path.join(INSTANCE_DIR, channel_id, "qa.json")) or {}
+            show_it([*why, *[str(i.get("text") if isinstance(i, dict) else i) for i in qa.get("issues") or []][:6], *seen_problems(seen)])
+
+    def spent_it():
+        return f"corrections arrêtées à {costs.models_spent():.2f} $ d'IA (limite {settings.get('neon_ceiling_per_video', 2)} $) : voici la vidéo telle qu'elle est"
 
     redrawn = set()                                   # the scenes already sent back for their picture
     revisions, redraws, missing_rounds = 0, 0, 0      # redraws: the revisions asked for by the pictures
@@ -368,10 +383,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                 else:
                     break
                 if before_voice and revisions - redraws >= settings.get("max_revisions", 3):      # the user judges, with what is still said wrong
-                    seen = looked()
-                    if seen is not None:
-                        qa = load_json(os.path.join(INSTANCE_DIR, channel_id, "qa.json")) or {}
-                        show_it([str(i.get("text") if isinstance(i, dict) else i) for i in qa.get("issues") or []][:6] + seen_problems(seen))
+                    show_rejected()
                     break
                 if revisions - redraws >= settings.get("max_revisions", 3):
                     error = f"still rejected after {revisions} revisions"
@@ -386,6 +398,9 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     remember_missing(run_id, channel_id, revisions, qa["unsupported"])
                     if not limit and missing_rounds >= UNSUPPORTED_ROUNDS and qa.get("reject_to") == "agent004":
                         limit = f"the QA lists what cannot be drawn {missing_rounds} times: {'; '.join(map(str, qa['unsupported']))[:300]}"
+                if limit and before_voice:
+                    show_rejected([f"ce que le dessin ne peut pas montrer : {limit}"[:400]])
+                    break
                 if limit:      # agent004 cannot draw it: redoing it would only be rejected again
                     error = f"Renderer limitation: {limit}"
                     statuses["agent005"] = "critical"
@@ -394,6 +409,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     print(f"  {channel_id}: stopped, agent004 not redone: {error}")
                     break
                 if too_dear("agent005"):
+                    if before_voice:
+                        show_rejected([spent_it()])
                     break
                 revisions += 1
                 reject_to = qa.get("reject_to") or "agent003"
@@ -423,7 +440,7 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
             seen = [] if approved else looked()
             if seen is None:
                 break
-            if before_voice and (not seen or redraws >= settings.get("max_revisions", 3)):
+            if before_voice and (not seen or any(f.get("kind") == "unlooked" for f in seen) or redraws >= settings.get("max_revisions", 3)):
                 show_it(seen_problems(seen))
                 break
             if seen:
@@ -436,6 +453,8 @@ def _run_channel(route, settings, routes, run_id, analytics_status, skip, topic,
                     print(f"  {channel_id}: not delivered, {error}")
                     break
                 if too_dear("agent005"):
+                    if before_voice:
+                        show_it([spent_it(), *seen_problems(seen)])
                     break
                 revisions, redraws = revisions + 1, redraws + 1
                 # a piece whose steps follow the words: agent004 alone would draw the same again (three revisions paid for nothing, 2026-12-24)

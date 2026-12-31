@@ -9,7 +9,9 @@ HEALTH: not_healthy if the title contains a banned term;
         critical if an input is missing, llm_call fails, or metadata.json cannot be serialized.
 """
 
+import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
@@ -17,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.agent import (SCHEMAS_DIR, channel_dir, find_route, finish, llm_call, load_json,
                        ask_json, run_standalone, save_json)
 from app import pocket_voice, provenance, series
+from app.untrusted import outside_links
 from app.render import fritzing
 
 AGENT = "agent007"
@@ -50,6 +53,18 @@ def part_line(script):
         return f"This video's title is about its question, « {part['question']} »."
     return (f"This video is part {part['part']} of {part['of']} of « {part['subject']} »: its title is about its own question, « {part['question']} », "
             "never the whole subject.") if part else ""
+
+
+def without_strange_links(value, known):
+    """A model text without the addresses and @accounts that the research does not hold: a page read for the video could ask
+    for its own link in the description (prompt injection audit, 2026-12-31). The credits are written by the program, later."""
+    if isinstance(value, list):
+        return [without_strange_links(v, known) for v in value]
+    text = str(value or "")
+    for link in sorted(outside_links(text), key=len, reverse=True):
+        if link not in known:
+            text = re.sub(r"[ \t]*[(\[]?" + re.escape(link) + r"[)\]]?", "", text)
+    return text
 
 
 def timestamp(seconds):
@@ -170,6 +185,8 @@ def run(channel_id: str, settings: dict, routes: list) -> dict:
         answer = ask_json(llm_call, prompt)
     except (RuntimeError, ValueError) as exc:
         return finish(channel_id, AGENT, "metadata", "critical", output_path, error=str(exc))
+    known = json.dumps([research.get("sources"), [s.get("narration_text") for s in script["scenes"]]], ensure_ascii=False)
+    answer = {k: without_strange_links(v, known) if isinstance(v, (str, list)) else v for k, v in answer.items()}
 
     rendered = load_json(os.path.join(folder, "render_manifest.json")).get("scenes")
     chapters = build_chapters(script["scenes"], answer.get("chapter_titles", []), rendered)

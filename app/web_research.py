@@ -52,6 +52,8 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote as url_quote, unquote, urlparse
 
+from app.untrusted import strip_hidden, visible_chars
+
 USER_AGENT = "breeze-edu-research/1.0 (educational video pipeline)"
 TIMEOUT = 12
 LANGS = ("fr", "en")
@@ -235,8 +237,9 @@ def robots_allowed(url):
 def html_text(page):
     """The readable text of an HTML page: no scripts, styles, menus or footers."""
     page = re.sub(r"(?is)<(script|style|nav|header|footer|noscript|svg)\b.*?</\1>", " ", page)
+    page = strip_hidden(page)                # HIDDEN_TEXT: what a visitor does not see is not read either
     page = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", page)
-    text = html_lib.unescape(re.sub(r"<[^>]+>", " ", page))
+    text = visible_chars(html_lib.unescape(re.sub(r"<[^>]+>", " ", page)))
     return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
 
 
@@ -244,7 +247,7 @@ def pdf_text(data, max_pages=12):
     import io
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
-    return "\n".join((page.extract_text() or "") for page in reader.pages[:max_pages])
+    return visible_chars("\n".join((page.extract_text() or "") for page in reader.pages[:max_pages]))
 
 
 def read_page(url, days):

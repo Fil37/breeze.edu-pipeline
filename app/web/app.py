@@ -165,6 +165,7 @@ FRENCH = {
     "It is right": "C'est bon", "say it like...": "à dire comme...", "Say it like this": "Dis-le comme ça",
     "How to write it for the voice": "Comment l'écrire pour la voix", "Said again and corrected:": "Redits et corrigés :",
     "Words to listen to before publishing:": "Mots à écouter avant de publier :",
+    "Text published with the video": "Texte publié avec la vidéo", "Links and accounts in this text, to check:": "Liens et comptes dans ce texte, à vérifier :",
     "Noted: this word is said right.": "Noté : ce mot est bien dit.",
     "Noted: the next voice-over says it this way.": "Noté : la prochaine voix le dira ainsi.",
     "Write it with letters only, as it sounds.": "Écris-le seulement avec des lettres, comme il se prononce.",
@@ -742,7 +743,7 @@ def standup():
     youtube_tokens = youtube_auth.last_states()          # the last start's check (never a token, no network here)
     return render_template("breeze_standup.html", active="standup", supervision=data, costs=page.costs(),
                            tiktok_accounts=tiktok_accounts, youtube_tokens=youtube_tokens,
-                           doubtful=doubtful_words(), decided=publication_outcome(request.args.get("decided", 0, type=int)), **page.standup())
+                           doubtful=doubtful_words(), texts=publication_texts(data.get("approvals")), decided=publication_outcome(request.args.get("decided", 0, type=int)), **page.standup())
 
 
 def publish_handler(target, parameters):
@@ -794,6 +795,27 @@ def pronunciation_word(channel_id):
     else:
         abort(400)
     return redirect(url_for("channel", channel_id=channel_id, word="refused" if why else decision) + "#pronunciation")
+
+
+def publication_texts(approvals):
+    """{approval: {title, text, links}}: the words that go out with each video waiting, whole, read in the kept copy whose
+    sha256 the approval holds. Its addresses and @accounts are listed apart, for the user to check."""
+    from app import library, tiktok
+    from app.untrusted import outside_links
+    out = {}
+    for a in approvals or []:
+        if a["action"] != "publish_video":
+            continue
+        channel_id, platform, key = library.split(a["target"])
+        folder = library.folder(channel_id, key) if key else os.path.join(page.INSTANCE_DIR, channel_id)
+        metadata = page.load_json(os.path.join(folder, "metadata.json")) if folder else None
+        if not metadata:
+            continue
+        title = str(metadata.get("title") or "")
+        text = tiktok.post_text(metadata) if platform == "tiktok" else str(metadata.get("description") or "")
+        tags = [] if platform == "tiktok" else [str(t) for t in metadata.get("tags") or []]
+        out[a["approval_id"]] = {"title": title, "text": text, "tags": tags, "links": outside_links("\n".join([title, text, *tags]))}
+    return out
 
 
 def doubtful_words():

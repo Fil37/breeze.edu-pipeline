@@ -166,7 +166,7 @@ def case_agent000():
             return con
 
         def interrupted(route, *args):
-            args[-1].start("agent004", 2)
+            next(a for a in args if isinstance(a, run_progress.Progress)).start("agent004", 2)
             raise run_progress.RunCancelled()
         agent000.INSTANCE_DIR, agent000.db_connect = folder, connect
         agent000.log_status = lambda *a, **k: logged.append(a)

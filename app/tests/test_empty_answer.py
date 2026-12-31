@@ -33,9 +33,10 @@ def run(answers):
 
 
 def main():
+    sent = "PROMPT\n" + agent.DATA_RULE.strip()                 # DATA_NOT_ORDERS: joined to every prompt
     one, two, none = run(["ok"]), run(["", "ok"]), run(["", ""])
-    cases = {"answered at once": one == ("ok", ["PROMPT"]),
-             "empty, then answered": two[0] == "ok" and two[1] == ["PROMPT", "PROMPT" + agent.THINK_LESS],
+    cases = {"answered at once": one == ("ok", [sent]),
+             "empty, then answered": two[0] == "ok" and two[1] == [sent, sent + agent.THINK_LESS],
              "empty twice: an error, two calls": isinstance(none[0], RuntimeError) and "empty answer" in str(none[0]) and len(none[1]) == 2}
     import json
     import tempfile

@@ -15,6 +15,7 @@ import sys
 from datetime import datetime, timezone
 
 from app import costs, env
+from app.untrusted import DATA_RULE
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCHEMAS_DIR = os.path.join(BASE_DIR, "app", "schemas")
@@ -274,6 +275,7 @@ def with_thinking(response):
 
 
 def ask_provider(provider, model, prompt, settings) -> str:
+    prompt = prompt + "\n" + DATA_RULE.strip()      # DATA_NOT_ORDERS: every prompt goes through here, a second asking too
     messages = [{"role": "user", "content": prompt}]
     try:
         if provider == "openai":

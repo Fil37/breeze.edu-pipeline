@@ -171,8 +171,10 @@ def case_agent000():
         saved = (agent000.INSTANCE_DIR, agent000.db_connect, agent000.log_status, agent000._run_channel)
         logged = []
 
+        from app.supervision import ClosingConnection
+
         def connect():
-            con = sqlite3.connect(db)
+            con = sqlite3.connect(db, factory=ClosingConnection)
             con.execute("CREATE TABLE IF NOT EXISTS runs (run_id TEXT, channel TEXT, started_at TEXT, finished_at TEXT, "
                         "duration_sec REAL, overall_status TEXT, topic TEXT, revisions INTEGER, PRIMARY KEY (run_id, channel))")
             con.execute("CREATE TABLE IF NOT EXISTS reports (agent TEXT)")

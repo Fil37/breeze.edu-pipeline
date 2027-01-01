@@ -278,13 +278,14 @@ def case_generated():
     os.environ["SNAPGEN_API_KEY"] = "k"
     with tempfile.TemporaryDirectory() as folder:
         import sqlite3
+        from app.supervision import ClosingConnection
         db = os.path.join(folder, "breeze.db")
-        with sqlite3.connect(db) as conn:
+        with sqlite3.connect(db, factory=ClosingConnection) as conn:
             conn.execute("CREATE TABLE skills(skill_id TEXT, version TEXT, status TEXT)")
             conn.execute("INSERT INTO skills VALUES ('generated_hook_film', '1.0', 'proposed')")
         if agent004.skill_active("generated_hook_film", db):
             problems.append("a proposed skill counted as active")
-        with sqlite3.connect(db) as conn:
+        with sqlite3.connect(db, factory=ClosingConnection) as conn:
             conn.execute("UPDATE skills SET status='active'")
         if not agent004.skill_active("generated_hook_film", db):
             problems.append("an active skill not seen")

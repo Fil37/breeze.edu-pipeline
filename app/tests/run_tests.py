@@ -56,7 +56,9 @@ def main(words=(), db_path=DB_PATH):
         print(f'{"PASS" if result.returncode == 0 else "FAIL"}  {name}  ({time.perf_counter() - started:.0f} s)')
         if result.returncode:
             failed.append(name)
-            print("      " + "\n      ".join((result.stdout + result.stderr).strip().splitlines()[-8:]))
+            lines = (result.stdout + result.stderr).strip().splitlines()
+            said = [i for i, line in enumerate(lines[:-8]) if line.lstrip().startswith(("FAIL", "problem", "- "))]      # a failure above the last lines
+            print("      " + "\n      ".join([lines[i] for i in said[:12]] + lines[-8:]))
     print(f"{len(files) - len(failed)}/{len(files)} files passed")
     return 1 if failed else 0
 

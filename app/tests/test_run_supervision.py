@@ -323,7 +323,7 @@ def case_backup():
     names = os.listdir(folder)
     if not any(n.endswith(".db") for n in names) or not any(n.endswith(".json") for n in names) or any("env" in n for n in names):
         problems.append(f"files: {names}")
-    if oct(os.stat(first["path"]).st_mode)[-3:] != "600":
+    if os.name != "nt" and oct(os.stat(first["path"]).st_mode)[-3:] != "600":
         problems.append("the backup is not private")
     with tempfile.TemporaryDirectory() as folder:          # a trial copy (git worktree) never backs up into the home
         os.makedirs(os.path.join(folder, "main", ".git"))

@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as root:
         uploaded = []
         given = agent008.publish_approved(pending[0]["target"], pending[0]["parameters"], settings,
                                           lambda c, p, s, video, m, pub: (uploaded.append((video, m["title"])), pub.update(url="https://y/1"), ("healthy", None))[2])
-        check("3. approved after other videos were made: the right one goes up", given["applied"] and "/kept/run-3/" in uploaded[0][0]
+        check("3. approved after other videos were made: the right one goes up", given["applied"] and "/kept/run-3/" in uploaded[0][0].replace(os.sep, "/")
               and uploaded[0][1] == "Titre run-3", (given, uploaded))
         half = {"run_id": "run-11", "artifacts": {}}
         with open(os.path.join(folder, "manifest.json"), "w") as f:

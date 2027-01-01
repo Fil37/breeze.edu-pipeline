@@ -551,6 +551,14 @@ def wikidata_page(title, dossier, notes):
         notes.append(f"Wikidata: {type(exc).__name__}")
 
 
+def short_path(path):
+    """The path from the project, or whole when it is on another disk (Windows refuses to compare C: and D:)."""
+    try:
+        return os.path.relpath(path, BASE_DIR).replace(os.sep, "/")
+    except ValueError:
+        return os.path.abspath(path).replace(os.sep, "/")
+
+
 def user_pages(topic, domain, dossier, notes):
     """Your files (app/assets/sources/ and app/assets/sources/<domain>/) that share a word with the topic."""
     wanted = set(words_of(topic))
@@ -571,7 +579,7 @@ def user_pages(topic, domain, dossier, notes):
                 notes.append(f"{name}: {type(exc).__name__}")
                 continue
             if set(words_of(name.replace("_", " "))) & wanted or set(words_of(text[:3000])) & wanted:
-                dossier["pages"].append({"title": name, "url": "file://" + url_quote(os.path.relpath(path, BASE_DIR)),
+                dossier["pages"].append({"title": name, "url": "file://" + url_quote(short_path(path)),
                                          "lang": "fr", "kind": "yours", "text": text[:EXTRA_CHARS]})
 
 

@@ -14,6 +14,8 @@ It does not judge the accent, the tone or the pace. Measured on 2026-12-16 and l
 The model (355 MB, not committed): app/assets/pronunciation/README.md.
 """
 
+import functools
+import threading
 import argparse
 import hashlib
 import json
@@ -275,20 +277,26 @@ def load_ear():
     return listen, {number: token for token, number in vocab.items()}, vocab["<pad>"]
 
 
+@functools.lru_cache(maxsize=1)
 def load_phonemes():
-    """phonemes(text, language) -> the IPA of each word, by espeak-ng."""
+    """phonemes(text, language) -> the IPA of each word, by espeak-ng.
+    ESPEAK_ONCE (2027-01-01): started once per process. A second start frees the tables that the voice in use still reads:
+    the program stopped at once, or read wrong sounds, one time in two on macOS and one in twelve on Windows (Linux hid
+    it, its freed memory comes back at the same place). espeak-ng is not made for two threads either: one at a time."""
     import ctypes
     import espeakng_loader
     espeak = ctypes.CDLL(espeakng_loader.get_library_path())
     if espeak.espeak_Initialize(2, 0, espeakng_loader.get_data_path().encode(), 0) < 0:
         raise RuntimeError("espeak-ng did not start")
     espeak.espeak_TextToPhonemes.restype = ctypes.c_char_p
+    turn = threading.Lock()
 
     def phonemes(text, language):
-        espeak.espeak_SetVoiceByName(language.encode())
         rest, out = ctypes.c_char_p(text.encode()), []
-        while rest.value:
-            out.append((espeak.espeak_TextToPhonemes(ctypes.byref(rest), 1, 2) or b"").decode())
+        with turn:
+            espeak.espeak_SetVoiceByName(language.encode())
+            while rest.value:
+                out.append((espeak.espeak_TextToPhonemes(ctypes.byref(rest), 1, 2) or b"").decode())
         return " ".join(out).split()
     return phonemes
 

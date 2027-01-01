@@ -51,7 +51,7 @@ def main(words=(), db_path=DB_PATH):
         with tempfile.TemporaryDirectory() as notes:
             trace = os.path.join(ROOT, "app", "tests", "trace")
             env = {**os.environ, "TEST_TRACE_DIR": notes, "PYTHONFAULTHANDLER": "1", "PYTHONPATH": os.pathsep.join(filter(None, [trace, os.environ.get("PYTHONPATH")]))}
-            result = subprocess.run([sys.executable, path], cwd=ROOT, capture_output=True, text=True, env=env)
+            result = subprocess.run([sys.executable, path], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
             scope.record(name, notes, result.returncode == 0)
         print(f'{"PASS" if result.returncode == 0 else "FAIL"}  {name}  ({time.perf_counter() - started:.0f} s)')
         if result.returncode:

@@ -209,6 +209,8 @@ def case_mend():
             problems.append("the better take is not the one kept, or not cached under the script's text")
         lines = {**fault, "expected": ["l", "i", "n", "i"]}      # « lignes » corrected into « lini » (Maxwell 1/4, 2026-12-28): never again
         ph = voice_mend.pronunciation.load_phonemes()
+        if ph is not voice_mend.pronunciation.load_phonemes():
+            problems.append("espeak-ng is started twice: it then reads memory it gave back (ESPEAK_ONCE)")
         true = {w: voice_mend.pronunciation.expected_words([(w, "fr")], ph)[0] for w in ("lignes", "signes", "alignent")}
         if any(t["sounds"][-1] != "ɲ" or not voice_mend.reads_as(voice_mend.respelled(t["alone"]), t["alone"], ph) for t in true.values()):
             problems.append(f"a plural in -gnes is expected wrong: {true}")

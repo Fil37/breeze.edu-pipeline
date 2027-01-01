@@ -189,8 +189,32 @@ def is_orchestrator(pid, proc_dir="/proc"):
         return False
 
 
-def cancel(progress, kill=stop_group, getpgid=group_of, check=is_orchestrator):
-    """SIGTERM to a running run's process group. Returns (done, reason)."""
+def close_ended(progress, folder, connect=None):
+    """CANCEL_BY_FORCE (2027-01-01): Windows ends a run without warning it, so agent000 writes nothing. What it does on
+    its own elsewhere is done here: the progress, its row in `runs`, and the preparation already paid for comes back."""
+    from app import prepared
+    channel, stage = progress["channel"], progress.get("stage")
+    closing = Progress.__new__(Progress)
+    closing.path, closing.data = path_for(folder, channel), progress
+    closing.finish("cancelled")
+    if connect:
+        started = float(progress.get("started_at") or time.time())
+        stamp = lambda at: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))          # noqa: E731
+        with connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (progress["run_id"], channel, stamp(started), stamp(time.time()), round(time.time() - started, 3),
+                          "cancelled", None, progress.get("revision", 0)))
+    where = os.path.join(folder, channel)
+    if not prepared.read(channel, folder=where):
+        if stage in ("remarks", "prepare"):
+            prepared.restore(channel, "the run stopped before its end", folder=where)
+        elif stage == "approved":
+            prepared.stopped(channel, "the run stopped before its end", folder=where)
+
+
+def cancel(progress, kill=stop_group, getpgid=group_of, check=is_orchestrator, folder=None, connect=None, forced=None):
+    """SIGTERM to a running run's process group. Returns (done, reason). Ended by force (Windows): `folder`, the
+    instance's, and `connect`, its base, are what close_ended writes in."""
     if not progress or progress.get("state") != "running":
         return False, "no run in progress"
     pid = progress.get("pid")
@@ -202,6 +226,8 @@ def cancel(progress, kill=stop_group, getpgid=group_of, check=is_orchestrator):
         kill(pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError) as exc:
         return False, f"not stopped: {type(exc).__name__}"
+    if folder and (not hasattr(os, "killpg") if forced is None else forced):
+        close_ended(progress, folder, connect)
     return True, "stopping"
 
 

@@ -103,13 +103,47 @@ def case_cancel_refusals():
     if not run_progress.is_orchestrator(4321, proc_dir="/no/such/folder"):
         problems.append("without /proc (macOS, Windows) the run is not recognised")
     run_progress.command_line = real
-    windows = ("import os\nfor n in ('killpg', 'getpgid', 'getpgrp', 'setpgid'): delattr(os, n)\n"
+    windows = ("import os\nfor n in ('killpg', 'getpgid', 'getpgrp', 'setpgid'): hasattr(os, n) and delattr(os, n)\n"
                "from app import run_progress as r\nr.lead_group()\nasked = []\nr.subprocess.run = lambda a, **k: asked.append(a[0])\n"
                "print(r.cancel({'state': 'running', 'pid': 4321}, check=lambda p: True), asked)")
     out = sp.run([sys.executable, "-c", windows], cwd=ROOT, capture_output=True, text=True)
     if out.stdout.strip() != "(True, 'stopping') ['taskkill']":
         problems.append(f"without process groups (Windows): {out.stdout} {out.stderr[-300:]}")
     return report("2. the cancel refuses what is not this run's orchestrator; else SIGTERM to its group", problems)
+
+
+def case_ended_by_force():
+    """Windows: the run could write nothing; the preparation it was redoing, already paid for, comes back."""
+    from app import prepared
+    from app.supervision import ClosingConnection
+    problems = []
+    with tempfile.TemporaryDirectory() as folder:
+        progress = run_progress.Progress(folder, "c", "r1")
+        progress.data["stage"] = "remarks"
+        progress.start("agent004", 2)
+        before = os.path.join(folder, "c", prepared.BEFORE)
+        os.makedirs(before)
+        with open(os.path.join(before, prepared.FILE), "w") as f:
+            f.write('{"spent": 0.5}')
+        db = os.path.join(folder, "breeze.db")
+
+        def connect():
+            con = sqlite3.connect(db, factory=ClosingConnection)
+            con.execute("CREATE TABLE IF NOT EXISTS runs (run_id TEXT, channel TEXT, started_at TEXT, finished_at TEXT, "
+                        "duration_sec REAL, overall_status TEXT, topic TEXT, revisions INTEGER, PRIMARY KEY (run_id, channel))")
+            return con
+        run_progress.cancel(run_progress.read_progress(folder, "c"), kill=lambda *_: None, getpgid=lambda pid: pid,
+                            check=lambda pid: True, folder=folder, connect=connect, forced=True)
+        said = run_progress.read_progress(folder, "c")
+        if said["state"] != "cancelled" or "agent004" not in said["spent"]:
+            problems.append(f"its progress: {said}")
+        with connect() as con:
+            rows = con.execute("SELECT run_id, overall_status, revisions FROM runs").fetchall()
+        if [tuple(r) for r in rows] != [("r1", "cancelled", 2)]:
+            problems.append(f"its row: {rows}")
+        if not os.path.isfile(os.path.join(folder, "c", prepared.FILE)) or os.path.exists(before):
+            problems.append("the preparation shown before did not come back")
+    return report("6. ended by force (Windows): the site closes the run and puts the preparation back", problems)
 
 
 FAKE = textwrap.dedent("""
@@ -143,7 +177,7 @@ def case_cancel_for_real():
                 break
             time.sleep(0.1)
         child = int(open(child_pid).read())
-        done, reason = run_progress.cancel(run_progress.read_progress(folder, "c"))
+        done, reason = run_progress.cancel(run_progress.read_progress(folder, "c"), folder=folder)
         try:
             code = proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
@@ -151,7 +185,7 @@ def case_cancel_for_real():
             code = None
         time.sleep(0.3)
         child_alive = os.path.exists(f"/proc/{child}") and "Z" not in open(f"/proc/{child}/stat").read().split()[2]
-        if not done or code != 130:
+        if not done or code != (1 if os.name == "nt" else 130):
             problems.append(f"the run: cancel {done} ({reason}), exit {code}")
         if child_alive:
             problems.append("its child still runs")
@@ -271,5 +305,5 @@ def case_site():
 
 
 if __name__ == "__main__":
-    results = [case_estimate(), case_cancel_refusals(), case_cancel_for_real(), case_agent000(), case_site()]
+    results = [case_estimate(), case_cancel_refusals(), case_cancel_for_real(), case_agent000(), case_site(), case_ended_by_force()]
     sys.exit(0 if all(results) else 1)

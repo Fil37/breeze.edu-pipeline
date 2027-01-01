@@ -182,6 +182,8 @@ def run_channel(route, settings, routes, run_id, analytics_status, skip=frozense
     cancellation goes on up to main."""
     progress = run_progress.Progress(INSTANCE_DIR, route["channel_id"], run_id, frozenset(skip) | {"approved": {*CONTENT_STEPS, "agent005"}, "remarks": {"agent001", "agent002", RENDERER, "agent007", "agent008"},
                                                                                               "prepare": {RENDERER, "agent007", "agent008"}}.get(stage, set()))
+    progress.data["stage"] = stage                # a run ended by force is closed by the site (run_progress.close_ended)
+    progress.save()
     started_at, start = utc_now(), time.perf_counter()
     try:
         result = _run_channel(route, settings, routes, run_id, analytics_status, skip, topic, story, analytics_error,

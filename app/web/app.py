@@ -27,6 +27,7 @@ import secrets
 import sys
 import threading
 from datetime import datetime
+from functools import partial
 from urllib.parse import quote, unquote, urlencode
 
 import jinja2
@@ -43,6 +44,7 @@ from app import prepared
 from app import run_progress
 from app import library
 from app import voice_mend
+from app.agent import db_connect
 
 FONTS_DIR = os.path.join(BASE_DIR, "app", "assets", "fonts")
 FONT_FILES = {"inter-latin-400-normal.woff2", "inter-latin-600-normal.woff2", "inter-latin-800-normal.woff2",
@@ -647,8 +649,9 @@ def run_cancel():
     channel_id = request.form.get("channel", "")
     if channel_id not in {r["channel_id"] for r in page.routes()}:
         abort(404)
-    progress = run_progress.read_progress(app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR, channel_id, alive=pid_alive)
-    done, reason = (app.config.get("CANCELLER") or run_progress.cancel)(progress)
+    instance = app.config.get("INSTANCE_DIR") or page.INSTANCE_DIR
+    progress = run_progress.read_progress(instance, channel_id, alive=pid_alive)
+    done, reason = (app.config.get("CANCELLER") or partial(run_progress.cancel, folder=instance, connect=db_connect))(progress)
     target = url_for("channel", channel_id=channel_id)
     if not done:
         return redirect(target + "?" + urlencode({"run": "not-cancelled", "why": reason}) + "#run")

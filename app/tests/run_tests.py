@@ -50,12 +50,15 @@ def main(words=(), db_path=DB_PATH):
         name = os.path.basename(path)
         with tempfile.TemporaryDirectory() as notes:
             trace = os.path.join(ROOT, "app", "tests", "trace")
-            env = {**os.environ, "TEST_TRACE_DIR": notes, "PYTHONPATH": os.pathsep.join(filter(None, [trace, os.environ.get("PYTHONPATH")]))}
+            env = {**os.environ, "TEST_TRACE_DIR": notes, "PYTHONFAULTHANDLER": "1", "PYTHONPATH": os.pathsep.join(filter(None, [trace, os.environ.get("PYTHONPATH")]))}
             result = subprocess.run([sys.executable, path], cwd=ROOT, capture_output=True, text=True, env=env)
             scope.record(name, notes, result.returncode == 0)
         print(f'{"PASS" if result.returncode == 0 else "FAIL"}  {name}  ({time.perf_counter() - started:.0f} s)')
         if result.returncode:
             failed.append(name)
+            if result.returncode not in (1, 2):       # a crash prints nothing of its own (macOS, 2027-01-01): a negative code is the signal
+                print(f"      ended with code {result.returncode}, without finishing")
+                print("      " + "\n      ".join(result.stderr.strip().splitlines()[:25]))
             lines = (result.stdout + result.stderr).strip().splitlines()
             said = [i for i, line in enumerate(lines[:-8]) if line.lstrip().startswith(("FAIL", "problem", "- "))]      # a failure above the last lines
             print("      " + "\n      ".join([lines[i] for i in said[:12]] + lines[-8:]))

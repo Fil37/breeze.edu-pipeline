@@ -3,6 +3,13 @@ name: platforms
 # its site. Started by hand only (workflow_dispatch); uses no key and no personal data.
 on:
   workflow_dispatch:
+    inputs:
+      words:
+        description: "only the test files whose name holds one of these words"
+        default: ""
+      times:
+        description: "how many times (to catch a failure that comes and goes)"
+        default: "1"
 permissions:
   contents: read
 jobs:
@@ -58,4 +65,10 @@ jobs:
         env:
           PYTHONUTF8: "1"
           LBREEZE_NO_PAID: "1"
-        run: python app/tests/run_tests.py free
+          WORDS: ${{ inputs.words }}
+          TIMES: ${{ inputs.times }}
+        shell: bash
+        run: |
+          bad=0
+          for i in $(seq 1 "$TIMES"); do python app/tests/run_tests.py free $WORDS || bad=1; done
+          exit $bad

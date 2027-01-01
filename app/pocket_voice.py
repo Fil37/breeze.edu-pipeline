@@ -21,7 +21,7 @@ import sys
 import wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PYTHON = os.path.join(ROOT, "app", "instance", "pocket_venv", "bin", "python")
+PYTHON = os.path.join(ROOT, "app", "instance", "pocket_venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
 MODELS = {"fr": "french", "de": "german"}
 TIMEOUT_SEC = 600
 CREDIT = "Voix : Pocket TTS, Kyutai (CC BY 4.0), https://huggingface.co/kyutai/pocket-tts"

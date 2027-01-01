@@ -96,6 +96,19 @@ def case_cancel_refusals():
         problems.append(f"the right run not cancelled: {sent}")
     if run_progress.is_orchestrator(os.getpid()):
         problems.append("this test process taken for an orchestrator")
+    import subprocess as sp
+    said = lambda argv, **_: sp.CompletedProcess(argv, 0, "python app/agent/agent000_breeze.py\n", "")          # noqa: E731
+    real = run_progress.command_line
+    run_progress.command_line = lambda pid: real(pid, run=said)
+    if not run_progress.is_orchestrator(4321, proc_dir="/no/such/folder"):
+        problems.append("without /proc (macOS, Windows) the run is not recognised")
+    run_progress.command_line = real
+    windows = ("import os\nfor n in ('killpg', 'getpgid', 'getpgrp', 'setpgid'): delattr(os, n)\n"
+               "from app import run_progress as r\nr.lead_group()\nasked = []\nr.subprocess.run = lambda a, **k: asked.append(a[0])\n"
+               "print(r.cancel({'state': 'running', 'pid': 4321}, check=lambda p: True), asked)")
+    out = sp.run([sys.executable, "-c", windows], cwd=ROOT, capture_output=True, text=True)
+    if out.stdout.strip() != "(True, 'stopping') ['taskkill']":
+        problems.append(f"without process groups (Windows): {out.stdout} {out.stderr[-300:]}")
     return report("2. the cancel refuses what is not this run's orchestrator; else SIGTERM to its group", problems)
 
 

@@ -18,6 +18,7 @@ import os
 import signal
 import sqlite3
 import statistics
+import subprocess
 import time
 
 PIPELINE = ("agent001", "agent002", "agent003", "agent004", "agent005", "agent010", "agent007", "agent008")
@@ -155,8 +156,32 @@ def percent(progress, usual, now=None):
     return max(0, min(99, int(100 * share)))
 
 
+def command_line(pid, run=subprocess.run):
+    """The command of a process where there is no /proc; empty when it is gone or cannot be read."""
+    try:
+        argv = (["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"]
+                if os.name == "nt" else ["ps", "-o", "command=", "-p", str(int(pid))])
+        return run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout or ""
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return ""
+
+
+def stop_group(pid, sig):
+    """The run and all it started. Windows has no process group and no SIGTERM: the whole tree is ended."""
+    if not hasattr(os, "killpg"):
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=20)
+    else:
+        os.killpg(pid, sig)
+
+
+def group_of(pid):
+    return os.getpgid(pid) if hasattr(os, "getpgid") else pid
+
+
 def is_orchestrator(pid, proc_dir="/proc"):
     """The pid is still an agent000 (not another process that got its number since)."""
+    if not os.path.isdir(proc_dir):          # ANY_SYSTEM (2027-01-01): macOS and Windows have no /proc
+        return ORCHESTRATOR in command_line(pid)
     try:
         with open(os.path.join(proc_dir, str(int(pid)), "cmdline"), "rb") as f:
             return ORCHESTRATOR in f.read().decode("utf-8", "replace")
@@ -164,7 +189,7 @@ def is_orchestrator(pid, proc_dir="/proc"):
         return False
 
 
-def cancel(progress, kill=os.killpg, getpgid=os.getpgid, check=is_orchestrator):
+def cancel(progress, kill=stop_group, getpgid=group_of, check=is_orchestrator):
     """SIGTERM to a running run's process group. Returns (done, reason)."""
     if not progress or progress.get("state") != "running":
         return False, "no run in progress"
@@ -182,6 +207,8 @@ def cancel(progress, kill=os.killpg, getpgid=os.getpgid, check=is_orchestrator):
 
 def lead_group():
     """agent000 at its start: the leader of its own process group, so that a cancel reaches all it starts."""
+    if not hasattr(os, "getpgrp"):           # Windows: taskkill follows the tree, no group needed
+        return
     try:
         if os.getpgrp() != os.getpid():
             os.setpgid(0, 0)

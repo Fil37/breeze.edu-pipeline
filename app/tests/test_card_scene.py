@@ -42,7 +42,7 @@ def case_rule():
     if "FREE_SVG" in ComponentType.__members__ or os.path.exists(os.path.join(ROOT, "app", "render", "free_svg.py")):
         problems.append("the LLM's drawing code (FREE_SVG) is still there")
     for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
-        rel = os.path.relpath(path, ROOT)
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
         if rel.startswith((".venv", "app/tests", "app/archive", "app/instance")):
             continue
         with open(path, encoding="utf-8") as f:

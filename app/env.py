@@ -44,6 +44,9 @@ def load(path=None):
 def guard(path):
     if not under_test():
         return
-    inside = os.path.relpath(os.path.abspath(path), REAL)
+    try:
+        inside = os.path.relpath(os.path.abspath(path), REAL)
+    except ValueError:                 # Windows: another disk, so not the real folder
+        return
     if inside.startswith("breeze_(") or inside == "costs_history.json":
         raise RuntimeError(f"a test was about to write the real {inside}: give it a temporary folder")

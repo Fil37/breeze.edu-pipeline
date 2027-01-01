@@ -105,7 +105,7 @@ def case_env():
     if lines != ["OPENAI_API_KEY=keep", "YOUTUBE_REFRESH_TOKEN_BREEZE_MATH=new", "# comment", "OTHER=1",
                  "YOUTUBE_REFRESH_TOKEN_BREEZE_PHYSICS=added"]:
         problems.append(f".env written wrong: {lines}")
-    if stat.S_IMODE(env.stat().st_mode) != 0o600:
+    if os.name != "nt" and stat.S_IMODE(env.stat().st_mode) != 0o600:
         problems.append(f".env not private: {oct(stat.S_IMODE(env.stat().st_mode))}")
     if ya.token_name("breeze_(electronics)") != "YOUTUBE_REFRESH_TOKEN_BREEZE_ELECTRONICS":
         problems.append("token name differs from agent008's")

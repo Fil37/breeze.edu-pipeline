@@ -88,6 +88,17 @@ SCHEMA_V2 = (
 )
 
 
+class ClosingConnection(sqlite3.Connection):
+    """WINDOWS_FILES: `with connect() as c` commits but does not close; Windows then refuses to delete or replace the
+    database file (WinError 32). Closed at the end of the block, on every system."""
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def pid_alive(pid) -> bool:
     """NEVER os.kill(pid, 0) on Windows: it terminates the process there (2026-11-26). OpenProcess instead."""
     import os
@@ -277,7 +288,7 @@ class SupervisionStore:
                 c.execute(sql)
 
     def connect(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.db_path, timeout=30)
+        c = sqlite3.connect(self.db_path, timeout=30, factory=ClosingConnection)
         c.row_factory = sqlite3.Row
         return c
 

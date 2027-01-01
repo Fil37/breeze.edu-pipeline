@@ -7157,6 +7157,7 @@ function buildTimeline() {
   TL.fromTo(SUBTITLE, {autoAlpha: 0, y: 20}, {autoAlpha: 1, y: 0, duration: 0.6}, 0.3);
 }
 document.fonts.ready.then(() => {
+  oneLine(TITLE, D.strip ? 34 : 40); oneLine(SUBTITLE, 22);      // again with the real fonts: measured before, a title could still take two lines
   locateSideItems(); layoutZones(); fitToRoom(); spreadOut(); shrinkToFit(); fitFormulas(); portraitSide(); anchorVectors(); spreadPointLabels(); drawWires(); placeVectorLabels(); placeAnnotations(); buildFlows(); buildProbes();
   window.layoutConflicts = [...new Set([...layoutConflicts(), ...textsOutside(), ...wireProblems(), ...cutTexts()])];
   buildCamera();

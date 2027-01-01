@@ -96,10 +96,10 @@ def case_pendulum():
     data["events"] = brief["actions"]
     found = open_pages({"p": data}, """() => { window.seek(7);
       const t = TITLE.getBoundingClientRect(), s = SUBTITLE.getBoundingClientRect();
-      return {gap: s.top - t.bottom, count: E.p45.data.physParts.count.textContent, x5: +E.p5.data.physParts.bob.getAttribute('cx'),
+      return {gap: s.top - t.bottom, title: [t.top, t.height, getComputedStyle(TITLE).fontSize, getComputedStyle(TITLE).lineHeight, s.top], count: E.p45.data.physParts.count.textContent, x5: +E.p5.data.physParts.bob.getAttribute('cx'),
               x45: +E.p45.data.physParts.bob.getAttribute('cx'), conflicts: window.layoutConflicts}; }""")["p"]
     if found["gap"] < 0:
-        problems.append(f"the title runs over its subtitle by {-found['gap']:.0f} px")
+        problems.append(f"the title runs over its subtitle by {-found['gap']:.0f} px {found['title']}")
     if found["count"] != "10 oscillations : 10 × 2,09 s = 20,9 s":
         problems.append(f"ten oscillations timed: {found['count']!r}")
     if found["conflicts"]:

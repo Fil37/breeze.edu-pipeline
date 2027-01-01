@@ -16,6 +16,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 
 from app import costs, env
+from app.supervision import ClosingConnection
 from app.untrusted import DATA_RULE
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -87,7 +88,7 @@ def channel_dir(channel_id):
 def db_connect():
     """Open app/instance/breeze.db and create the 4 flat tables if missing."""
     os.makedirs(INSTANCE_DIR, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS runs (

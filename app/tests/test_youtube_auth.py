@@ -76,7 +76,7 @@ def case_watch():
         rows = [r["diagnostic"] for r in c.execute("SELECT diagnostic FROM incidents WHERE status='open'")]
     if len(rows) != 2 or not any("physics" in r for r in rows) or not any("economics" in r for r in rows):
         problems.append(f"expected one incident for physics and one for economics: {rows}")
-    if any(SECRET in r for r in rows) or SECRET in ya.STATE_FILE.read_text():
+    if any(SECRET in r for r in rows) or SECRET in ya.STATE_FILE.read_text(encoding="utf-8"):
         problems.append("a token shown")
     if not all("youtube_auth renew" in r for r in rows):
         problems.append("an incident does not say how to renew")

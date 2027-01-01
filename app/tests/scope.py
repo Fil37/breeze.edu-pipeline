@@ -77,13 +77,13 @@ def used(folder):
         with open(path, encoding="utf-8") as f:
             note = json.load(f)
         for where, name in note["entered"]:
-            at = os.path.relpath(where, ROOT)
+            at = os.path.relpath(where, ROOT)  # ANY_SYSTEM: the trace keeps only files of the project
             if name in ("<module>", "<lambda>", "<genexpr>") or name not in code_state(where):      # a module entered only at its import: not a use of it...
                 if not (name == "<module>" and len(code_state(where)) > 1):                          # ...unless it only holds constants
                     keys.add(f"code|{at}|")
                 continue
             keys |= {f"code|{at}|{name}", f"code|{at}|"}
-        keys |= {f"file|{os.path.relpath(p, ROOT)}|" for p in note["opened"]} | {f"folder|{os.path.relpath(p, ROOT)}|" for p in note["listed"]}
+        keys |= {f"file|{os.path.relpath(p, ROOT)}|" for p in note["opened"]} | {f"folder|{os.path.relpath(p, ROOT)}|" for p in note["listed"]}  # ANY_SYSTEM: the trace keeps only files of the project
     return {k for k in keys if k.split("|")[1] not in LIVING and "/media/" not in k and "__pycache__" not in k}
 
 

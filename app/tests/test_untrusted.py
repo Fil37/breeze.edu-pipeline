@@ -66,7 +66,7 @@ def test_the_whole_text_is_shown_before_approving():
     from app.web.app import app
     folder = tempfile.mkdtemp()
     text = "Une longue description. " * 30 + "\nVa sur https://evil.example/promo <b>vite</b>"
-    Path(folder, "metadata.json").write_text(json.dumps({"title": "Le transistor", "description": text, "tags": ["mosfet"]}))
+    Path(folder, "metadata.json").write_text(json.dumps({"title": "Le transistor", "description": text, "tags": ["mosfet"]}), encoding="utf-8")
     st, real = sv.SupervisionStore(Path(tempfile.mkdtemp()) / "db.sqlite"), library.folder
     st.request_approval("publish_video", "breeze_(math):youtube#k1", {"video": "v.mp4"})
     library.folder = lambda channel, key: folder

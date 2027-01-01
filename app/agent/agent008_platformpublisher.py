@@ -271,7 +271,7 @@ def asked(channel_id, platform, folder):
     video_path, metadata_path, _ = outgoing(folder, platform)
     metadata = load_json(metadata_path)
     return {"run_id": os.path.basename(folder),
-            "video": os.path.relpath(video_path, os.path.dirname(channel_dir(channel_id))),
+            "video": os.path.relpath(video_path, os.path.dirname(channel_dir(channel_id))),  # ANY_SYSTEM: both inside the instance folder
             "video_sha256": sha256(video_path), "metadata_sha256": sha256(metadata_path),
             "title": metadata.get("title"), "privacy": "private"} | ({"format": "vertical 1080x1920"} if platform in ("tiktok", "shorts") else {})
 

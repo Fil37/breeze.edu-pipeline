@@ -39,6 +39,7 @@ import inspect
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the project, above app/tests/
 sys.path.insert(0, ROOT)
 from app import run_supervision as rs                                 # noqa: E402
+from app.supervision import ClosingConnection                         # noqa: E402
 from app.supervision import SupervisionStore                          # noqa: E402
 
 KEY = "sk-test-0123456789abcdef"
@@ -94,7 +95,7 @@ def case_health():
 def case_secrets():
     problems = []
     env = os.path.join(tempfile.mkdtemp(), ".env")
-    with open(env, "w") as f:
+    with open(env, "w", encoding="utf-8") as f:
         f.write(f"DEEPSEEK_API_KEY={KEY}\nLLM_PROVIDER=deepseek\n# OLD_TOKEN=x\n")
     secrets = rs.env_secrets(env)
     if KEY not in secrets or "deepseek" in secrets:
@@ -176,9 +177,9 @@ def publish_folder():
     os.makedirs(folder)
     with open(os.path.join(folder, "video.mp4"), "wb") as f:
         f.write(b"\0" * 4096)
-    with open(os.path.join(folder, "metadata.json"), "w") as f:
+    with open(os.path.join(folder, "metadata.json"), "w", encoding="utf-8") as f:
         json.dump({"title": "Inégalités"}, f)
-    with open(os.path.join(folder, "qa.json"), "w") as f:              # passed by the QA (agent008's QA_GATE)
+    with open(os.path.join(folder, "qa.json"), "w", encoding="utf-8") as f:              # passed by the QA (agent008's QA_GATE)
         json.dump({"verdict": "pass", "blocking_count": 0, "issues": []}, f)
     saved = helpers.INSTANCE_DIR, helpers.DB_PATH, helpers.ROWS_PATH
     helpers.INSTANCE_DIR, helpers.DB_PATH, helpers.ROWS_PATH = root, os.path.join(root, "breeze.db"), os.path.join(root, "rows.json")
@@ -239,12 +240,12 @@ def case_quota():
     a008.ROWS_PATH = os.path.join(os.path.dirname(folder), "rows.json")
     a008.upload_to_youtube = lambda *a: (sent.append("video"), ("id", "https://youtu.be/id", "private"))[1]
     a008.upload_captions = lambda *a: sent.append("captions")
-    open(os.path.join(folder, "subtitles.srt"), "w").close()
+    open(os.path.join(folder, "subtitles.srt"), "w", encoding="utf-8").close()
 
     def rows(n, captions, at=None):
         row = {"stage": "publish", "timestamp": at or datetime.now(timezone.utc).isoformat(),
                "data": {"platform": "youtube", "video_id": "v", "captions": captions}}
-        with open(a008.ROWS_PATH, "w") as f:
+        with open(a008.ROWS_PATH, "w", encoding="utf-8") as f:
             json.dump([row] * n, f)
 
     def publish():
@@ -328,7 +329,7 @@ def case_backup():
     with tempfile.TemporaryDirectory() as folder:          # a trial copy (git worktree) never backs up into the home
         os.makedirs(os.path.join(folder, "main", ".git"))
         os.makedirs(os.path.join(folder, "copy"))
-        with open(os.path.join(folder, "copy", ".git"), "w") as f:
+        with open(os.path.join(folder, "copy", ".git"), "w", encoding="utf-8") as f:
             f.write("gitdir: /elsewhere\n")
         if rs.is_worktree(os.path.join(folder, "main")) or not rs.is_worktree(os.path.join(folder, "copy")):
             problems.append("a worktree not told from the project")
@@ -391,7 +392,7 @@ def real_counts():
     path = os.path.join(ROOT, "app", "instance", "breeze.db")
     if not os.path.isfile(path):
         return {}
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as c:
+    with sqlite3.connect(f"file:{path}?mode=ro", uri=True, factory=ClosingConnection) as c:
         known = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         return {t: c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in SUPERVISION_TABLES if t in known}
 

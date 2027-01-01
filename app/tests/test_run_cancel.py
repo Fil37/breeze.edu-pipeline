@@ -123,7 +123,7 @@ def case_ended_by_force():
         progress.start("agent004", 2)
         before = os.path.join(folder, "c", prepared.BEFORE)
         os.makedirs(before)
-        with open(os.path.join(before, prepared.FILE), "w") as f:
+        with open(os.path.join(before, prepared.FILE), "w", encoding="utf-8") as f:
             f.write('{"spent": 0.5}')
         db = os.path.join(folder, "breeze.db")
 
@@ -168,7 +168,7 @@ def case_cancel_for_real():
     with tempfile.TemporaryDirectory() as folder:
         child_pid = os.path.join(folder, "child.pid")
         script = os.path.join(folder, "agent000_breeze.py")      # its name: what is_orchestrator looks for
-        with open(script, "w") as f:
+        with open(script, "w", encoding="utf-8") as f:
             f.write(FAKE.format(root=ROOT, folder=folder, child_pid=child_pid))
         proc = subprocess.Popen([sys.executable, script], start_new_session=True)
         for _ in range(100):
@@ -176,7 +176,7 @@ def case_cancel_for_real():
             if progress and progress.get("current") and os.path.exists(child_pid) and os.path.getsize(child_pid):
                 break
             time.sleep(0.1)
-        child = int(open(child_pid).read())
+        child = int(open(child_pid, encoding="utf-8").read())
         done, reason = run_progress.cancel(run_progress.read_progress(folder, "c"), folder=folder)
         try:
             code = proc.wait(timeout=10)
@@ -184,7 +184,7 @@ def case_cancel_for_real():
             proc.kill()
             code = None
         time.sleep(0.3)
-        child_alive = os.path.exists(f"/proc/{child}") and "Z" not in open(f"/proc/{child}/stat").read().split()[2]
+        child_alive = os.path.exists(f"/proc/{child}") and "Z" not in open(f"/proc/{child}/stat", encoding="utf-8").read().split()[2]
         if not done or code != (1 if os.name == "nt" else 130):
             problems.append(f"the run: cancel {done} ({reason}), exit {code}")
         if child_alive:
@@ -260,7 +260,7 @@ def case_site():
         con.commit()
         con.close()
         name = "20261207T120000_test"
-        with open(os.path.join(runs_dir, name + ".json"), "w") as f:
+        with open(os.path.join(runs_dir, name + ".json"), "w", encoding="utf-8") as f:
             json.dump({"name": name, "channel": channel, "pid": os.getpid(), "started_at": "2026-12-07 12:00:00"}, f)
         cancelled = []
         web.app.config.update(INSTANCE_DIR=folder, RUNS_DIR=runs_dir, SUPERVISION_DB=os.path.join(folder, "sup.db"),
@@ -283,11 +283,11 @@ def case_site():
             response = client.post("/runs/cancel", data={"channel": channel, "csrf": token})
             if cancelled != [os.getpid()] or "run=cancelling" not in response.headers.get("Location", ""):
                 problems.append(f"the cancel: {cancelled} {response.headers.get('Location')}")
-            meta = json.load(open(os.path.join(runs_dir, name + ".json")))
+            meta = json.load(open(os.path.join(runs_dir, name + ".json"), encoding="utf-8"))
             if not meta.get("cancelled_at"):
                 problems.append("the site run not marked cancelled")
             meta["pid"] = 999999                                    # gone now
-            json.dump(meta, open(os.path.join(runs_dir, name + ".json"), "w"))
+            json.dump(meta, open(os.path.join(runs_dir, name + ".json"), "w", encoding="utf-8"))
             progress.finish("cancelled")
             if [r["state"] for r in web.web_runs() if r["name"] == name] != ["cancelled"]:
                 problems.append(f"the run's state: {[r['state'] for r in web.web_runs()]}")

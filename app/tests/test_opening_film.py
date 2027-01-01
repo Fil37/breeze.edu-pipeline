@@ -48,7 +48,7 @@ def main():
 
         def make(query, prompt, key, spent=None):
             made.append(prompt)
-            open(os.path.join(folder, "c.mp4"), "w").close()
+            open(os.path.join(folder, "c.mp4"), "w", encoding="utf-8").close()
             index = film.load_index()
             index["clips"]["snapgen:u"], index["queries"][query] = {"source": "snapgen", "uuid": "u", "file": "c.mp4"}, "snapgen:u"
             film.save_index(index)

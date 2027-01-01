@@ -246,7 +246,7 @@ def case_free():
         write(folder, "outline.json", {"series": {"kept": [one, two]}})
         write(folder, "script.json", {"scenes": [{"scene_id": 1, "show": one}, {"scene_id": 2, "show": two}]})
         prepared.free_scenes("c", {"2"}, folder)
-        left = json.load(open(os.path.join(folder, "outline.json")))["series"]["kept"]
+        left = json.load(open(os.path.join(folder, "outline.json"), encoding="utf-8"))["series"]["kept"]
         if left != [one]:
             problems.append(f"a scene kept word for word would write over the remark: {left}")
     return report("2b. a remark frees a scene kept word for word", problems)
@@ -283,7 +283,7 @@ def case_site():
             problems.append("« add this part »: without its token, or it starts a run")
     finally:
         agent.channel_dir = real
-    if len(json.load(open(os.path.join(folder, "series.json")))["series"][0]["parts"]) != 3 or not prepared.read(t.CHANNEL, folder):
+    if len(json.load(open(os.path.join(folder, "series.json"), encoding="utf-8"))["series"][0]["parts"]) != 3 or not prepared.read(t.CHANNEL, folder):
         problems.append("the part is not added, or what waited no longer waits")
     if ".env" in html or client.get(f"/prepared/look_1_1.jpg/{t.CHANNEL}").status_code != 200 or client.get(f"/prepared/look.json/{t.CHANNEL}").status_code != 404:
         problems.append("the pictures' addresses")
@@ -298,7 +298,7 @@ def case_site():
         problems.append(f"approved: {started[-1].argv}")
     started[-1].code = 0
     name = max(n[:-5] for n in os.listdir(os.path.join(root, "runs")) if n.endswith(".json"))
-    with open(os.path.join(root, "runs", name + ".log"), "a") as f:
+    with open(os.path.join(root, "runs", name + ".log"), "a", encoding="utf-8") as f:
         f.write(f"  {t.CHANNEL}       critical     001:skipped 010:critical\n")
     kept, t.web.RUNNING = t.web.RUNNING, {}                    # the site restarted: only the log knows
     if next(r["state"] for r in t.web.web_runs() if r["name"] == name) != "failed":

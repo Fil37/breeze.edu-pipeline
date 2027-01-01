@@ -212,7 +212,7 @@ def run_agent001(answers, past, topic=None):
         provenance.check_inputs, provenance.register_artifact = (lambda *a, **k: "run"), (lambda *a, **k: None)
         if topic:
             os.environ[agent001.TOPIC_ENV] = topic
-        stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+        stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")
         try:
             result = agent001.run("breeze_(physics)", {"series": {"enabled": False}}, [{"channel_id": "breeze_(physics)", "name": "Physique",
                                   "domain": "physics_math", "target_age_band": "14-18", "persona": "lycéen"}])

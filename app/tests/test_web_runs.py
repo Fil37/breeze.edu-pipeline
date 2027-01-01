@@ -43,7 +43,7 @@ def setup():
     started = []
 
     def launcher(argv, log_path):
-        with open(log_path, "w") as f:
+        with open(log_path, "w", encoding="utf-8") as f:
             f.write("breeze run\n")
         started.append(FakeProcess(argv))
         return started[-1]
@@ -125,7 +125,7 @@ def case_log():
     name = os.path.basename(next(f for f in os.listdir(os.path.join(root, "runs")) if f.endswith(".log")))[:-4]
     secret = "sk-test-0123456789abcdef"
     os.environ["DEEPSEEK_API_KEY_TEST"] = secret
-    with open(os.path.join(root, "runs", name + ".log"), "a") as f:
+    with open(os.path.join(root, "runs", name + ".log"), "a", encoding="utf-8") as f:
         f.write(f"error with key {secret}\n<script>alert(1)</script>\n")
     response = client.get(f"/runs/{name}/log")
     text = response.get_data(as_text=True)

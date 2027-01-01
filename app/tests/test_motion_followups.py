@@ -107,7 +107,7 @@ def run_agent003(feedback):
             provenance.INSTANCE_DIR = root
             if feedback is not None:
                 os.environ[QA_FEEDBACK_ENV] = json.dumps(feedback, ensure_ascii=False)
-            stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+            stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")
             try:
                 agent003.run("test_channel", {}, [])
             finally:

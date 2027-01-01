@@ -90,7 +90,7 @@ def case_file(folder):
     rows = [{"run_id": "r1", "channel": A, "stage": "research", "data": {"concept": "Topic"}},
             {"run_id": "standalone", "channel": B, "stage": "research", "data": {"concept": "Wrong"}},
             published(A, "v1"), published(A, "v2"), published(A, "v4"), published(B, "w1", "standalone"), published(B, "w2", "standalone")]
-    with open(os.path.join(folder, "rows.json"), "w") as f:
+    with open(os.path.join(folder, "rows.json"), "w", encoding="utf-8") as f:
         json.dump(rows, f)
     figures = {"v1": found(40, 30.0, "<b>Title</b>"), "v2": found(0), "v4": {**found(0, None, None), "privacy": "gone"}, "w1": found(5, 80.0, "Other"), "w2": found(0, None, None)}
     with patch.object(agent009, "INSTANCE_DIR", folder), patch.object(agent009, "ROWS_PATH", os.path.join(folder, "rows.json")), \

@@ -181,7 +181,7 @@ def case_mend():
             out = []
             for i in range(n):
                 path = os.path.join(folder, f"{i}.mp3")
-                open(path, "w").write("first")
+                open(path, "w", encoding="utf-8").write("first")
                 out.append({"name": str(i), "audio": path, "text": "Voici Dirichlet.", "spoken": [(0, "Voici")], "engine": {"used": "elevenlabs"},
                             "how": {"voice_id": "v"}, "parts": [("Voici Dirichlet.", "fr")]})
             return out
@@ -192,11 +192,11 @@ def case_mend():
 
             def make(text, path, spoken, made, **how):
                 said.append(text)
-                open(path, "w").write(f"take{len(said)}")
+                open(path, "w", encoding="utf-8").write(f"take{len(said)}")
                 spoken[:] = [(1, "nouveau")]
                 made["used"] = engine
             check = lambda jobs: {"status": "checked", "results": {   # noqa: E731
-                j["name"]: {"to_listen": after(open(j["audio"]).read()), "isolated": [], "names": [], "words": 2} for j in jobs}}
+                j["name"]: {"to_listen": after(open(j["audio"], encoding="utf-8").read()), "isolated": [], "names": [], "words": 2} for j in jobs}}
             made = voices(n)
             return voice_mend.mend(made, check, make, lambda *a, **k: stored.append(a)), made, said, stored
         got, made, said, stored = run(1, lambda audio: [] if audio != "first" else [fault])
@@ -205,7 +205,7 @@ def case_mend():
             problems.append(f"the drawings wait for a word written as it sounds: {back}")
         if said != ["Voici dirishlè."] or got["mended"][0]["word"] != "Dirichlet" or got["results"]["0"]["to_listen"]:
             problems.append(f"not said again as it sounds: {said} {got}")
-        if open(made[0]["audio"]).read() != "take1" or made[0]["spoken"] != [(1, "Voici")] or stored[0][0] != "Voici Dirichlet.":
+        if open(made[0]["audio"], encoding="utf-8").read() != "take1" or made[0]["spoken"] != [(1, "Voici")] or stored[0][0] != "Voici Dirichlet.":
             problems.append("the better take is not the one kept, or not cached under the script's text")
         lines = {**fault, "expected": ["l", "i", "n", "i"]}      # « lignes » corrected into « lini » (Maxwell 1/4, 2026-12-28): never again
         ph = voice_mend.pronunciation.load_phonemes()
@@ -223,13 +223,13 @@ def case_mend():
         if set(sent) != {"Voici Dirichlet."}:
             problems.append(f"the word is written another way without a proof: {sent}")
         got, made, said, stored = run(1, lambda audio: [fault] if audio == "first" else [fault, fault])
-        if open(made[0]["audio"]).read() != "first" or stored or len(said) != voice_mend.TAKES_MAX or not got["results"]["0"]["to_listen"]:
+        if open(made[0]["audio"], encoding="utf-8").read() != "first" or stored or len(said) != voice_mend.TAKES_MAX or not got["results"]["0"]["to_listen"]:
             problems.append("a worse take replaced the first one")
         got, made, said, stored = run(20, lambda audio: [fault])
         if len(said) > voice_mend.VIDEO_TAKES_MAX:
             problems.append(f"{len(said)} takes billed for one video")
         got, made, said, stored = run(1, lambda audio: [] if audio != "first" else [fault], engine="edge-tts")
-        if stored or open(made[0]["audio"]).read() != "first":
+        if stored or open(made[0]["audio"], encoding="utf-8").read() != "first":
             problems.append("another voice speaks in the middle of the video")
         got, made, said, stored = run(1, lambda audio: [{**fault, "word": "firmware", "expected": None}])
         if said or not got["results"]["0"]["to_listen"]:

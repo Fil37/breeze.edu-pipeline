@@ -125,7 +125,7 @@ def case_engines():
         tts_manager.elevenlabs_voice, tts_manager.edge_voice = failing_elevenlabs, edge
         tts_manager.media_duration = lambda path: 1.0
         os.environ["ELEVENLABS_API_KEY"] = "test-key"
-        stderr, sys.stderr = sys.stderr, open(os.devnull, "w")      # the fallback's WARNING
+        stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")      # the fallback's WARNING
         try:
             tts_manager.generate_voice(narration, os.devnull, voice_id="channel-voice")
         finally:

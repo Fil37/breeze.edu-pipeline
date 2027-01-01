@@ -124,10 +124,10 @@ def case_rejected_clip():
     with tempfile.TemporaryDirectory() as folder:
         index = {"clips": {"pixabay:1": {"file": "pixabay_1_1920.mp4"}}, "queries": {"usine de puces": "pixabay:1"},
                  "checked": ["usine de puces"], "rejected": {"pixabay:1": "an electrician at a panel"}}
-        open(os.path.join(folder, "pixabay_1_1920.mp4"), "w").close()
+        open(os.path.join(folder, "pixabay_1_1920.mp4"), "w", encoding="utf-8").close()
         try:
             footage.search_pixabay = lambda query, key: hits
-            footage.download = lambda url, path: open(path, "w").close()
+            footage.download = lambda url, path: open(path, "w", encoding="utf-8").close()
             footage.FOOTAGE_DIR, footage.load_index, footage.save_index = folder, lambda: index, lambda i: None
             os.environ.setdefault("PIXABAY_API_KEY", "test-key")
             clip = footage.find_clip("usine de puces", lambda query, c: offered.append([x["tags"] for x in c]) or 0)

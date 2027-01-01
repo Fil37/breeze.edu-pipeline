@@ -67,7 +67,7 @@ for part in fritzing.REAL_PARTS:
         p.append(f"{part}: no drawing")
     elif fritzing.UNSAFE.search(text):
         p.append(f"{part}: something active")
-if "Attribution-ShareALike" not in open(os.path.join(fritzing.FRITZING_DIR, "LICENSE.txt")).read():
+if "Attribution-ShareALike" not in open(os.path.join(fritzing.FRITZING_DIR, "LICENSE.txt"), encoding="utf-8").read():
     p.append("the CC BY-SA licence is not beside the drawings")
 banded = fritzing.part_svg("resistor", 4700)
 if not all(c in banded for c in fritzing.resistor_bands(4700)["colours"]):
@@ -87,7 +87,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as d:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     path = os.path.join(d, "p.html")
-    open(path, "w").write(renderer.build_page(renderer.page_data(
+    open(path, "w", encoding="utf-8").write(renderer.build_page(renderer.page_data(
         brief, 5, None, style=renderer.channel_style("breeze_(electronics)"))))
     renderer.open_scene(page, path)
     states = {}

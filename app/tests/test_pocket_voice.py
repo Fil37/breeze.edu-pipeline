@@ -88,7 +88,7 @@ try:
 
         pocket_voice.speak = broken
         TEXT += " Voilà."
-        stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+        stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")
         try:
             engine = {}
             kept = len(os.listdir(cache))
@@ -122,7 +122,7 @@ whole, warnings = tts_manager.one_voice(down, {"fr": "estelle"}, by_pocket), []
 engine = tts_manager.voice_report([{"scene_id": v["name"], "voice_engine": v["engine"]["used"], "voice_fallback": v["engine"]["fallback"]} for v in whole], warnings)
 check("6. ElevenLabs down on one scene: the whole video by the stand-in, said",
       asked_again == ["1", "2", "3"] and engine == "pocket" and len(warnings) == 1 and "the Pocket voice stood in" in warnings[0], (asked_again, warnings))
-stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")
 kept = tts_manager.one_voice(down, {"fr": "estelle"}, lambda v: made(v["name"], "edge-tts", "Pocket: x"))
 sys.stderr.close()
 sys.stderr = stderr

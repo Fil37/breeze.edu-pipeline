@@ -29,7 +29,7 @@ def main():
     files = [f for f in glob.glob(os.path.join(ROOT, "app", "**", "*.py"), recursive=True) if os.sep + "instance" + os.sep not in f]
     for path in files:
         with open(path, encoding="utf-8") as fh:
-            problems += [f"{os.path.relpath(path, ROOT)}: « {name} » in {where} is defined nowhere" for name, where in unknown(fh.read(), path)]
+            problems += [f"{os.path.relpath(path, ROOT)}: « {name} » in {where} is defined nowhere" for name, where in unknown(fh.read(), path)]  # ANY_SYSTEM: both inside the project
     print(f"{'FAIL' if problems else 'PASS'}  names: {len(files)} files read")
     for problem in problems:
         print(f"      problem: {problem}")

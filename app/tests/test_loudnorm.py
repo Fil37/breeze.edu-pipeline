@@ -103,7 +103,7 @@ def _list(folder, clips):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    stderr, sys.stderr = sys.stderr, open(os.devnull, "w")      # the "audio normalized" log line
+    stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")      # the "audio normalized" log line
     try:
         results = [case_quiet(tmp), case_silent(tmp)]
     finally:

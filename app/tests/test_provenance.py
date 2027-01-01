@@ -51,7 +51,7 @@ def snapshot(folder):
     for directory, _, names in os.walk(folder):
         for name in names:
             path = os.path.join(directory, name)
-            relative = os.path.relpath(path, folder)
+            relative = os.path.relpath(path, folder)  # ANY_SYSTEM: the file comes from that folder
             if name != "manifest.json" and "manifests" not in relative.split(os.sep):
                 with open(path, "rb") as f:
                     files[relative] = hashlib.sha256(f.read()).hexdigest()

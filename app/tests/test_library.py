@@ -32,7 +32,7 @@ def make(folder, run, part=None, body=b"v"):
              "research.json": {"series": {"subject": "Le processeur", "part": part, "of": 3}} if part else {},
              "manifest.json": {"run_id": run, "artifacts": {"video.mp4": {}}}, "render_manifest.json": {"duration": 60}}
     for name, data in files.items():
-        with open(os.path.join(folder, name), "w") as f:
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
             json.dump(data, f)
     for name in ("video.mp4", "video_vertical.mp4"):
         with open(os.path.join(folder, name), "wb") as f:
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as root:
         check("3. approved after other videos were made: the right one goes up", given["applied"] and "/kept/run-3/" in uploaded[0][0].replace(os.sep, "/")
               and uploaded[0][1] == "Titre run-3", (given, uploaded))
         half = {"run_id": "run-11", "artifacts": {}}
-        with open(os.path.join(folder, "manifest.json"), "w") as f:
+        with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump(half, f)
         check("4. a run in progress has no video to keep; a path is no key", library.keep(CHANNEL) is None and library.folder(CHANNEL, "../kept/run-1") is None
               and library.folder(CHANNEL, "..") is None and library.split("breeze_(math):tiktok") == ("breeze_(math)", "tiktok", None))
@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory() as root:
         ask(how="public", key="run-9", platform="shorts")
         other = library.folder(CHANNEL, "run-2")
         for name, data in (("short.mp4", "S" * 2000), ("short.json", json.dumps({"title": "Titre court", "description": "d"}))):
-            with open(os.path.join(other, name), "w") as f:
+            with open(os.path.join(other, name), "w", encoding="utf-8") as f:
                 f.write(data)
         ask(how="public", key="run-2", platform="shorts")
         ask(how="public", key="run-2", platform="shorts")

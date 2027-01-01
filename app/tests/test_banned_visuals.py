@@ -73,7 +73,7 @@ if a004.banned_problems(["3"], {"3": brief([tank, can, cloud])}, frozenset()):
 report("3. a banned piece or icon sent back with what to do; nothing banned passes", p)
 
 p = []
-shipped = json.load(open(os.path.join(ROOT, "app", "schemas", "settings.json")))
+shipped = json.load(open(os.path.join(ROOT, "app", "schemas", "settings.json"), encoding="utf-8"))
 if "WATER_TANK" not in a004.banned_visuals(shipped, "breeze_(physics)"):
     p.append("WATER_TANK not banned in app/schemas/settings.json")
 if "A GAUGE is a dial" not in a004.PROMPT:

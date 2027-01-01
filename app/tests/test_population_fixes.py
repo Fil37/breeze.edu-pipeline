@@ -70,7 +70,7 @@ def run_agent003(answers):
             for name, stub in patched.items():
                 setattr(agent003, name, stub)
             provenance.INSTANCE_DIR = root
-            stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+            stderr, sys.stderr = sys.stderr, open(os.devnull, "w", encoding="utf-8")
             try:
                 agent003.run("test_channel", {}, [])
             finally:

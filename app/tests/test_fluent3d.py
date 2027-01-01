@@ -31,7 +31,7 @@ def report(label, problems):
 
 p = [f"{k}: {v} missing" for k, v in fluent3d.FLUENT_3D.items() if not fluent3d.png_path(k)]
 licence = os.path.join(fluent3d.FLUENT_DIR, "LICENSE")
-if not os.path.isfile(licence) or "MIT License" not in open(licence).read():
+if not os.path.isfile(licence) or "MIT License" not in open(licence, encoding="utf-8").read():
     p.append("the MIT licence is not beside the images")
 report("1. every named image on disk, with its licence", p)
 

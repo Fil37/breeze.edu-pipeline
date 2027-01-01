@@ -54,7 +54,7 @@ def case_provenance():
     with tempfile.TemporaryDirectory() as root:
         channel = "breeze_(math)"
         provenance.new_manifest("r1", channel, root=root)
-        with open(os.path.join(root, channel, "script.json"), "w") as f:
+        with open(os.path.join(root, channel, "script.json"), "w", encoding="utf-8") as f:
             f.write("{}")
         provenance.register_artifact("r1", channel, "script.json", "agent003", root=root)
         manifest = provenance.load_manifest(channel, root)

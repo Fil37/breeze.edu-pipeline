@@ -681,10 +681,10 @@ def case_frame_reuse():
             pages = {}
             for name, text in (("a.html", "page A"), ("b.html", "page B")):
                 pages[name] = os.path.join(root, name)
-                open(pages[name], "w").write(text)
+                open(pages[name], "w", encoding="utf-8").write(text)
             used = set()
             first = [agent010.cached_visual(None, pages[n], 4.0, os.path.join(root, n + ".mp4"), cache, "", used) for n in pages]
-            open(pages["b.html"], "w").write("page B, redrawn")
+            open(pages["b.html"], "w", encoding="utf-8").write("page B, redrawn")
             used2 = set()
             second = [agent010.cached_visual(None, pages[n], 4.0, os.path.join(root, n + "2.mp4"), cache, "", used2) for n in pages]
             agent010.prune_visuals(cache, used2)

@@ -49,7 +49,20 @@ SKILLS = [
                 "cookies checked at every start (missing, expired, ending within warn_days, refused by TikTok); one "
                 "that needs renewing opens an incident; the standup lists the accounts."},
 ]
-VIDEO_FILE = {"youtube": "video.mp4", "tiktok": "video_vertical.mp4"}   # what each platform receives
+VIDEO_FILE = {"youtube": "video.mp4", "tiktok": "video_vertical.mp4", "shorts": "video_vertical.mp4"}   # what each platform receives
+# SHORTS (2027-01-01, the user: the vertical version as a YouTube Short, besides the usual video, to compare after 14 days). A
+# vertical video of three minutes at most is a Short for YouTube: the same upload, its own approval. Never asked by a run. A kept
+# video may hold another cut for it (short.mp4, short.json, short.srt): then these go out.
+
+
+def outgoing(folder, platform):
+    """(video, metadata, subtitles) a platform receives from this folder."""
+    own = [os.path.join(folder, name) for name in ("short.mp4", "short.json", "short.srt")]
+    if platform == "shorts" and os.path.isfile(own[0]) and os.path.isfile(own[1]):
+        return tuple(own)
+    return os.path.join(folder, VIDEO_FILE.get(platform, "video.mp4")), os.path.join(folder, "metadata.json"), os.path.join(folder, "subtitles.srt")
+
+
 # YOUTUBE_QUOTA (Google's table read on 2026-12-22): uploads have their own daily count (100 videos.insert); the other
 # calls share 10,000 units a day. Before, 1600 units an upload; and an approved upload never looked at what the day had
 # already used (the orchestrator gave it to the run only).
@@ -151,7 +164,7 @@ def quota_today(now=None):
     uploads = units = 0
     for row in load_json(ROWS_PATH) or []:
         data = row.get("data") or {}
-        if row.get("stage") != "publish" or data.get("platform") != "youtube" or not data.get("video_id"):
+        if row.get("stage") != "publish" or data.get("platform") not in ("youtube", "shorts") or not data.get("video_id"):
             continue
         if datetime.fromisoformat(row["timestamp"]).astimezone(pacific).date() == today:
             uploads += 1
@@ -173,7 +186,7 @@ def qa_problem(folder):
 
 def publish_one(channel_id, platform, settings, video_path, metadata, publication):
     """Fill `publication` in place and return (status, error)."""
-    if platform not in settings.get("enabled_platforms", []):
+    if ("youtube" if platform == "shorts" else platform) not in settings.get("enabled_platforms", []):
         return "not_healthy", f"{platform} is disabled"
     if settings.get("dry_run", True):
         return "not_healthy", "dry_run: nothing uploaded"
@@ -219,7 +232,7 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
         if uses_uploadpost and publication.get("publish_at"):
             return "not_healthy", "a date needs the direct YouTube upload (settings publisher: direct)"
         if uses_uploadpost:
-            video_id, url = upload_via_uploadpost(channel_id, platform, video_path, metadata)
+            video_id, url = upload_via_uploadpost(channel_id, "youtube" if platform == "shorts" else platform, video_path, metadata)
         else:
             video_id, url, publication["privacy"] = upload_to_youtube(channel_id, video_path, metadata,
                                                                       publication.get("privacy") or "private",
@@ -230,7 +243,7 @@ def publish_one(channel_id, platform, settings, video_path, metadata, publicatio
     if publication.get("publish_at") and publication["privacy"] != "scheduled":
         publication["publish_at"] = None
         return "not_healthy", "YouTube took the video but not its date: it is private, give it a date in YouTube Studio"
-    srt_path = os.path.join(os.path.dirname(video_path), "subtitles.srt")
+    srt_path = outgoing(os.path.dirname(video_path), platform)[2]
     if uses_uploadpost or not os.path.isfile(srt_path):
         return "healthy", None
     if units + CAPTION_COST > settings.get("youtube_quota_limit", UNIT_LIMIT):
@@ -255,11 +268,12 @@ def sha256(path):
 
 def asked(channel_id, platform, folder):
     """An approval's parameters: exactly what would go up, from the kept copy `folder` (app/library.py)."""
-    video_path, metadata = os.path.join(folder, VIDEO_FILE[platform]), load_json(os.path.join(folder, "metadata.json"))
+    video_path, metadata_path, _ = outgoing(folder, platform)
+    metadata = load_json(metadata_path)
     return {"run_id": os.path.basename(folder),
             "video": os.path.relpath(video_path, os.path.dirname(channel_dir(channel_id))),
-            "video_sha256": sha256(video_path), "metadata_sha256": sha256(os.path.join(folder, "metadata.json")),
-            "title": metadata.get("title"), "privacy": "private"} | ({"format": "vertical 1080x1920"} if platform == "tiktok" else {})
+            "video_sha256": sha256(video_path), "metadata_sha256": sha256(metadata_path),
+            "title": metadata.get("title"), "privacy": "private"} | ({"format": "vertical 1080x1920"} if platform in ("tiktok", "shorts") else {})
 
 
 def request_publication(channel_id, platform, video_path, metadata):
@@ -284,8 +298,7 @@ def publish_approved(target, parameters, settings=None, upload=None):
     folder = library.folder(channel_id, key) if key else channel_dir(channel_id)     # no key: asked before 2026-12-22
     if folder is None:
         return {"applied": False, "reason": "the kept video is no longer there: nothing uploaded"}
-    video_path = os.path.join(folder, VIDEO_FILE.get(platform, "video.mp4"))
-    metadata_path = os.path.join(folder, "metadata.json")
+    video_path, metadata_path, _ = outgoing(folder, platform)
     if not os.path.isfile(video_path) or sha256(video_path) != parameters.get("video_sha256"):
         return {"applied": False, "reason": "the video changed since the request: nothing uploaded"}
     if not os.path.isfile(metadata_path) or sha256(metadata_path) != parameters.get("metadata_sha256"):

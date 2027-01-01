@@ -91,7 +91,7 @@ def read_videos(published, previous):
         channel, data = row["channel"], row["data"]
         old = previous.get(data["video_id"]) or {}
         video = {"views": 0, "retention": None, "title": None, "privacy": None, "read_at": None, **old,
-                 "video_id": data["video_id"], "channel": channel, "url": data["url"],
+                 "video_id": data["video_id"], "channel": channel, "url": data["url"], "short": data.get("platform") == "shorts",
                  "published_at": data.get("publish_timestamp") or row.get("timestamp")}
         videos.append(video)
         if offline:
@@ -141,7 +141,7 @@ def refresh(settings, routes):
                  and r["data"].get("url")]
     before = load_json(output_path)
     previous = {v["video_id"]: v for v in before.get("videos") or []}
-    on_youtube = [r for r in published if r["data"]["platform"] == "youtube"]
+    on_youtube = [r for r in published if r["data"]["platform"] in ("youtube", "shorts")]
     dry_run = settings.get("dry_run", True)
     videos, error = (list(previous.values()), None) if dry_run else read_videos(on_youtube, previous)
     known = {v["video_id"]: v for v in videos}
@@ -154,7 +154,8 @@ def refresh(settings, routes):
         topic = topics.get((row["run_id"], row["channel"])) or video.get("title")
         if not topic:
             continue
-        publish_count_by_topic[topic] = publish_count_by_topic.get(topic, 0) + 1
+        if row["data"]["platform"] != "shorts":  # the same video a second time, not one more on this topic
+            publish_count_by_topic[topic] = publish_count_by_topic.get(topic, 0) + 1
         views_by_topic[topic] = views_by_topic.get(topic, 0) + video.get("views", 0)
     channels = list(dict.fromkeys([r["channel_id"] for r in routes] + [v["channel"] for v in videos]))
     analytics = {

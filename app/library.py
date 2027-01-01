@@ -24,6 +24,7 @@ FILES = ("video.mp4", "video_vertical.mp4", "metadata.json", "qa.json", "subtitl
          "render_manifest.json")
 NEEDED = ("video.mp4", "metadata.json", "qa.json")
 KEEP_DAYS = 14
+PLATFORMS = ("youtube", "shorts", "tiktok")
 SOON = timedelta(minutes=15)             # an upload takes a moment: no date nearer than this
 FAR = timedelta(days=365)
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
@@ -151,7 +152,8 @@ def items(channel_id, store):
                       "part": part.get("part"), "of": part.get("of"), "duration": manifest.get("duration"),
                       "vertical": os.path.isfile(os.path.join(path, "video_vertical.mp4")), "made": os.path.getmtime(path),
                       "words": sorted({w["word"] for w in (manifest.get("pronunciation") or {}).get("to_listen") or []})[:8],
-                      "youtube": state(mine.get("youtube")), "tiktok": state(mine.get("tiktok"))})
+                      "short_cut": os.path.isfile(os.path.join(path, "short.mp4")),
+                      **{p: state(mine.get(p)) for p in PLATFORMS}})
     newest = {}                                  # a part made twice: the last take counts
     for item in sorted(found, key=lambda i: i["made"]):
         newest[(item["subject"], item["part"]) if item["part"] else item["key"]] = item
@@ -165,7 +167,7 @@ def prune(channel_id, store, now=None):
     gone = []
     for item in items(channel_id, store):
         path = folder(channel_id, item["key"])
-        waits = "waiting" in (item["youtube"]["state"], item["tiktok"]["state"]) or "sending" in (item["youtube"]["state"], item["tiktok"]["state"])
+        waits = any(item[p]["state"] in ("waiting", "sending") for p in PLATFORMS)
         if path and not is_part(path) and not waits and (now or time.time()) - item["made"] > KEEP_DAYS * 86400:
             shutil.rmtree(path, ignore_errors=True)
             gone.append(item["key"])

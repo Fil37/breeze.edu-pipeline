@@ -182,6 +182,8 @@ FRENCH = {
     "The date is too near or already past: at least 15 minutes from now.": "La date est trop proche ou déjà passée : au moins 15 minutes à partir de maintenant.",
     "The date is more than a year away.": "La date est à plus d'un an.", "Choose a date and an hour.": "Choisis une date et une heure.",
     "No part of this series is waiting for a date.": "Aucune partie de cette série n'attend de date.",
+    "another cut for Shorts": "version raccourcie pour Shorts", "Short": "Short",
+    "A Short goes up besides the usual video, which stays online.": "Un Short s'ajoute à la vidéo normale, qui reste en ligne.",
     "Publish as public": "Publier en public", "Send as private": "Envoyer en privé",
     "The video is online, visibility:": "La vidéo est en ligne, visibilité :", "See it": "La voir",
     "The publication was not completed:": "La publication n'est pas complète :",
@@ -400,7 +402,7 @@ def channel(channel_id):
                            run_message=request.args.get("run"), publish_message=request.args.get("publish"),
                            word_message={"text": translate(WORD_MESSAGES[request.args["word"]]), "error": request.args["word"] == "refused"}
                            if request.args.get("word") in WORD_MESSAGES else None,
-                           tiktok_account=accounts.get(data["route"]["channel_id"]), kept=kept_videos(data["route"]["channel_id"]),
+                           tiktok_account=accounts.get(data["route"]["channel_id"]), kept=kept_videos(data["route"]["channel_id"]), offered=offered(data["route"]),
                            parts_message=translate(PARTS_MESSAGES[request.args["parts"]]) if request.args.get("parts") in PARTS_MESSAGES else None, **data)
 
 
@@ -414,12 +416,18 @@ def kept_videos(channel_id):
     """The kept videos for the page: [{"subject", "items", "next", "ready"}], a series a group, the others in the last one."""
     groups = {}
     for item in library.items(channel_id, supervision()):
-        for platform in ("youtube", "tiktok"):
+        for platform in library.PLATFORMS:
             if item[platform].get("at"):
                 item[platform]["when"] = datetime.fromisoformat(item[platform]["at"]).astimezone().strftime("%d/%m/%Y %H:%M")
         groups.setdefault(item["subject"] if item["part"] else None, []).append(item)
     return [{"subject": subject, "items": found, "next": library.next_date(found if subject else []),
              "ready": len(library.ready(found)) if subject else 0} for subject, found in groups.items()]
+
+
+def offered(route):
+    """Where a kept video of this channel may go: its platforms, and YouTube Shorts beside YouTube."""
+    mine = route.get("publish_platforms") or []
+    return [p for p in library.PLATFORMS if p in mine or (p == "shorts" and "youtube" in mine)]
 
 
 @app.route("/channel/<path:channel_id>/parts", methods=["POST"])
@@ -433,8 +441,8 @@ def parts_publish(channel_id):
         abort(404)
     back = lambda why: redirect(url_for("channel", channel_id=channel_id, parts=why) + "#parts")
     how, platform = request.form.get("how"), request.form.get("platform", "youtube")
-    if how not in ("private", "public", "date", "series") or platform not in (route.get("publish_platforms") or []) \
-            or (platform != "youtube" and how in ("date", "series")):
+    if how not in ("private", "public", "date", "series") or platform not in offered(route) \
+            or (platform == "tiktok" and how == "date") or (platform != "youtube" and how == "series"):
         abort(400)
     at = None
     if how in ("date", "series"):
@@ -801,6 +809,7 @@ def publication_texts(approvals):
     """{approval: {title, text, links}}: the words that go out with each video waiting, whole, read in the kept copy whose
     sha256 the approval holds. Its addresses and @accounts are listed apart, for the user to check."""
     from app import library, tiktok
+    from app.agent import agent008_platformpublisher
     from app.untrusted import outside_links
     out = {}
     for a in approvals or []:
@@ -808,7 +817,7 @@ def publication_texts(approvals):
             continue
         channel_id, platform, key = library.split(a["target"])
         folder = library.folder(channel_id, key) if key else os.path.join(page.INSTANCE_DIR, channel_id)
-        metadata = page.load_json(os.path.join(folder, "metadata.json")) if folder else None
+        metadata = page.load_json(agent008_platformpublisher.outgoing(folder, platform)[1]) if folder else None
         if not metadata:
             continue
         title = str(metadata.get("title") or "")
@@ -913,7 +922,7 @@ def video(channel_id):
     channel_id, vertical = unquote(channel_id), request.args.get("format") == "vertical"
     if request.args.get("kept"):
         kept = library.folder(channel_id, request.args["kept"]) if page.find_route(page.routes(), channel_id) else None
-        path = kept and os.path.join(kept, "video_vertical.mp4" if vertical else "video.mp4")
+        path = kept and os.path.join(kept, "short.mp4" if request.args.get("format") == "short" else "video_vertical.mp4" if vertical else "video.mp4")
         path = path if path and os.path.isfile(path) else None
     else:
         path = page.video_path(channel_id, vertical=vertical)

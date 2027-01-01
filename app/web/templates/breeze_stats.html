@@ -34,7 +34,7 @@
     <div class="panel-title"><h2>{{ _('By video') }}</h2><span class="count">{{ videos | length }}</span></div>
     <div class="scroll-box"><table>
       <thead><tr><th>{{ _('Video') }}</th><th>{{ _('Views') }}</th><th>{{ _('Share watched') }}</th><th>{{ _('Visibility') }}</th><th>{{ _('Published') }}</th></tr></thead>
-      <tbody>{% for v in videos %}<tr><td><a href="{{ v.url }}" target="_blank" rel="noopener noreferrer"><strong lang="fr">{{ v.title or v.video_id }}</strong></a><br><span class="small faint" lang="fr">{{ v.name }}</span></td>
+      <tbody>{% for v in videos %}<tr><td><a href="{{ v.url }}" target="_blank" rel="noopener noreferrer"><strong lang="fr">{{ v.title or v.video_id }}</strong></a><br><span class="small faint" lang="fr">{{ v.name }}</span>{% if v.short %} <span class="badge plain">Short</span>{% endif %}</td>
         <td>{{ v.views if v.read_at else '—' }}</td><td>{{ percent(v.retention) }}</td>
         <td>{% if v.privacy %}<span class="badge {{ 'ok' if v.privacy == 'public' else 'plain' }}">{{ _(v.privacy) }}</span>{% else %}{{ _('not read yet') }}{% endif %}</td>
         <td class="small">{{ (v.published_at or '')[:10] }}</td></tr>{% endfor %}</tbody>

@@ -129,6 +129,23 @@ with tempfile.TemporaryDirectory() as root:
         ask(how="date", key="run-9", at=begin.strftime("%Y-%m-%dT%H:%M"))
         lone = next(i for i in library.items(CHANNEL, store) if i["key"] == "run-9")["youtube"]
         check("11. YouTube drops the date: said private, not scheduled", lone["state"] == "private" and "not its date" in str(rows[-1]["data"].get("error")), (lone, rows[-1]))
+        sent.clear()
+        requests.put = lambda *a, **k: (sent.append(k["data"].read(1)), Answer({"id": "s1", "status": {"privacyStatus": "public"}}))[1]
+        before = next(i for i in library.items(CHANNEL, store) if i["key"] == "run-9")["youtube"]
+        ask(how="public", key="run-9", platform="shorts")
+        other = library.folder(CHANNEL, "run-2")
+        for name, data in (("short.mp4", "S" * 2000), ("short.json", json.dumps({"title": "Titre court", "description": "d"}))):
+            with open(os.path.join(other, name), "w") as f:
+                f.write(data)
+        ask(how="public", key="run-2", platform="shorts")
+        ask(how="public", key="run-2", platform="shorts")
+        now = {i["key"]: i for i in library.items(CHANNEL, store)}
+        check("14. a Short: the vertical video, or its own cut and its own title, once, the usual video unchanged",
+              [s if isinstance(s, bytes) else s["snippet"]["title"] for s in sent] == ["Titre run-9", b"Z", "Titre court", b"S"]
+              and now["run-9"]["shorts"]["state"] == now["run-2"]["shorts"]["state"] == "public" and now["run-9"]["youtube"] == before
+              and now["run-2"]["youtube"]["state"] == "scheduled" and rows[-1]["data"]["platform"] == "shorts", (sent, now["run-2"], rows[-1]))
+        shown = client.get(f"/channel/{CHANNEL}").get_data(as_text=True)
+        check("15. the page offers it and plays its own cut", "YouTube Shorts" in shown and client.get(f"/video/{CHANNEL}?kept=run-2&format=short").data[:1] == b"S")
         old = os.path.getmtime(library.folder(CHANNEL, "run-9")) + 15 * 86400
         check("12. a video of no series leaves after 14 days, a part never", library.prune(CHANNEL, store, now=old) == ["run-9"] and library.folder(CHANNEL, "run-1"))
         check("13. a kept video is played from its page", client.get(f"/video/{CHANNEL}?kept=run-2").data[:1] == b"B" and client.get(f"/video/{CHANNEL}?kept=../..").status_code == 404)

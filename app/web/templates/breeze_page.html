@@ -218,7 +218,7 @@
     <div class="panel-title"><h2>{{ _('Kept videos and series') }}</h2></div>
     {% if parts_message %}<p class="note">{{ parts_message }}</p>{% endif %}
     {% if kept %}
-    <p class="muted small">{{ _('Each finished part is kept here until you publish it: the next video no longer erases it. With a date, YouTube makes the video public by itself, even when this computer is off.') }}</p>
+    <p class="muted small">{{ _('Each finished part is kept here until you publish it: the next video no longer erases it. With a date, YouTube makes the video public by itself, even when this computer is off.') }} {{ _('A Short goes up besides the usual video, which stays online.') }}</p>
     {% for g in kept %}
     <h3 class="mt-20"{% if g.subject %} lang="fr"{% endif %}>{{ g.subject or _('Other videos') }}</h3>
     {% if g.ready > 1 %}
@@ -233,11 +233,12 @@
       {% for k in g['items'] %}
       <div class="kept-row"><div>{% if k.part and k.of > 1 %}<strong>{{ _('Part') }} {{ k.part }}/{{ k.of }}</strong><br>{% endif %}<span lang="fr">{{ k.title }}</span>
           <br><span class="small muted">{{ k.duration | clock }} · <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key) }}" target="_blank" rel="noopener">{{ _('Watch') }}</a>
-          {% if k.vertical %}· <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key, format='vertical') }}" target="_blank" rel="noopener">{{ _('vertical') }}</a>{% endif %}</span>
+          {% if k.vertical %}· <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key, format='vertical') }}" target="_blank" rel="noopener">{{ _('vertical') }}</a>{% endif %}
+          {% if k.short_cut %}· <a href="{{ url_for('video', channel_id=route.channel_id, kept=k.key, format='short') }}" target="_blank" rel="noopener">{{ _('another cut for Shorts') }}</a>{% endif %}</span>
           {% if k.replaced %}<br><span class="small muted">{{ _('replaced by a newer take') }}</span>{% endif %}
           {% if k.words %}<br><span class="small warn">{{ _('words to listen to:') }} <span lang="fr">{{ k.words | join(', ') }}</span></span>{% endif %}</div>
-        <div>{% for platform in route.publish_platforms if platform in ('youtube', 'tiktok') %}{% set s = k[platform] %}
-          <div class="publish-form"><strong class="small">{{ 'TikTok' if platform == 'tiktok' else 'YouTube' }}</strong>
+        <div>{% for platform in offered %}{% set s = k[platform] %}
+          <div class="publish-form"><strong class="small">{{ {'tiktok': 'TikTok', 'shorts': 'YouTube Shorts'}.get(platform, 'YouTube') }}</strong>
             <span class="badge {{ {'public': 'ok', 'private': 'ok', 'scheduled': 'running', 'sending': 'running', 'failed': 'failed', 'waiting': 'warning'}.get(s.state, 'plain') }}">{{ _(s.state) }}</span>
             {% if s.when %}<span class="small">{{ s.when }}</span>{% endif %}
             {% if s.url and s.url.startswith('https://') %}<a class="small" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ _('See it') }}</a>{% endif %}
@@ -247,7 +248,7 @@
             <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ k.key }}"><input type="hidden" name="platform" value="{{ platform }}">
             <button name="how" value="private" class="good small">{{ _('Send as private') }}</button>
             <button name="how" value="public" class="small">{{ _('Publish as public') }}</button>
-            {% if platform == 'youtube' %}<input type="datetime-local" name="at" value="{{ g.next }}" aria-label="{{ _('Schedule') }}">
+            {% if platform != 'tiktok' %}<input type="datetime-local" name="at" value="{{ g.next }}" aria-label="{{ _('Schedule') }}">
             <button name="how" value="date" class="small">{{ _('Schedule') }}</button>
             {% else %}<span class="small muted">{{ _('TikTok takes no date from here: send it on the day.') }}</span>{% endif %}
           </form>{% endif %}{% endfor %}</div></div>

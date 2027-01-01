@@ -196,7 +196,7 @@ def generate_image(prompt: str, style: str, seed: int, *, channel: str | None = 
             continue
         tmp = base / f"{key}.tmp"
         tmp.write_bytes(data)
-        tmp.rename(base / f"{key}.{ext}")
+        tmp.replace(base / f"{key}.{ext}")
         _write_meta(base, key, prompt=prompt, style=style, seed=seed,
                     source=name, cost=cost, ext=ext)
         return {"path": base / f"{key}.{ext}", "source": name, "cost": cost, "cached": False}

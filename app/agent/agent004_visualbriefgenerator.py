@@ -44,6 +44,7 @@ import math
 import os
 import re
 import sys
+from contextlib import closing
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # standalone runs
 
@@ -3287,7 +3288,7 @@ def skill_active(skill_id, db_path=None):
     import sqlite3
     from app.agent import DB_PATH
     try:
-        with sqlite3.connect(f"file:{db_path or DB_PATH}?mode=ro", uri=True) as conn:
+        with closing(sqlite3.connect(f"file:{db_path or DB_PATH}?mode=ro", uri=True)) as conn:
             return conn.execute("SELECT 1 FROM skills WHERE skill_id=? AND status='active'", (skill_id,)).fetchone() is not None
     except sqlite3.Error:
         return False

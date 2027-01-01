@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime, timezone
 
 from app import costs, env
@@ -472,7 +473,7 @@ def skill_active(skill_id, db_path=None):
     capability works only once approved there (the user's rule: a skill stays "proposed" until then)."""
     import sqlite3
     try:
-        with sqlite3.connect(f"file:{db_path or DB_PATH}?mode=ro", uri=True) as conn:
+        with closing(sqlite3.connect(f"file:{db_path or DB_PATH}?mode=ro", uri=True)) as conn:
             return conn.execute("SELECT 1 FROM skills WHERE skill_id=? AND status='active'", (skill_id,)).fetchone() is not None
     except sqlite3.Error:
         return False

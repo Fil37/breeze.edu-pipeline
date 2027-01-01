@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRIALS = os.path.join(BASE_DIR, "app", "instance", "trials")
@@ -38,6 +39,14 @@ breeze.main(["--channel", {channel!r}, "--topic", {topic!r}, "--skip-agents", "a
 """
 
 
+def link(source, target):
+    """ANY_SYSTEM: a link, or a copy where the system asks for special rights to make one (Windows)."""
+    try:
+        os.symlink(source, target)
+    except OSError:
+        shutil.copytree(source, target) if os.path.isdir(source) else shutil.copy2(source, target)
+
+
 def copy_app(root):
     app, real = os.path.join(root, "app"), os.path.join(BASE_DIR, "app")
     shutil.copytree(real, app, ignore=lambda folder, names: [n for n in names if n == "__pycache__" or (folder == real and n in ("instance", "assets", "media", "tests"))])
@@ -45,11 +54,11 @@ def copy_app(root):
     os.makedirs(os.path.join(app, "instance"))
     for name in os.listdir(os.path.join(real, "assets")):
         if name != "footage":
-            os.symlink(os.path.join(real, "assets", name), os.path.join(app, "assets", name))
+            link(os.path.join(real, "assets", name), os.path.join(app, "assets", name))
     for name in os.listdir(os.path.join(real, "assets", "footage")):      # the films are read; their index is the copy's own
         source, target = os.path.join(real, "assets", "footage", name), os.path.join(app, "assets", "footage", name)
-        shutil.copy2(source, target) if name.endswith(".json") else os.symlink(source, target)
-    with sqlite3.connect(f"file:{os.path.join(real, 'instance', 'breeze.db')}?mode=ro", uri=True) as a, sqlite3.connect(os.path.join(app, "instance", "breeze.db")) as b:
+        shutil.copy2(source, target) if name.endswith(".json") else link(source, target)
+    with closing(sqlite3.connect(f"file:{os.path.join(real, 'instance', 'breeze.db')}?mode=ro", uri=True)) as a, closing(sqlite3.connect(os.path.join(app, "instance", "breeze.db"))) as b:
         a.backup(b)
 
 
@@ -104,7 +113,7 @@ def main():
         if os.path.exists(source):
             (shutil.copytree if os.path.isdir(source) else shutil.copy2)(source, os.path.join(out, item))
     with open(os.path.join(out, "run.log"), encoding="utf-8") as log:
-        with sqlite3.connect(os.path.join(root, "app", "instance", "breeze.db")) as db:      # what each agent said of its failure
+        with closing(sqlite3.connect(os.path.join(root, "app", "instance", "breeze.db"))) as db:      # what each agent said of its failure
             errors = [f"{agent}: {error}" for agent, error in db.execute(
                 "SELECT agent, error FROM reports WHERE run_id = (SELECT run_id FROM runs WHERE channel = ? ORDER BY started_at DESC LIMIT 1) "
                 "AND channel = ? AND error IS NOT NULL", (args.channel, args.channel))]
